@@ -35,11 +35,11 @@
 #include "qgl.h"
 
 #ifdef YQ2_GL1_GLES
-#define REF_VERSION "Yamagi Quake II OpenGL ES1 Refresher"
+#define REF_VERSION "Quake II OpenGL ES1 Refresher"
 #define GL_COLOR_INDEX	GL_RGBA
 #define GL_COLOR_INDEX8_EXT	GL_RGBA
 #else
-#define REF_VERSION "Yamagi Quake II OpenGL Refresher"
+#define REF_VERSION "Quake II OpenGL Refresher"
 #ifndef GL_COLOR_INDEX8_EXT
 #define GL_COLOR_INDEX8_EXT	GL_COLOR_INDEX
 #endif

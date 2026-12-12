@@ -39,8 +39,19 @@ const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--en
 let bad = 0;
 const started = Date.now();
 const stamp = () => `${Math.round((Date.now() - started) / 1000)} s`;
-const say = (text) => console.log(`     ... ${text} [${stamp()}]`);          // (a step that takes a while says so, so that a run in the background can be seen to move)
-const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''} [${stamp()}]`); };
+let lastLine = 'the start', lastAt = Date.now();
+const say = (text) => { lastLine = text; lastAt = Date.now(); console.log(`     ... ${text} [${stamp()}]`); };          // (a step that takes a while says so, so that a run in the background can be seen to move)
+const check = (ok, what, more = '') => { if (!ok) bad++; lastLine = what; lastAt = Date.now(); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''} [${stamp()}]`); };
+// A run that waits for a page that has stopped answering must not wait for ever, and must show that it is waiting: a line every 30 s while nothing else is printed, and a limit (the whole check takes
+// 6 to 8 minutes: 25 is a stall) after which the check stops itself, with the last thing it did
+const heartbeat = setInterval(() => {
+	const quiet = Math.round((Date.now() - lastAt) / 1000);
+	if (quiet >= 30) console.log(`     ... still waiting, ${quiet} s since: ${lastLine.slice(0, 90)} [${stamp()}]`);
+}, 30000).unref();
+setTimeout(() => {
+	console.log(`WATCHDOG: the check ran over 25 minutes and is stopped; the last thing it did: ${lastLine.slice(0, 120)} [${stamp()}]`);
+	Promise.resolve(chrome.close()).catch(() => {}).finally(() => process.exit(2));
+}, 25 * 60 * 1000).unref();
 const json = async (expression) => JSON.parse(await chrome.evaluate(`JSON.stringify(${expression})`));
 const canvasSize = () => json('[document.getElementById("canvas").width, document.getElementById("canvas").height]');
 const frameBox = () => json('[window.__quake2.shell.el.frame.clientWidth, window.__quake2.shell.el.frame.clientHeight]');
@@ -142,6 +153,7 @@ try {
 	const letters = (text) => text.replace(/…/g, '...').replace(/\s/g, '').length;
 	check(fonts.notes.length === 6 && fonts.notes.every(([text, count, white]) => count === letters(text) && white), 'every note is drawn with the game\'s white characters, one for each letter', JSON.stringify(fonts.notes.map((n) => n.slice(0, 2))));
 	check(fonts.groups.length === 3 && fonts.groups.every(([text, count, green]) => count === letters(text) && green), 'and every heading with its green ones', JSON.stringify(fonts.groups.map((n) => n.slice(0, 2))));
+	check(await chrome.evaluate("[...document.querySelectorAll('#landing .menu li.group')].every((g) => { const s = getComputedStyle(g); return s.borderBottomStyle === 'none' || parseFloat(s.borderBottomWidth) === 0 || s.borderBottomColor === 'rgba(0, 0, 0, 0)'; })"), 'no line is drawn under a heading (the game\'s menus have none)');
 	check(fonts.box.length === 4 && fonts.box[0][0] === 'Music' && fonts.box[2][0] === 'Cinematics' && fonts.box[0][1] && fonts.box[2][1] && !fonts.box[1][1] && !fonts.box[3][1], 'the boxes say Music and Cinematics in green and what each comes to in white', JSON.stringify(fonts.box));
 	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));
 	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end
@@ -704,6 +716,22 @@ try {
 	const quiet = chrome.logs.slice(loggedBefore).filter((l) => /Aborted|ERROR/.test(l));
 	check(!(await chrome.evaluate('document.body.innerText')).includes('Quake II stopped') && quiet.length === 0 && !/Playing file/.test(await typed('ogg info')), 'the game runs, and plays no music', quiet.slice(0, 2).join(' | '));
 	await chrome.evaluate("localStorage.setItem('quake2.music', '1')");
+
+	// The engine calls itself Quake II, with the version of the game (3.20: the last official one), and not by the name of the engine it comes from or by its version; and the file that it reads
+	// right after default.cfg is q2.cfg (the engine it comes from had yq2.cfg): one in the engine's home folder (which the browser keeps) is read as the engine starts, the old name is not
+	say('the engine names itself Quake II 3.20, and reads q2.cfg');
+	const consoleText = chrome.logs.join('\n');
+	check(!/yamagi/i.test(consoleText) && /==== Quake II Initialized ====/.test(consoleText), 'the console of the engine does not say Yamagi, and says that Quake II is initialized', (consoleText.match(/.*yamagi.*/i) ?? [''])[0]);
+	check(/"version" is "3\.20 /.test(await typed('version')) && /Client: 3\.20/.test(consoleText), 'its version is 3.20, the last official one of the game, and not that of the engine', (consoleText.match(/Client: .*/) ?? [''])[0]);
+	await chrome.evaluate("(async () => { const FS = window.__quake2.module.FS; FS.mkdirTree('/qwasm2/baseq2'); FS.writeFile('/qwasm2/baseq2/q2.cfg', 'set q2cfg_probe 7\\n'); FS.writeFile('/qwasm2/baseq2/yq2.cfg', 'set yq2cfg_probe 9\\n'); await new Promise((resolve) => FS.syncfs(false, resolve)); })()");
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with a q2.cfg');
+	await sleep(6000);
+	// (a cvar that does not exist is read as not a number, which the protocol hands over as nothing)
+	const yq2Probe = await cvarNow('yq2cfg_probe');
+	check(await cvarNow('q2cfg_probe') === 7 && !(yq2Probe > 0), 'a q2.cfg of the engine\'s home folder is read as it starts, and a yq2.cfg is not', `q2cfg_probe ${await cvarNow('q2cfg_probe')}, yq2cfg_probe ${yq2Probe}`);
+	await chrome.evaluate("(async () => { const FS = window.__quake2.module.FS; for (const name of ['q2.cfg', 'yq2.cfg']) { try { FS.unlink('/qwasm2/baseq2/' + name); } catch {} } await new Promise((resolve) => FS.syncfs(false, resolve)); })()");
 
 	// The mission packs: the page loads the pack's own PAK (rogue/pak0.pak, xatrix/pak0.pak) and the music that follows the game's with the game, the engine opens the game code of the pack
 	// (game_rogue.wasm, game_xatrix.wasm: `+set game rogue`), a level of the pack runs with a track of its music, and a saved game goes into the folder of the pack (the page lists and exports it there)

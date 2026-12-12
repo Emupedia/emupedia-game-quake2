@@ -370,9 +370,9 @@ int RI_InitContext(void* win)
 	char title[40] = {0};
 
 #ifdef YQ2_GL1_GLES
-	snprintf(title, sizeof(title), "Yamagi Quake II %s - OpenGL ES 1.0", YQ2VERSION);
+	snprintf(title, sizeof(title), "Quake II - OpenGL ES 1.0");
 #else
-	snprintf(title, sizeof(title), "Yamagi Quake II %s - OpenGL 1.4", YQ2VERSION);
+	snprintf(title, sizeof(title), "Quake II - OpenGL 1.4");
 #endif
 	SDL_SetWindowTitle(window, title);
 #endif

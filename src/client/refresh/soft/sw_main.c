@@ -2008,7 +2008,7 @@ RE_InitContext(void *win)
 	/* Window title - set here so we can display renderer name in it
 	   (in the browser the window title is the page's title, which is
 	   the name of the game and stays so) */
-	snprintf(title, sizeof(title), "Yamagi Quake II %s - Soft Render", YQ2VERSION);
+	snprintf(title, sizeof(title), "Quake II - Soft Render");
 	SDL_SetWindowTitle(window, title);
 #endif
 

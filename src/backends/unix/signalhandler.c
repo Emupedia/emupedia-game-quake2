@@ -45,7 +45,7 @@ printBacktrace(int sig)
 	strings = backtrace_symbols(array, size);
 
 	printf("Product:      Yamagi Quake II\n");
-	printf("Version:      %s\n", YQ2VERSION);
+	printf("Version:      %s\n", Q2VERSION);
 	printf("Platform:     %s\n", YQ2OSTYPE);
 	printf("Architecture: %s\n", YQ2ARCH);
 	printf("Compiler:     %s\n", __VERSION__);
@@ -66,7 +66,7 @@ static void
 printBacktrace(int sig)
 {
 	printf("Product:      Yamagi Quake II\n");
-	printf("Version:      %s\n", YQ2VERSION);
+	printf("Version:      %s\n", Q2VERSION);
 	printf("Platform:     %s\n", YQ2OSTYPE);
 	printf("Architecture: %s\n", YQ2ARCH);
 	printf("Compiler:     %s\n", __VERSION__);

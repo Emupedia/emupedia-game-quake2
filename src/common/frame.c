@@ -133,7 +133,7 @@ Qcommon_Buildstring(void)
 	const char* versionString;
 
 
-	versionString = va("Yamagi Quake II v%s", YQ2VERSION);
+	versionString = va("Quake II v%s", Q2VERSION);
 	verLen = strlen(versionString);
 
 	printf("\n%s\n", versionString);
@@ -246,7 +246,7 @@ Qcommon_Mainloop(void)
 void Qcommon_ExecConfigs(qboolean gameStartUp)
 {
 	Cbuf_AddText("exec default.cfg\n");
-	Cbuf_AddText("exec yq2.cfg\n");
+	Cbuf_AddText("exec q2.cfg\n");
 	Cbuf_AddText("exec config.cfg\n");
 	Cbuf_AddText("exec autoexec.cfg\n");
 
@@ -272,7 +272,7 @@ static qboolean checkForHelp(int argc, char **argv)
 		{
 			if (Q_stricmp(arg, helpArgs[h]) == 0)
 			{
-				printf("Yamagi Quake II v%s\n", YQ2VERSION);
+				printf("Quake II v%s\n", Q2VERSION);
 				printf("Most interesting commandline arguments:\n");
 				printf("-h or --help: Show this help\n");
 				printf("-cfgdir <path>\n");
@@ -437,7 +437,7 @@ Qcommon_StartSubsystems(void)
 	timescale = Cvar_Get("timescale", "1", 0);
 
 	char *s;
-	s = va("%s %s %s %s", YQ2VERSION, YQ2ARCH, BUILD_DATE, YQ2OSTYPE);
+	s = va("%s %s %s %s", Q2VERSION, YQ2ARCH, BUILD_DATE, YQ2OSTYPE);
 	Cvar_Get("version", s, CVAR_SERVERINFO | CVAR_NOSET);
 
 #ifndef DEDICATED_ONLY
@@ -493,7 +493,7 @@ Qcommon_StartSubsystems(void)
 	}
 #endif
 
-	Com_Printf("==== Yamagi Quake II Initialized ====\n\n");
+	Com_Printf("==== Quake II Initialized ====\n\n");
 	Com_Printf("*************************************\n\n");
 
 	// Call the main loop

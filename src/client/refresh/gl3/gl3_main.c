@@ -36,9 +36,9 @@
 #include "header/DG_dynarr.h"
 
 #ifdef YQ2_GL3_GLES3
-  #define REF_VERSION "Yamagi Quake II OpenGL ES3 Refresher"
+  #define REF_VERSION "Quake II OpenGL ES3 Refresher"
 #else
-  #define REF_VERSION "Yamagi Quake II OpenGL3 Refresher"
+  #define REF_VERSION "Quake II OpenGL3 Refresher"
 #endif
 
 refimport_t ri;
@@ -507,7 +507,7 @@ GL3_Init(void)
 	Swap_Init(); // FIXME: for fucks sake, this doesn't have to be done at runtime!
 
 	Com_Printf("Refresh: " REF_VERSION "\n");
-	Com_Printf("Client: " YQ2VERSION "\n\n");
+	Com_Printf("Client: " Q2VERSION "\n\n");
 
 	if(sizeof(float) != sizeof(GLfloat))
 	{

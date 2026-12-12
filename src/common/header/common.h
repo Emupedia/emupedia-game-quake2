@@ -32,7 +32,8 @@
 #include "shared.h"
 #include "crc.h"
 
-#define YQ2VERSION "8.60"
+/* the version of Quake II: the last official one, the 3.20 of id Software */
+#define Q2VERSION "3.20"
 #define BASEDIRNAME "baseq2"
 
 #ifndef YQ2OSTYPE
