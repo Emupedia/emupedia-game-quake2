@@ -1,6 +1,6 @@
-// The plate of a landing page's tag, as the tool cuts it from the game's pictures of its tags (wasm/tools/make-menu-art.mjs) and as it is published (web/tag-slices.png: the two ends and one column
-// of the plate; web/tag-plate.png: the strip that the middle of a plate is taken from). The middle of a nine-slice that is cut from a picture repeats every few pixels (the pattern was seen in
-// the tags of the page), and a middle that is flat has none of the metal that the game's tags have: the strip has the metal, and never the same twice.
+// The plate of a landing page's tag. Its ends and one column of it are cut from the game's picture of a tag (wasm/tools/make-menu-art.mjs, web/tag-slices.png); the metal over all of it, the caps and
+// the middle alike, is made whole (web/tag-art.js, with the shares and the size of blotch that the tool measured on the game's five tags, web/tag-plate.js): the plate of a tag that is cut from a
+// picture repeats every few pixels, and a middle that is made beside caps that are cut has a seam with them.
 //
 //   node --test wasm/test/*.test.mjs
 
@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { decodePng, FILLER, LEFT, plateColumn, plateStrip, RIGHT, tagSlices } from '../tools/make-menu-art.mjs';
-import { blendEnds, FADE } from '../web/tag-art.js';
+import { decodePng, FILLER, LEFT, metalModule, metalShares, plateColumn, RIGHT, tagSlices } from '../tools/make-menu-art.mjs';
+import { metalField, metalOver, seedOf, SLICES, TAG_HEIGHT } from '../web/tag-art.js';
+import { METAL } from '../web/tag-plate.js';
 
 const PLATE = [47, 43, 43], NEUTRAL = [47, 47, 47], SHADOW = [39, 39, 39];
 
@@ -29,15 +30,6 @@ function tagPicture({ width = 90, height = 12 } = {}) {
 	return { width, height, rgba };
 }
 const pixel = ({ width, rgba }, x, y) => [...rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
-const same = (a, b) => a.every((v, i) => v === b[i]);
-
-// how much of the strip is not what it is a distance (lag) further on: 0 for a strip that repeats with that period
-function mismatch(strip, lag) {
-	const px = new Uint32Array(Uint8Array.from(strip.rgba).buffer);
-	let different = 0, total = 0;
-	for (let y = 1; y < strip.height - 1; y++) for (let x = 0; x + lag < strip.width; x++) { total++; if (px[y * strip.width + x] !== px[y * strip.width + x + lag]) different++; }
-	return different / total;
-}
 
 test('the one column of the plate that the slices have in the middle is the same in every column of it, and has no letter\'s shadow in it', () => {
 	const slices = tagSlices(tagPicture());
@@ -52,78 +44,105 @@ test('the one column of the plate that the slices have in the middle is the same
 	assert.deepEqual([...column.subarray(44, 48)], [91, 91, 91, 255], 'the bottom edge');
 });
 
-test('the strip: as long as asked, the plate\'s two edges, two greys between them, and always the same for a seed', () => {
-	const tags = [tagPicture(), tagPicture({ width: 120 })];
-	const strip = plateStrip(tags, { width: 200, seed: 7 });
-	assert.deepEqual([strip.width, strip.height], [200, 12]);
-	for (let x = 0; x < 200; x++) {
-		assert.deepEqual(pixel(strip, x, 0), [27, 27, 27, 255]);
-		assert.deepEqual(pixel(strip, x, 11), [91, 91, 91, 255]);
-		for (let y = 1; y < 11; y++) assert.ok(same(pixel(strip, x, y), [...PLATE, 255]) || same(pixel(strip, x, y), [...NEUTRAL, 255]), `(${x}, ${y})`);
+test('the shares of the greys are counted where there is plate and nothing else for two pixels round: a letter\'s halo of the dark grey does not make the plate dark', () => {
+	// a plate of 60 by 12 that is all the first grey but for a letter in the middle: a block of the shadow's colour and the dark grey round it, which would be all of the dark grey that there is
+	const width = 60, height = 12, rgba = Buffer.alloc(width * height * 4);
+	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+		let colour = y === 0 ? [27, 27, 27] : y === height - 1 ? [91, 91, 91] : PLATE;
+		if (x >= 26 && x < 34 && y >= 3 && y < 9) colour = x >= 28 && x < 32 && y >= 4 && y < 8 ? [23, 23, 23] : SHADOW;       // the halo is the dark grey, and the shadow is darker
+		rgba.set([...colour, 255], (y * width + x) * 4);
 	}
-	assert.ok(plateStrip(tags, { width: 200, seed: 7 }).rgba.equals(strip.rgba), 'the same seed gives the same strip');
-	assert.ok(!plateStrip(tags, { width: 200, seed: 8 }).rgba.equals(strip.rgba), 'another gives another');
+	const shares = metalShares([{ width, height, rgba }], { columns: 3, rows: 2, pull: 0 });
+	assert.equal(shares.columns, 3);
+	assert.equal(shares.rows, 2);
+	for (const table of [shares.neutral, shares.dark]) { assert.equal(table.length, 2); assert.ok(table.every((row) => row.length === 3 && row.every((v) => v >= 0 && v <= 1))); }
+	assert.ok(shares.dark.flat().every((v) => v === 0), `no dark grey: ${JSON.stringify(shares.dark)}`);
+	assert.ok(shares.neutral.flat().every((v) => v === 0));
 });
 
-test('the strip has the blotches of the tags that it was made from: more of the second grey at the bottom than at the top', () => {
-	const strip = plateStrip([tagPicture(), tagPicture({ width: 120 })], { width: 400, seed: 3 });
-	const neutral = (y0, y1) => { let n = 0, t = 0; for (let y = y0; y < y1; y++) for (let x = 0; x < strip.width; x++) { t++; if (same(pixel(strip, x, y), [...NEUTRAL, 255])) n++; } return n / t; };
-	assert.ok(neutral(7, 11) > neutral(1, 5) + 0.2, `bottom ${neutral(7, 11).toFixed(2)}, top ${neutral(1, 5).toFixed(2)}`);
+test('the shares of a plate that has all three greys: counted where they are, and drawn towards the cells round them', () => {
+	const width = 60, height = 12, rgba = Buffer.alloc(width * height * 4);
+	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+		const colour = y === 0 ? [27, 27, 27] : y === height - 1 ? [91, 91, 91] : x < 20 ? SHADOW : x < 40 ? PLATE : NEUTRAL;      // dark, then warm, then neutral along the plate
+		rgba.set([...colour, 255], (y * width + x) * 4);
+	}
+	const shares = metalShares([{ width, height, rgba }], { columns: 3, rows: 1, pull: 0 });
+	assert.ok(shares.dark[0][0] > 0.8 && shares.dark[0][2] === 0, JSON.stringify(shares.dark));
+	assert.ok(shares.neutral[0][2] > 0.8 && shares.neutral[0][0] === 0, JSON.stringify(shares.neutral));
+	const pulled = metalShares([{ width, height, rgba }], { columns: 3, rows: 1, pull: 1000 });
+	assert.equal(shares.neutral[0][1], 0, 'the warm cell has none of the neutral grey of its own');
+	assert.ok(pulled.neutral[0][1] > 0 && pulled.neutral[0][1] < 0.5, `a cell that is pulled towards its neighbours has some of theirs (${pulled.neutral[0][1]})`);
+	assert.match(metalModule(shares), /export const METAL = \{\n\tcolumns: 3,\n\trows: 1,/);
 });
 
-test('the published plate: a smooth column in the middle of the slices, and a strip that does not repeat', () => {
-	const web = (name) => decodePng(fs.readFileSync(fileURLToPath(new URL(`../web/${name}`, import.meta.url))));
-	const slices = web('tag-slices.png'), strip = web('tag-plate.png');
+test('the metal: a grey for every pixel of the plate, the same for a seed, another for another, and the lighter and the more neutral the further down and along the plate', () => {
+	const width = 215, a = metalField(width, seedOf('MULTIPLAYER'));
+	assert.equal(a.length, width * TAG_HEIGHT);
+	assert.ok(a.every((g) => g <= 2));
+	assert.deepEqual([...metalField(width, seedOf('MULTIPLAYER'))], [...a], 'the same seed gives the same metal');
+	assert.notDeepEqual([...metalField(width, seedOf('OPTIONS'))].slice(0, 400), [...a].slice(0, 400), 'and a tag with another name has another');
+	const share = (field, grey, x0, x1, y0, y1) => { let n = 0, t = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { t++; if (field[y * width + x] === grey) n++; } return n / t; };
+	assert.ok(share(a, 1, width - 45, width, 20, 31) > share(a, 1, 0, 45, 1, 12) + 0.4, 'neutral at the bottom right, hardly at the top left');
+	assert.ok(share(a, 2, 0, 45, 1, 16) > share(a, 2, width - 45, width, 1, 16) + 0.05, 'dark at the left, hardly at the right');
+	for (let x = 0; x < width; x++) { assert.equal(a[x], 0, 'the top edge is not metal'); assert.equal(a[(TAG_HEIGHT - 1) * width + x], 0, 'nor is the bottom one'); }
+});
+
+// does a row of grey blotches come back? The correlation of the greys of a pixel with those of the ones `lag` pixels along, over all the rows of the plate; a plate that repeats with a period has a
+// peak at it that stands out of the correlation of the lags round it (and, if it repeats exactly, a mismatch that is nothing)
+function alike(field, width, lag) {
+	let same = 0, total = 0;
+	for (let y = 1; y < TAG_HEIGHT - 1; y++) for (let x = 0; x + lag < width; x++) { total++; if (field[y * width + x] === field[y * width + x + lag]) same++; }
+	return same / total;
+}
+
+test('the metal has nothing that comes back: no distance that the plate is the same at more than at the ones beside it, and it is never the same twice', () => {
+	for (const text of ['MULTIPLAYER', 'MISSION PACK 1', 'CAPTURE THE FLAG']) {
+		const width = Math.ceil(20.1 + text.length * 16.6 + 12.9), field = metalField(width, seedOf(text));
+		for (let lag = 6; lag <= width - 60; lag++) {
+			const here = alike(field, width, lag), around = [lag - 3, lag - 2, lag - 1, lag + 1, lag + 2, lag + 3].map((l) => alike(field, width, l));
+			assert.ok(here - Math.max(...around) < 0.06, `${text}: a peak at a distance of ${lag} (${here.toFixed(3)} against ${Math.max(...around).toFixed(3)} beside it)`);
+			assert.ok(here < 0.97, `${text}: the plate is the same at ${lag} pixels along (${here.toFixed(3)})`);
+		}
+	}
+});
+
+test('the metal over the plate: the whole middle and the inside of the caps take it, and the edges, the bevel and the rim of the hole stay as the picture has them', () => {
+	const width = 60, data = new Uint8ClampedArray(width * TAG_HEIGHT * 4);
+	for (let y = 0; y < TAG_HEIGHT; y++) for (let x = 0; x < width; x++) data.set(y === 0 ? [27, 27, 27, 255] : y === TAG_HEIGHT - 1 ? [91, 91, 91, 255] : [...PLATE, 255], (y * width + x) * 4);
+	data.set([159, 91, 83, 0], (10 * width + 0) * 4);                                   // clear, in a corner
+	data.set([123, 123, 123, 255], (15 * width + 5) * 4);                                // the rim of the hole, in the left cap
+	data.set([35, 35, 35, 255], (16 * width + width - 3) * 4);                           // the bevel, in the right cap
+	const before = Uint8ClampedArray.from(data), field = new Uint8Array(width * TAG_HEIGHT).fill(1);   // (all neutral)
+	metalOver(data, width, field);
+	const at = (x, y) => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
+	assert.deepEqual(at(30, 15), [...NEUTRAL, 255], 'the middle takes the metal');
+	assert.deepEqual(at(30, 1), [...NEUTRAL, 255]);
+	assert.deepEqual(at(30, TAG_HEIGHT - 2), [...NEUTRAL, 255], 'to the last row of metal');
+	assert.deepEqual(at(30, 0), [27, 27, 27, 255], 'the edges stay');
+	assert.deepEqual(at(30, TAG_HEIGHT - 1), [91, 91, 91, 255]);
+	assert.deepEqual(at(5, 15), [123, 123, 123, 255], 'the rim of the hole stays');
+	assert.deepEqual(at(width - 3, 16), [35, 35, 35, 255], 'and the bevel');
+	assert.deepEqual(at(0, 10), [159, 91, 83, 0], 'and what is clear');
+	assert.deepEqual(at(5, 14), [...PLATE, 255], 'a pixel of the cap that has the rim next to it is not taken');
+	assert.deepEqual(at(SLICES.left - 4, 20), [...NEUTRAL, 255], 'the inside of the left cap is');
+	assert.deepEqual(at(width - SLICES.right + 4, 20), [...NEUTRAL, 255], 'and of the right one');
+	for (let i = 0; i < before.length; i += 4) {
+		if (before[i + 3] !== 255 || (before[i] === 47 && (before[i + 1] === 43 || before[i + 1] === 47))) continue;
+		assert.deepEqual([...data.subarray(i, i + 4)], [...before.subarray(i, i + 4)], 'a pixel that is not one of the three greys is not changed');
+	}
+});
+
+test('the published plate: a smooth column in the middle of the slices, and the measured shares of the metal', () => {
+	const slices = decodePng(fs.readFileSync(fileURLToPath(new URL('../web/tag-slices.png', import.meta.url))));
 	assert.deepEqual([slices.width, slices.height], [LEFT + FILLER + RIGHT, 32]);
 	for (let y = 0; y < slices.height; y++) {
 		const first = pixel(slices, LEFT, y);
 		for (let i = 1; i < FILLER; i++) assert.deepEqual(pixel(slices, LEFT + i, y), first, `row ${y}, column ${i} of the middle`);
 	}
-	assert.deepEqual([strip.width >= 320, strip.height], [true, 32], 'longer than the longest tag');
-	// a plate cut from a picture repeated every 8 pixels: with 0 here. No distance that this strip is the same at (the blotches are as long as a few dozen pixels, and the pixels that are two
-	// pixels apart are alike, but not the same as for a period)
-	for (let lag = 2; lag <= 200; lag++) assert.ok(mismatch(strip, lag) > 0.01, `the strip repeats with a period of ${lag} (${mismatch(strip, lag)})`);
-	assert.ok(mismatch(strip, 8) > 0.03, 'and it is not alike at the old period of 8 either');
-	let neutral = 0, warm = 0;
-	for (let y = 1; y < 31; y++) for (let x = 0; x < strip.width; x++) { const p = pixel(strip, x, y); if (same(p, [...NEUTRAL, 255])) neutral++; else if (same(p, [...PLATE, 255])) warm++; else assert.fail(`(${x}, ${y}) is neither of the plate's greys: ${p}`); }
-	assert.ok(neutral > 0.2 * (neutral + warm) && warm > 0.2 * (neutral + warm), 'both greys, as the game\'s tags have them');
-});
-
-// the middle of a plate of one grey, 30 rows by `middle` columns, as the pixels that the page reads
-const middleOf = (grey, middle = 120, rows = 30) => {
-	const data = new Uint8ClampedArray(middle * rows * 4);
-	for (let i = 0; i < middle * rows; i++) data.set([...grey, 255], i * 4);
-	return data;
-};
-const secondGrey = (data, middle, x) => { let n = 0; const rows = data.length / 4 / middle; for (let y = 0; y < rows; y++) if (data[(y * middle + x) * 4 + 1] === 47) n++; return n / rows; };
-
-test('the ends of the middle: the second grey thickens into the right end, which is all of it, and nothing before the fade begins', () => {
-	const middle = 120, data = middleOf(PLATE, middle);
-	blendEnds(data, middle);
-	assert.ok(secondGrey(data, middle, middle - 1) >= 0.8, `the last column: ${secondGrey(data, middle, middle - 1)}`);
-	assert.ok(secondGrey(data, middle, middle - FADE.right / 2) > 0.3 && secondGrey(data, middle, middle - FADE.right / 2) < 0.8, 'and half way, about half');
-	for (let x = 0; x < middle - FADE.right - 1; x++) assert.equal(secondGrey(data, middle, x), 0, `column ${x}, before the fade, is untouched`);
-});
-
-test('the ends of the middle: the second grey thins out towards the left end, which has hardly any of it, and nothing after the fade ends', () => {
-	const middle = 120, data = middleOf(NEUTRAL, middle);
-	blendEnds(data, middle);
-	assert.ok(secondGrey(data, middle, 0) <= 0.25, `the first column: ${secondGrey(data, middle, 0)}`);
-	assert.ok(secondGrey(data, middle, FADE.left / 2) > 0.3 && secondGrey(data, middle, FADE.left / 2) < 0.8, 'and half way, about half');
-	for (let x = FADE.left; x < middle - FADE.right - 1; x++) assert.equal(secondGrey(data, middle, x), 1, `column ${x}, after the fade, is untouched`);
-});
-
-test('the ends of the middle: always the same, and the edges and anything that is not the plate\'s grey are left alone', () => {
-	const middle = 60, a = middleOf(PLATE, middle, 8), b = Uint8ClampedArray.from(a);
-	a.set([27, 27, 27, 255], 0);
-	a.set([159, 91, 83, 0], 4);
-	a.set([91, 91, 91, 255], (middle - 1) * 4);
-	const before = Uint8ClampedArray.from(a);
-	blendEnds(a, middle);
-	assert.deepEqual([...a.subarray(0, 8)], [...before.subarray(0, 8)], 'the edge and the clear pixel');
-	assert.deepEqual([...a.subarray((middle - 1) * 4, middle * 4)], [91, 91, 91, 255]);
-	blendEnds(b, middle);
-	const c = middleOf(PLATE, middle, 8);
-	blendEnds(c, middle);
-	assert.deepEqual([...b], [...c], 'the same picture comes out the same');
+	assert.equal(METAL.neutral.length, METAL.rows);
+	assert.equal(METAL.dark.length, METAL.rows);
+	for (const table of [METAL.neutral, METAL.dark]) for (const row of table) { assert.equal(row.length, METAL.columns); assert.ok(row.every((v) => v >= 0 && v <= 1)); }
+	for (let r = 0; r < METAL.rows; r++) for (let c = 0; c < METAL.columns; c++) assert.ok(METAL.neutral[r][c] + METAL.dark[r][c] <= 1.001, `cell ${r}, ${c}`);
+	assert.ok(METAL.neutral[METAL.rows - 1][METAL.columns - 1] > 0.9 && METAL.neutral[0][0] < 0.2, 'the neutral grey runs into the bottom right, and the top left has none');
+	assert.ok(METAL.coarse.weight > 0 && METAL.coarse.weight < 1 && METAL.fine.along < METAL.coarse.along);
 });

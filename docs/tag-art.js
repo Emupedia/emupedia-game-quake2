@@ -1,8 +1,10 @@
 // The dog tags of the game's main menu (pics/m_main_*.pcx), made again at the size of those pictures and shown larger as the game shows them: the plate is a nine-slice, the rounded ends cut out of
-// the game's own picture of one (tag-slices.png, tools/make-tag-slices.mjs) and the middle between them repeated; the lettering is Courier New Bold, as the game's artists set it, cut into the plate
+// the game's own picture of one (tag-slices.png, tools/make-menu-art.mjs), and the metal of the plate made again over the whole of it (see METAL below); the lettering is Courier New Bold, as the game's artists set it, cut into the plate
 // the way theirs is: raised, lit along the top of each letter and in shadow below and right of it, and when the tag is the chosen one pressed in, lit along the bottom of each letter and in shadow
 // along its left. The numbers below were found by laying this over the game's five pictures (the size and the place of the lettering with a search over the edges of the letters, the way it is cut
 // in with a least squares fit of the change it makes to the plate), and come to within a few grey levels of them.
+
+import { METAL } from './tag-plate.js';
 
 export const TAG_HEIGHT = 32;
 /** The columns of the three pieces of tag-slices.png: the left end (with the hole), the middle that is repeated, the right end. */
@@ -54,69 +56,163 @@ function coverageOf(document, text, width, pressed) {
 	return coverage;
 }
 
-// how far into the middle the blotches of the metal thin out towards the left end (round the hole, where the game's plates have hardly any) and thicken towards the right end (which is all of the
-// second grey), in pixels
-export const FADE = { left: 20, right: 24 };
+// The metal of the plates. The game's plates are three greys a few levels apart (warm 47, 43, 43; neutral 47, 47, 47; dark 39, 39, 39) in big soft blotches that go on through the caps and the middle
+// of a plate without a seam, as the pictures of its tags show when their contrast is stretched. A middle cut from a picture repeats, and a middle made beside caps that are cut from it has a seam
+// with them, so the plate is made whole: the caps and the middle alike take their grey from one noise of blotches over the plate (metalField), whose shares of the greys by place on the plate and
+// whose size of blotch are the game's (tag-plate.js, measured on the pictures of the five tags by tools/make-menu-art.mjs). Only the pixels of a plate that have plate all round them are taken: the
+// edges, the rim of the hole and the lettering are left as the picture has them.
+const GREYS = [[47, 43, 43], [47, 47, 47], [39, 39, 39]];
+const WARM = 0, NEUTRAL = 1, DARK = 2;
 
-// a number from 0 up to 1 for a place on a plate and a purpose (the same one every time: the plate of a tag is drawn twice, and again whenever the page is)
-function chance(x, y, salt) {
-	let h = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ Math.imul(salt, 2246822519);
-	h = Math.imul(h ^ (h >>> 13), 1274126177);
-	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+/** a generator of numbers from 0 up to 1 that gives the same ones for the same seed (mulberry32) */
+function randomFrom(seed) {
+	let state = seed >>> 0;
+	return () => {
+		state = (state + 0x6d2b79f5) >>> 0;
+		let t = state;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/** A number for a name: the metal of each tag is its own, and the same each time the page is drawn. */
+export function seedOf(text) {
+	let h = 2166136261;
+	for (const letter of text) h = Math.imul(h ^ letter.charCodeAt(0), 16777619);
+	return h >>> 0;
+}
+
+/** The number that a standard normal is below with the chance p (Acklam's approximation, good for a threshold). */
+function inverseNormal(p) {
+	if (p <= 0) return -8;
+	if (p >= 1) return 8;
+	const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+	const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+	const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+	const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+	const low = 0.02425;
+	if (p < low) {
+		const q = Math.sqrt(-2 * Math.log(p));
+		return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+	}
+	if (p > 1 - low) {
+		const q = Math.sqrt(-2 * Math.log(1 - p));
+		return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+	}
+	const q = p - 0.5, r = q * q;
+	return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/** White noise of width by height, blurred along by `along` pixels and down by `down` (a Gaussian, one way and then the other): blotches of that size. */
+function blurredNoise(width, height, along, down, random) {
+	const white = new Float32Array(width * height);
+	for (let i = 0; i < white.length; i++) white[i] = random() + random() + random() + random() - 2;
+	const kernel = (sigma) => {
+		const radius = Math.max(1, Math.ceil(sigma * 3)), k = Array.from({ length: 2 * radius + 1 }, (_, i) => Math.exp(-((i - radius) ** 2) / (2 * sigma * sigma)));
+		const total = k.reduce((a, b) => a + b, 0);
+		return k.map((v) => v / total);
+	};
+	const kx = kernel(along), ky = kernel(down), rx = kx.length >> 1, ry = ky.length >> 1, mid = new Float32Array(width * height), out = new Float32Array(width * height);
+	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+		let sum = 0;
+		for (let i = 0; i < kx.length; i++) sum += kx[i] * white[y * width + Math.min(width - 1, Math.max(0, x + i - rx))];
+		mid[y * width + x] = sum;
+	}
+	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+		let sum = 0;
+		for (let i = 0; i < ky.length; i++) sum += ky[i] * mid[Math.min(height - 1, Math.max(0, y + i - ry)) * width + x];
+		out[y * width + x] = sum;
+	}
+	return out;
+}
+
+// the share (0 to 1) of a table of METAL at a pixel of a plate of this width, from the four cells that are nearest to it
+function shareAt(table, x, width, y) {
+	const { columns, rows } = METAL;
+	const fx = Math.min(columns - 1, Math.max(0, ((x + 0.5) * columns) / width - 0.5)), fy = Math.min(rows - 1, Math.max(0, ((y - 1 + 0.5) * rows) / (TAG_HEIGHT - 2) - 0.5));
+	const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(columns - 1, x0 + 1), y1 = Math.min(rows - 1, y0 + 1), tx = fx - x0, ty = fy - y0;
+	return (table[y0][x0] * (1 - tx) + table[y0][x1] * tx) * (1 - ty) + (table[y1][x0] * (1 - tx) + table[y1][x1] * tx) * ty;
 }
 
 /**
- * The blotches of the middle of a plate, put right at its two ends so that the middle runs into them without a seam: data is the picture of the middle (RGBA, `middle` pixels wide), of which only
- * the pixels of the plate's two greys (47, 43, 43 and 47, 47, 47) are touched. Over the first FADE.left columns the second grey is kept with the chance of how far in the column is (a plate that
- * begins with the first grey, as the game's do), and over the last FADE.right the first grey becomes the second with the chance of how near the end the column is (a plate that ends in the second).
+ * The grey of every pixel of a plate of this width, rows 1 to 30 (the two edges are not metal): WARM, NEUTRAL or DARK, in a Uint8Array of width by TAG_HEIGHT. The noise is a fine one and a coarse
+ * one mixed, thresholded where the shares of METAL say, so that the blotches are as big as the game's and lie as theirs lie.
  */
-export function blendEnds(data, middle) {
-	const rows = data.length / 4 / middle;
-	for (let y = 0; y < rows; y++) {
-		for (let i = 0; i < middle; i++) {
-			const at = (y * middle + i) * 4;
-			if (data[at] !== 47 || data[at + 3] !== 255 || data[at + 1] !== data[at + 2] || (data[at + 1] !== 43 && data[at + 1] !== 47)) continue;
-			const second = data[at + 1] === 47, toEnd = middle - i;
-			if (second && i < FADE.left && chance(i, y, 1) >= (i + 1) / (FADE.left + 1)) data[at + 1] = data[at + 2] = 43;
-			else if (!second && toEnd <= FADE.right && chance(i, y, 2) < 1 - toEnd / (FADE.right + 1)) data[at + 1] = data[at + 2] = 47;
+export function metalField(width, seed) {
+	const random = randomFrom(seed), { fine, coarse } = METAL;
+	const f = blurredNoise(width, TAG_HEIGHT, fine.along, fine.down, random), c = blurredNoise(width, TAG_HEIGHT, coarse.along, coarse.down, random);
+	const mixed = new Float32Array(width * TAG_HEIGHT), a = Math.sqrt(1 - coarse.weight), b = Math.sqrt(coarse.weight);
+	let mean = 0, square = 0;
+	for (let i = 0; i < mixed.length; i++) { mixed[i] = a * f[i] + b * c[i]; mean += mixed[i]; square += mixed[i] * mixed[i]; }
+	mean /= mixed.length;
+	const spread = Math.sqrt(square / mixed.length - mean * mean) || 1, grey = new Uint8Array(width * TAG_HEIGHT);
+	for (let y = 1; y < TAG_HEIGHT - 1; y++) for (let x = 0; x < width; x++) {
+		const v = (mixed[y * width + x] - mean) / spread;
+		grey[y * width + x] = v < inverseNormal(shareAt(METAL.dark, x, width, y)) ? DARK : v > -inverseNormal(shareAt(METAL.neutral, x, width, y)) ? NEUTRAL : WARM;
+	}
+	return grey;
+}
+
+const metals = new Map();
+const metalOf = (width, seed) => {                                       // (a tag is drawn twice, raised and pressed: its metal once)
+	const key = `${width}:${seed}`;
+	if (!metals.has(key)) metals.set(key, metalField(width, seed));
+	return metals.get(key);
+};
+
+/**
+ * Puts the metal on a plate drawn from the slices (RGBA, width by TAG_HEIGHT): every pixel of rows 1 to 30 that is one of the three greys and has the three greys round it (the rows of the edges are
+ * not looked at) takes its grey from the field. What is not plate stays: the edges, the bevel beside them, the rim of the hole, and what is clear.
+ */
+export function metalOver(data, width, field) {
+	const plate = (x, y) => {
+		if (x < 0 || x >= width) return false;
+		const i = (y * width + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+		return data[i + 3] === 255 && ((r === 47 && g === 43 && b === 43) || (r === 47 && g === 47 && b === 47) || (r === 39 && g === 39 && b === 39));
+	};
+	const { left, right } = SLICES;
+	for (let y = 1; y < TAG_HEIGHT - 1; y++) {
+		for (let x = 0; x < width; x++) {
+			if (!plate(x, y)) continue;
+			if (x < left || x >= width - right) {                                 // (a cap: only where there is plate on every side, but the edge rows)
+				let all = true;
+				for (let dy = Math.max(1, y - 1); dy <= Math.min(TAG_HEIGHT - 2, y + 1) && all; dy++) for (let dx = -1; dx <= 1; dx++) if (!plate(x + dx, dy)) { all = false; break; }
+				if (!all) continue;
+			}
+			data.set(GREYS[field[y * width + x]], (y * width + x) * 4);
 		}
 	}
 }
 
 /**
- * The plate of a tag as wide as asked: the left end, the middle, the right end. The middle is the start of the strip of the plate (tag-plate.png: the metal of the game's tags in a strip that is
- * longer than any tag, which never repeats itself, so the middle of a long plate is as smooth as the game's), run into the two ends (blendEnds); where there is no strip, or it is too short, it is
- * the one column of the plate (the middle of tag-slices.png) as often as it takes, the last time cut short.
+ * The plate of a tag as wide as asked: the left end, the middle (the one column of the plate in tag-slices.png as often as it takes, the last time cut short) and the right end, and over all of it the
+ * metal (metalOver): the caps and the middle have the same noise, so that there is no seam between them and nothing that repeats.
  */
-function drawPlate(context, slices, width, strip) {
-	const { left, filler, right } = SLICES, middle = width - left - right;
+function drawPlate(context, slices, width, seed) {
+	const { left, filler, right } = SLICES;
 	context.drawImage(slices, 0, 0, left, TAG_HEIGHT, 0, 0, left, TAG_HEIGHT);
-	if (strip && strip.width >= middle) {
-		context.drawImage(strip, 0, 0, middle, TAG_HEIGHT, left, 0, middle, TAG_HEIGHT);
-		const picture = context.getImageData(left, 0, middle, TAG_HEIGHT);
-		blendEnds(picture.data, middle);
-		context.putImageData(picture, left, 0);
-	} else {
-		for (let x = left; x < width - right; x += filler) {
-			const part = Math.min(filler, width - right - x);
-			context.drawImage(slices, left, 0, part, TAG_HEIGHT, x, 0, part, TAG_HEIGHT);
-		}
+	for (let x = left; x < width - right; x += filler) {
+		const part = Math.min(filler, width - right - x);
+		context.drawImage(slices, left, 0, part, TAG_HEIGHT, x, 0, part, TAG_HEIGHT);
 	}
 	context.drawImage(slices, left + filler, 0, right, TAG_HEIGHT, width - right, 0, right, TAG_HEIGHT);
+	const picture = context.getImageData(0, 0, width, TAG_HEIGHT);
+	metalOver(picture.data, width, metalOf(width, seed));
+	context.putImageData(picture, 0, 0);
 }
 
 /**
  * Draws the tag with this name (in capitals) on the canvas, which becomes as large as the picture of the tag, and returns its width. slices: tag-slices.png as an image (or anything drawImage
- * takes). pressed: the look of the chosen tag. strip: tag-plate.png as an image, the middle of the plate (without it the middle is the one column of the plate). The face has to be loaded: see
- * loadFace.
+ * takes). pressed: the look of the chosen tag. The face has to be loaded: see loadFace.
  */
-export function drawTag(document, canvas, text, slices, pressed = false, strip = null) {
+export function drawTag(document, canvas, text, slices, pressed = false) {
 	const width = tagWidth(text);
 	canvas.width = width;
 	canvas.height = TAG_HEIGHT;
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	context.clearRect(0, 0, width, TAG_HEIGHT);
-	drawPlate(context, slices, width, strip);
+	drawPlate(context, slices, width, seedOf(text));
 
 	const cover = coverageOf(document, text, width, pressed), cut = pressed ? CUTS.pressed : CUTS.raised;
 	const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= TAG_HEIGHT ? 0 : cover[y * width + x]);
@@ -161,8 +257,8 @@ function loadImage(document, url) {
  * focus), and the class `tagged` (the style sheet hides the button's own look and text, and the text stays for a screen reader and the keyboard). A button keeps its own look if this fails.
  * menu: the element with the buttons; each button has the name in its .name.
  */
-export async function paintTags(document, menu, slicesUrl = 'tag-slices.png', stripUrl = 'tag-plate.png') {
-	const [slices, strip] = await Promise.all([loadImage(document, slicesUrl), loadImage(document, stripUrl).catch(() => null), loadFace(document)]);
+export async function paintTags(document, menu, slicesUrl = 'tag-slices.png') {
+	const [slices] = await Promise.all([loadImage(document, slicesUrl), loadFace(document)]);
 	for (const button of menu.querySelectorAll('button')) {
 		const text = (button.querySelector('.name')?.textContent ?? '').toUpperCase();
 		let width = 0;
@@ -170,7 +266,7 @@ export async function paintTags(document, menu, slicesUrl = 'tag-slices.png', st
 			const canvas = document.createElement('canvas');
 			canvas.className = pressed ? 'tag-art pressed' : 'tag-art';
 			canvas.setAttribute('aria-hidden', 'true');
-			width = drawTag(document, canvas, text, slices, pressed, strip);
+			width = drawTag(document, canvas, text, slices, pressed);
 			button.append(canvas);
 		}
 		button.style.setProperty('--tag-w', width);

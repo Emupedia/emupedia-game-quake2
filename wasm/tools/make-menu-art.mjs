@@ -140,51 +140,54 @@ export function tagSlices(tag) {
 }
 
 /**
- * The middle of a plate, as long as a plate can be and never the same twice: the metal of the game's tags is two greys a hair apart (47, 43, 43 and 47, 47, 47) in blotches that run along the
- * plate, and most of the bottom of it is the second. Cut from the picture of a tag, the middle of a nine-slice repeats every few pixels (the ticks of a letter's shadow, and the blotches, came back
- * every 8), and a flat middle has none of the metal. So the blotches are made again, the way the game's pictures have them: each pixel is the one grey or the other with the odds that the game's tags
- * have for it, given the pixel to its left and the one above it and how far down the plate it is (the odds are counted in the pictures of the tags, where no letter is: BANDS bands from the top to the
- * bottom edge), from the top left to the bottom right with a generator of numbers that always gives the same ones (seed). The two edges are the plate's own (plateColumn).
+ * How the greys of the metal lie on the game's plates. The metal of the game's tags is three greys a few levels apart (47, 43, 43 warm; 47, 47, 47 neutral; 39, 39, 39 dark) in big soft blotches that
+ * go on through the caps and the middle of a plate without a seam: darker and warmer at the top left, and all neutral at the bottom right. So the plates are not cut from a picture (a middle cut
+ * from it repeats, and a middle that is made next to caps that are cut has a seam with them) but made whole, caps and middle, of a noise of blotches with these shares (web/tag-plate.js, which
+ * tag-art.js reads): the share of the neutral grey and of the dark one on a grid of COLUMNS places along the plate and ROWS down it, counted on the pixels of the pictures of the game's tags where no
+ * letter, edge or hole is near (a pixel and all those within two of it are one of the three: the grey of the shadow's halo round a letter is the dark grey too, and counted, it made most of the
+ * plate dark), and drawn towards the shares of the cells round it where they are counted on few pixels.
  */
-const WARM = 0, NEUTRAL = 1, BANDS = 8;
-export function plateStrip(tags, { width = 480, seed = 1 } = {}) {
+const WARM = 0, NEUTRAL = 1, DARK = 2;
+export function metalShares(tags, { columns = 6, rows = 6, pull = 80 } = {}) {
 	const { height } = tags[0];
-	const kind = ({ width: w, rgba }, x, y) => {
-		if (x < 0 || y < 0 || x >= w || y >= height) return -1;
-		const i = (y * w + x) * 4;
-		if (rgba[i + 3] !== 255 || rgba[i] !== 47) return -1;
-		return rgba[i + 1] === 43 && rgba[i + 2] === 43 ? WARM : rgba[i + 1] === 47 && rgba[i + 2] === 47 ? NEUTRAL : -1;
+	const grey = ({ width, rgba }, x, y) => {
+		if (x < 0 || y < 0 || x >= width || y >= height) return -1;
+		const i = (y * width + x) * 4;
+		if (rgba[i + 3] !== 255) return -1;
+		if (rgba[i] === 47 && rgba[i + 1] === 43 && rgba[i + 2] === 43) return WARM;
+		if (rgba[i] === 47 && rgba[i + 1] === 47 && rgba[i + 2] === 47) return NEUTRAL;
+		return rgba[i] === 39 && rgba[i + 1] === 39 && rgba[i + 2] === 39 ? DARK : -1;
 	};
-	const band = (y) => Math.min(BANDS - 1, Math.floor(((y - 1) * BANDS) / (height - 2)));
-	const base = Array.from({ length: BANDS }, () => [0, 0]), context = Array.from({ length: BANDS * 4 }, () => [0, 0]);
-	for (const tag of tags) for (let y = 2; y < height - 1; y++) for (let x = 1; x < tag.width; x++) {
-		const c = kind(tag, x, y), l = kind(tag, x - 1, y), u = kind(tag, x, y - 1);
-		if (c < 0) continue;
-		base[band(y)][c]++;
-		if (l >= 0 && u >= 0) context[band(y) * 4 + l * 2 + u][c]++;
+	const count = Array.from({ length: rows }, () => Array.from({ length: columns }, () => [0, 0, 0]));
+	for (const tag of tags) {
+		for (let y = 1; y < height - 1; y++) for (let x = 1; x < tag.width - 1; x++) {
+			let plain = true;
+			for (let dy = -2; dy <= 2 && plain; dy++) for (let dx = -2; dx <= 2; dx++) if (grey(tag, x + dx, y + dy) < 0) { plain = false; break; }
+			if (plain) count[Math.min(rows - 1, Math.floor(((y - 1) * rows) / (height - 2)))][Math.min(columns - 1, Math.floor((x * columns) / tag.width))][grey(tag, x, y)]++;
+		}
 	}
-	const odds = (b, l, u) => {                                          // (the chance of the second grey: the counts, drawn towards the odds of the band where they are few)
-		const [w, n] = context[b * 4 + l * 2 + u], prior = (base[b][NEUTRAL] + 1) / (base[b][WARM] + base[b][NEUTRAL] + 2);
-		return (n + 4 * prior) / (w + n + 4);
-	};
-	let state = seed >>> 0;
-	const random = () => {                                               // (mulberry32)
-		state = (state + 0x6d2b79f5) >>> 0;
-		let t = state;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-	const grey = [Buffer.from([47, 43, 43, 255]), Buffer.from([47, 47, 47, 255])];
-	const edges = plateColumn(tags[0]), rgba = Buffer.alloc(width * height * 4), cells = Array.from({ length: height }, () => new Uint8Array(width));
-	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-		const at = (y * width + x) * 4;
-		if (y === 0 || y === height - 1) { edges.copy(rgba, at, y * 4, y * 4 + 4); continue; }
-		const l = x ? cells[y][x - 1] : WARM, u = y > 1 ? cells[y - 1][x] : WARM;
-		cells[y][x] = random() < odds(band(y), l, u) ? NEUTRAL : WARM;
-		grey[cells[y][x]].copy(rgba, at);
-	}
-	return { width, height, rgba };
+	const near = (r, c) => { const sum = [0, 0, 0]; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const cell = count[r + dr]?.[c + dc]; if (cell) for (let k = 0; k < 3; k++) sum[k] += cell[k]; } return sum; };
+	const share = (cell, around, k) => { const n = cell[0] + cell[1] + cell[2], m = around[0] + around[1] + around[2]; return (cell[k] + (pull * around[k]) / Math.max(1, m)) / (n + pull); };
+	const table = (k) => count.map((row, r) => row.map((cell, c) => Number(share(cell, near(r, c), k).toFixed(3))));
+	return { columns, rows, neutral: table(NEUTRAL), dark: table(DARK) };
+}
+
+/** The text of web/tag-plate.js: the shares, and how big the blotches are (the two scales of noise that make blotches as far-reaching as the game's, fitted with the correlations of the game's own plates). */
+export function metalModule(shares) {
+	const rows = (table) => '[\n' + table.map((row) => '\t\t[' + row.map((v) => v.toFixed(3)).join(', ') + ']').join(',\n') + '\n\t]';
+	return `// Made by tools/make-menu-art.mjs from the pictures of the game's five tags: how the greys of the metal of a plate lie on it (see metalShares there). Do not edit.
+//   neutral, dark: the share of the neutral grey (47, 47, 47) and of the dark one (39, 39, 39) in a cell of a grid of ${shares.columns} places along the plate and ${shares.rows} rows down it; the rest is the warm
+//   grey (47, 43, 43). fine, coarse: the blur of the two noises that the blotches are made of, in pixels along and down the plate, and the weight of the coarse one: the blotches then reach as far
+//   as the game's (a pixel and one 4, 12 and 24 pixels along from it agree about as much as in the game's pictures).
+export const METAL = {
+	columns: ${shares.columns},
+	rows: ${shares.rows},
+	neutral: ${rows(shares.neutral)},
+	dark: ${rows(shares.dark)},
+	fine: { along: 1.5, down: 1 },
+	coarse: { along: 22, down: 5, weight: 0.65 }
+};
+`;
 }
 
 /** The characters of a font picture of 16 by 16 characters, from `first` on, side by side (the pieces of the slider are the characters 128 to 131 of conchars.pcx, 8 pixels square). */
@@ -225,7 +228,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 		console.log(`${name}: ${image.width} x ${image.height}`);
 	};
 	write('tag-slices.png', tagSlices(picture('m_main_multiplayer')));
-	write('tag-plate.png', plateStrip(['game', 'multiplayer', 'options', 'video', 'quit'].map((name) => picture(`m_main_${name}`)), { seed: 1998 }));
+	const shares = metalShares(['game', 'multiplayer', 'options', 'video', 'quit'].map((name) => picture(`m_main_${name}`)));
+	fs.writeFileSync(path.join(out, 'tag-plate.js'), metalModule(shares));
+	console.log(`tag-plate.js: ${shares.columns} by ${shares.rows} shares`);
 	write('plaque.png', picture('m_main_plaque'));
 	write('idlogo.png', picture('m_main_logo'));
 	write('slider.png', characters(picture('conchars'), 128, 4));

@@ -17,7 +17,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 19bde701cc3ec50dfadd3c6283edba38f8cb362a54152a59306580343c88b319 |
-| `host.js` | wasm/web/host.js | copied | 1ebeda974bf771e91102f39774ae0c1ee902ac8fd85ecec8e50d9f4bfbd18d17 |
+| `host.js` | wasm/web/host.js | copied | 7e578ef2735956410d42e2c7bb002c89cc3c13bbc4d503062fefe41f06ddf49d |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
 | `index.html` | wasm/web/index.html | copied | 5082c76389328356ada961be285c306bed0d0267c4da5d04379708f4dca86a1e |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
@@ -192,6 +192,6 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `shell/zip.js` | wasm/shell at d88329b | copied | de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc |
 | `slider-art.js` | wasm/web/slider-art.js | copied | d34086d73ced48d3dd63b3943815dd8f4330da94bb7375f86f14ed7498054820 |
 | `slider.png` | wasm/web/slider.png | copied | db2064b107e766a7e8eb564cf2eaec18bfea263be8d46f2efbd3bc72004ad7dd |
-| `tag-art.js` | wasm/web/tag-art.js | copied | b9817e7c2ce5ccd41f2d8b00309dacf9a7dca65f016b7aa7d9ba3c5baf181fb4 |
-| `tag-plate.png` | wasm/web/tag-plate.png | copied | 17f8becbafa10ae54d1e20201bad0d7d904451b0d39f5601acc169d956ea83e9 |
+| `tag-art.js` | wasm/web/tag-art.js | copied | 13b90644a9cec3a1ea9f16e59d6d71b4c0ca3075c64003d18a0ca651664e5848 |
+| `tag-plate.js` | wasm/web/tag-plate.js | copied | 7ecff204678724c83dd21196dda127d64ec356a8a6f4635a47afb1a1d50f5340 |
 | `tag-slices.png` | wasm/web/tag-slices.png | copied | c73ceacab18bd3282c916366807794ccba5f40364d2ac698933c34aa483205c3 |

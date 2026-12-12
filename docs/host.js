@@ -223,9 +223,11 @@ async function run(id = null) {
 	const box = () => [frame.clientWidth, frame.clientHeight];
 	// This build of the engine starts with its music off (ogg_enable 0, as it had none to play), and a game that was played keeps that in its config.cfg. When the music is loaded (its box is ticked),
 	// the first time that a browser starts the game with it the music is switched on, and never again: what the player does in the Sound menu of the game stays. (Forget data lets it be switched on
-	// again, as the settings it deletes were the ones that had it off. A browser that cannot keep the note switches it on at every start.)
+	// again, as the settings it deletes were the ones that had it off. A browser that cannot keep the note switches it on at every start.) Each game keeps settings of its own (the folder of the game,
+	// of a mission pack), so each has its own note: a note for the game does not switch the music on in a pack that was never played.
+	const noteKey = pack ? `quake2.oggon.${pack}` : 'quake2.oggon';
 	let musicNoted = false;
-	try { musicNoted = localStorage.getItem('quake2.oggon') !== null; } catch { /* no storage: the note cannot be kept */ }
+	try { musicNoted = localStorage.getItem(noteKey) !== null; } catch { /* no storage: the note cannot be kept */ }
 	const musicOn = musicBox.checked && !musicNoted && !query.includes('ogg_enable');
 	const sizeOwn = query.includes('r_mode');
 	const start = sizeOwn ? null : size.starts(frame.clientWidth || 1366, frame.clientHeight || 768);
@@ -284,7 +286,7 @@ async function run(id = null) {
 		if (startError) throw new Error(`The engine stopped while it was starting: ${startError.message ?? startError}. The console has what it said before that.`);
 		if (!ready()) throw new Error('The engine did not finish starting.');
 		started = true;
-		if (musicOn) { try { localStorage.setItem('quake2.oggon', '1'); } catch { /* not kept: it is switched on again next time */ } }
+		if (musicOn) { try { localStorage.setItem(noteKey, '1'); } catch { /* not kept: it is switched on again next time */ } }
 		// A game with no key bound at all cannot be played, and nobody wants that: the settings it kept (or that were imported) have none, and the engine keeps them as they are. It starts with the
 		// keys it has when it is new, the ones Reset the keys gives, and writes them down
 		if (!Object.keys(engine.bindings()).length) {

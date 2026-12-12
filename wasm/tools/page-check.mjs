@@ -19,6 +19,37 @@ const data = path.resolve(option('data', path.join(root, '..', 'game-files.git')
 const port = Number(option('port', 9441));
 const shots = option('shots', null);
 const live = option('url', null);
+// --only=packs and --skip=packs: the check in two parts, which a plain run starts as two runs at the same time (--serial: one run, the two parts one after the other)
+const only = option('only', null), skip = option('skip', '');
+const wants = (part) => (only ? only.split(',').includes(part) : !skip.split(',').includes(part));
+if (!only && !skip && !process.argv.includes('--serial')) {
+	// The mission packs take a third of the time and need nothing of the rest, so they go on in a run of their own, in a Chrome of its own (the next port), once the other run is past the steps that
+	// count the pictures it draws in a second (a second Chrome that draws at the same time would take pictures from those). The output of both comes here, each line with the name of its part.
+	const { spawn } = await import('node:child_process');
+	const self = fileURLToPath(import.meta.url), given = process.argv.slice(2), began = Date.now();
+	const without = (name) => given.filter((a) => !a.startsWith(`--${name}=`));
+	const start = (name, args, onLine) => new Promise((resolve) => {
+		const child = spawn(process.execPath, [self, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+		let rest = '';
+		const take = (chunk) => {
+			rest += chunk;
+			const lines = rest.split('\n');
+			rest = lines.pop();
+			for (const line of lines) { console.log(`[${name}] ${line}`); onLine?.(line); }
+		};
+		child.stdout.on('data', take);
+		child.stderr.on('data', take);
+		child.on('exit', (code) => { if (rest) console.log(`[${name}] ${rest}`); resolve(code ?? 1); });
+	});
+	let startPacks = () => {};
+	const packsLater = new Promise((resolve) => { startPacks = resolve; });
+	const rest = start('main', [...without('port'), `--port=${port}`, '--skip=packs'], (line) => { if (/opening the first menu of the game/.test(line)) startPacks(); }).then((code) => { startPacks(); return code; });
+	const packs = packsLater.then(() => start('packs', [...without('port'), ...without('shots'), `--port=${port + 1}`, '--only=packs']));
+	const codes = await Promise.all([rest, packs]);
+	const seconds = Math.round((Date.now() - began) / 1000);
+	console.log(codes.every((c) => c === 0) ? `ALL OK (both parts) in ${seconds} s` : `FAILED: main exit ${codes[0]}, packs exit ${codes[1]} (${seconds} s)`);
+	process.exit(codes.every((c) => c === 0) ? 0 : 1);
+}
 if (!live && !fs.existsSync(path.join(data, 'baseq2', 'pak0.pak.000'))) {
 	console.error(`The game files are not in ${data}: pass --data=<folder>.`);
 	process.exit(2);
@@ -53,6 +84,36 @@ setTimeout(() => {
 	Promise.resolve(chrome.close()).catch(() => {}).finally(() => process.exit(2));
 }, 25 * 60 * 1000).unref();
 const json = async (expression) => JSON.parse(await chrome.evaluate(`JSON.stringify(${expression})`));
+
+// What the check waits for it waits for: a pause that is long enough on a slow computer is too long on a fast one (the check had 190 seconds of them, in 28 places)
+const framesNow = () => chrome.evaluate("(() => { try { return window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []); } catch { return -1; } })()");
+/** the engine has started and has drawn `more` frames: the page after a load, or a start of the game */
+const engineUp = (more = 40) => chrome.waitFor(`(() => { try { const m = window.__quake2.module; return m.ccall('Wasm_Ready', 'number', [], []) === 1 && m.ccall('Wasm_FrameCount', 'number', [], []) > ${more}; } catch { return false; } })()`, 120000, 'the engine up and drawing');
+/** the engine draws `more` frames from now (a restart of the renderer, a level that has come) */
+const running = async (more = 30, limit = 60000) => { const from = await framesNow(); await chrome.waitFor(`(() => { try { return window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []) > ${from + more}; } catch { return false; } })()`, limit, `${more} frames`); };
+/** a level is running: the command was typed, the game says the name of the level (the line between two rows of = signs that every level prints as it begins) and goes on drawing */
+const levelUp = async (command, limit = 60000) => {
+	const from = chrome.logs.length;
+	await chrome.evaluate(command);
+	const end = Date.now() + limit;
+	while (!chrome.logs.slice(from).some((l) => /-={10,}-/.test(l))) {
+		if (Date.now() > end) throw new Error(`no level came after ${command}`);
+		await sleep(100);
+	}
+	await running(20);
+};
+/** waits for a line of the console (from index `from` of the log) */
+const consoleSays = async (pattern, from, limit = 30000) => {
+	const end = Date.now() + limit;
+	while (!chrome.logs.slice(from).some((l) => pattern.test(l))) {
+		if (Date.now() > end) return false;
+		await sleep(100);
+	}
+	return true;
+};
+/** the value of a cvar of the engine, and the lines that the engine prints for a line typed into its console (read after `wait` ms) */
+const cvarNow = (name) => chrome.evaluate(`window.__quake2.engine.cvar('${name}')`);
+const typed = async (line, wait = 500) => { const from = chrome.logs.length; await chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`); await sleep(wait); return chrome.logs.slice(from).join('\n'); };
 const canvasSize = () => json('[document.getElementById("canvas").width, document.getElementById("canvas").height]');
 const frameBox = () => json('[window.__quake2.shell.el.frame.clientWidth, window.__quake2.shell.el.frame.clientHeight]');
 const choose = (id, value) => chrome.evaluate(`(() => { const s = document.getElementById(${JSON.stringify(id)}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -79,13 +140,65 @@ async function look(name) {
 		const mean = sum / n; return { mean: Math.round(mean), spread: Math.round(Math.sqrt(sq / n - mean * mean)) };
 	})()`);
 }
+// (the picture of a level that has just begun, or of a renderer that has just restarted, is black for a moment: look again, for up to 20 seconds, until there is something)
 const draws = async (name, what) => {
-	const looked = await look(name);
+	let looked = await look(name);
+	for (let tries = 0; tries < 40 && !(looked.mean > 10 && looked.spread > 8); tries++) { await sleep(500); looked = await look(name); }
 	check(looked.mean > 10 && looked.spread > 8, what, `mean ${looked.mean}, spread ${looked.spread}`);
 };
 
+// The mission packs: the page loads the pack's own PAK (rogue/pak0.pak, xatrix/pak0.pak) and the music that follows the game's with the game, the engine opens the game code of the pack
+// (game_rogue.wasm, game_xatrix.wasm: `+set game rogue`), a level of the pack runs with a track of its music, and a saved game goes into the folder of the pack (the page lists and exports it there);
+// and, with the box of the cinematics ticked, the cinematics of the pack's own video folder come (the logo of id from the game's folder for Ground Zero, whose default.cfg names it and whose folder
+// has none), and the game's others do not. A part that needs nothing of what the rest of the check has done (it starts every page afresh), so that it can go on at the same time as the rest
+async function packsGroup() {
+	for (const [pack, map, size] of [['xatrix', 'xswamp', 93310499], ['rogue', 'rmine1', 109117652]]) {
+		say(`the mission pack ${pack}`);
+		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
+		await sleep(1000);
+		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack}`);
+		await engineUp();
+		const packFiles = await json(`(() => { const FS = window.__quake2.module.FS, size = (p) => { try { return FS.stat(p).size; } catch { return null; } }; return { pack: size('/${pack}/pak0.pak'), game: size('/baseq2/pak0.pak'), first: size('/baseq2/music/track12.ogg'), last: size('/baseq2/music/track21.ogg') }; })()`);
+		check(packFiles.pack === size && packFiles.game === 183997730 && packFiles.first > 0 && packFiles.last > 0, `${pack}: the pack's PAK, the game's and the music that follows the game's are in the engine's file system`, JSON.stringify(packFiles));
+		const gameLine = await typed('game');
+		check(new RegExp(`"game" is "${pack}"`).test(gameLine) && !(await chrome.evaluate('document.body.innerText')).includes('Quake II stopped'), `the engine runs the game ${pack}`, gameLine.replace(/\s+/g, ' '));
+		const before = chrome.logs.length;
+		await levelUp(`window.__quake2.engine.command('map ${map}')`);
+		const errors = chrome.logs.slice(before).filter((l) => /Aborted|ERROR|not found|can't find/i.test(l));
+		check(errors.length === 0 && new RegExp(`map\\s*:\\s*${map}`).test(await typed('status')), `${pack}: ${map}, the first level of the pack, loads and runs`, errors.slice(0, 3).join(' | '));
+		const framesA = await framesNow();
+		await sleep(1500);
+		check(await framesNow() > framesA + 5, 'it draws frames');
+		check(/Playing file \d+ \([^)]*track\d\d\.ogg\)/.test(await typed('ogg info', 800)), 'and plays a track of the music');
+		await typed('save save1', 2500);
+		const kept = await json(`(() => { const FS = window.__quake2.module.FS; let ssv = null; try { ssv = FS.stat('/qwasm2/${pack}/save/save1/server.ssv').size; } catch {} return { ssv, slots: window.__quake2.data.slots().map((s) => s.slot), files: window.__quake2.data.files().map((f) => f.name) }; })()`);
+		check(kept.ssv > 0 && kept.slots.includes('save1') && kept.files.length > 0 && kept.files.every((n) => n.startsWith(`${pack}/`)), `a saved game goes into the folder ${pack}, and the page lists and exports it under that name`, JSON.stringify(kept).slice(0, 160));
+	}
+	await chrome.evaluate("sessionStorage.setItem('cin', '1'); localStorage.setItem('quake2.cinematics', '1')");
+	for (const [pack, play, own, shared] of [['xatrix', 'xin.cin', 8, false], ['rogue', 'logo.cin', 7, true]]) {
+		say(`the cinematics of the mission pack ${pack}`);
+		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
+		await sleep(1000);
+		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack} with its cinematics`);
+		await engineUp();
+		const videos = await json(`(() => { const FS = window.__quake2.module.FS, list = (d) => { try { return FS.readdir(d).filter((n) => /\\.cin$/.test(n)); } catch { return null; } }; return { own: list('/${pack}/video'), game: list('/baseq2/video') }; })()`);
+		check(videos.own?.length === own && (shared ? videos.game?.join() === 'idlog.cin' : !videos.game?.length), `${pack}: its ${own} cinematics are in its video folder${shared ? ', and the logo of id in the game\'s' : ', and none of the game\'s'}`, JSON.stringify(videos));
+		await chrome.evaluate(`window.__sawCin = false; window.__cinWatch = setInterval(() => { const FS = window.__quake2.module.FS; if (FS.streams.some((s) => s && /${pack}\\/video\\/${play.replace('.', '\\.')}$/.test(s.path || ''))) window.__sawCin = true; }, 25)`);
+		await chrome.evaluate(`window.__quake2.engine.command('map ${play}')`);
+		await chrome.waitFor('window.__sawCin', 15000, `the cinematic ${play}`).catch(() => {});
+		check(await chrome.evaluate('window.__sawCin'), `${pack}: the game opens ${play} of the pack and plays it`);
+		await chrome.evaluate('clearInterval(window.__cinWatch)');
+	}
+	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
+}
+
 try {
 	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
+	if (only === 'packs') {
+		await packsGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else {
 	// The landing page: the entries in the look of the game's own menu, with the game to start and the others grayed with their reasons, and nothing downloaded or started until a choice is made
 	say('loading the landing page');
 	await chrome.navigate(landingUrl);
@@ -154,22 +267,38 @@ try {
 	check(fonts.notes.length === 6 && fonts.notes.every(([text, count, white]) => count === letters(text) && white), 'every note is drawn with the game\'s white characters, one for each letter', JSON.stringify(fonts.notes.map((n) => n.slice(0, 2))));
 	check(fonts.groups.length === 3 && fonts.groups.every(([text, count, green]) => count === letters(text) && green), 'and every heading with its green ones', JSON.stringify(fonts.groups.map((n) => n.slice(0, 2))));
 	check(await chrome.evaluate("[...document.querySelectorAll('#landing .menu li.group')].every((g) => { const s = getComputedStyle(g); return s.borderBottomStyle === 'none' || parseFloat(s.borderBottomWidth) === 0 || s.borderBottomColor === 'rgba(0, 0, 0, 0)'; })"), 'no line is drawn under a heading (the game\'s menus have none)');
-	// the plate of a tag with no lettering has the metal of the game's tags and never the same twice: no repeat every 8 pixels (the middle that was cut from the game's picture had one), and the blotches
-	// thin out at the left end and thicken into the right, so that the middle has no seam with the ends
+	// the plates of tags with no lettering have the metal of the game's tags, one blotchy metal over the caps and the middle: nothing that comes back along the plate (the middle that was cut from the
+	// game's picture came back every 8 pixels, and the game's own plates come back by no more than 0.012 at any distance), no seam where the caps join the middle (the pixels next to each other differ as
+	// often there as elsewhere on the plate), and the blotches thin out at the left end and thicken into the right
 	const plateLook = JSON.parse(await chrome.evaluate(`(async () => {
 		const tag = await import('./tag-art.js');
-		const load = (url) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-		const [slices, strip] = await Promise.all([load('tag-slices.png'), load('tag-plate.png')]);
-		const canvas = document.createElement('canvas');
-		tag.drawTag(document, canvas, ' '.repeat(16), slices, false, strip);
-		const w = canvas.width, d = canvas.getContext('2d').getImageData(0, 0, w, 32).data;
-		const second = (x, y) => (d[(y * w + x) * 4 + 1] === 47 ? 1 : 0);
-		const density = (x0, x1) => { let n = 0, t = 0; for (let y = 3; y < 29; y++) for (let x = x0; x < x1; x++) { n += second(x, y); t++; } return n / t; };
-		let different = 0, total = 0;
-		for (let y = 3; y < 29; y++) for (let x = 40; x + 8 < w - 40; x++) { total++; if (d[(y * w + x) * 4 + 1] !== d[(y * w + x + 8) * 4 + 1]) different++; }
-		return JSON.stringify({ width: w, lag8: Number((different / total).toFixed(3)), left: Number(density(11, 19).toFixed(3)), middle: Number(density(60, w - 60).toFixed(3)), right: Number(density(w - 19, w - 11).toFixed(3)) });
+		const slices = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = 'tag-slices.png'; });
+		let worst = { prominence: -1 }, join = 0, joins = 0, rest = 0, rests = 0, plates = 0, lag8 = 0, left = 0, middle = 0, right = 0;
+		for (let n = 8; n <= 30; n++) {
+			const canvas = document.createElement('canvas');
+			tag.drawTag(document, canvas, ' '.repeat(n), slices, false);
+			const w = canvas.width, d = canvas.getContext('2d').getImageData(0, 0, w, 32).data;
+			const field = new Int8Array(w * 32);
+			for (let y = 0; y < 32; y++) for (let x = 0; x < w; x++) { const g = d[(y * w + x) * 4 + 1]; field[y * w + x] = g === 43 ? 0 : g === 47 ? 1 : g === 39 ? 2 : -1; }
+			const alike = (lag) => { let same = 0, total = 0; for (let y = 3; y < 29; y++) for (let x = 0; x + lag < w; x++) { total++; if (field[y * w + x] === field[y * w + x + lag]) same++; } return same / total; };
+			const curve = [];
+			for (let lag = 6; lag <= w - 60; lag++) curve[lag] = alike(lag);
+			for (let lag = 9; lag <= w - 63; lag++) {
+				const prominence = curve[lag] - Math.max(...[-3, -2, -1, 1, 2, 3].map((o) => curve[lag + o]));
+				if (prominence > worst.prominence) worst = { n, lag, prominence: Number(prominence.toFixed(3)), alike: Number(curve[lag].toFixed(3)) };
+			}
+			const change = (x) => { let diff = 0, count = 0; for (let y = 3; y < 29; y++) { const a = field[y * w + x], b = field[y * w + x + 1]; if (a < 0 || b < 0) continue; count++; if (a !== b) diff++; } return count > 8 ? diff / count : NaN; };
+			for (const x of [9, 10, 11, w - 13, w - 12, w - 11]) { const c = change(x); if (!Number.isNaN(c)) { join += c; joins++; } }
+			for (let x = 16; x < w - 18; x++) { const c = change(x); if (!Number.isNaN(c)) { rest += c; rests++; } }
+			const density = (x0, x1) => { let k = 0, t = 0; for (let y = 3; y < 29; y++) for (let x = x0; x < x1; x++) { k += field[y * w + x] === 1 ? 1 : 0; t++; } return k / t; };
+			if (n === 16) { lag8 = 1 - curve[8]; left = density(11, 19); middle = density(60, w - 60); right = density(w - 19, w - 11); }
+			plates++;
+		}
+		return JSON.stringify({ plates, worst, seam: Number((join / joins / (rest / rests)).toFixed(2)), lag8: Number(lag8.toFixed(3)), left: Number(left.toFixed(3)), middle: Number(middle.toFixed(3)), right: Number(right.toFixed(3)) });
 	})()`));
-	check(plateLook.lag8 > 0.03 && plateLook.left < plateLook.middle && plateLook.middle < plateLook.right, 'a plate with no lettering has the game\'s metal, never the same twice, thin at the left end and running into the right', JSON.stringify(plateLook));
+	check(plateLook.plates === 23 && plateLook.worst.prominence < 0.03, 'the plates of tags with no lettering have nothing that comes back along them, at any distance', JSON.stringify(plateLook.worst));
+	check(plateLook.seam < 1.35, 'and no seam where the ends join the middle (the greys next to each other differ as often there as elsewhere)', `${plateLook.seam} times as often`);
+	check(plateLook.lag8 > 0.03 && plateLook.left < plateLook.middle && plateLook.middle < plateLook.right, 'the metal is thin at the left end and runs into the right, as the game\'s tags do', JSON.stringify({ lag8: plateLook.lag8, left: plateLook.left, middle: plateLook.middle, right: plateLook.right }));
 	check(fonts.box.length === 4 && fonts.box[0][0] === 'Music' && fonts.box[2][0] === 'Cinematics' && fonts.box[0][1] && fonts.box[2][1] && !fonts.box[1][1] && !fonts.box[3][1], 'the boxes say Music and Cinematics in green and what each comes to in white', JSON.stringify(fonts.box));
 	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));
 	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end
@@ -193,7 +322,7 @@ try {
 	check(steps.size >= 4 && followed.knobs.every((k, i) => i === 0 || k >= followed.knobs[i - 1]) && Math.max(...followed.knobs) >= 8 + 35 * 8 * 0.9, 'the knob goes along the groove as the files come, and reaches the end', `${steps.size} places, from ${Math.min(...followed.knobs)} to ${Math.max(...followed.knobs)} of ${8 + 35 * 8}`);
 	check(await chrome.evaluate("document.getElementById('landing').hidden === true"), 'the landing page goes when the game starts');
 	check(await chrome.evaluate("document.getElementById('loader').hidden === true && document.querySelector('#shell-mount').hidden === false"), 'the loading line goes and the shell shows its stage');
-	await sleep(10000);
+	await engineUp(60);
 	await draws('1-start', 'the engine draws the game');
 	// the module is up before the engine has started its subsystems, and a line typed before that is lost: the page waits for the engine (Wasm_Ready) before it types its saved settings
 	const lost = chrome.logs.filter((l) => /Cbuf_AddText: overflow/.test(l));
@@ -213,7 +342,7 @@ try {
 	await choose('picturesize', '2');
 	const half = [Math.round(fw / 2), Math.round(fh / 2)];
 	check(await sizeBecomes(half, 'half the window'), 'Scale 0.5x: the engine draws at half the size of the window', `${half.join('x')}, canvas ${(await canvasSize()).join('x')}`);
-	await sleep(4000);
+	await running(30);
 	await draws('2-scale-half', 'it still draws the game after the restart of its renderer');
 	// (the engine puts the name of its renderer in a window's title; the page's title is the name of the game, and it stays so)
 	check(await chrome.evaluate('document.title') === 'Quake II', 'the title of the page is the name of the game, also after the renderer restarts', await chrome.evaluate('document.title'));
@@ -229,7 +358,7 @@ try {
 	await choose('shape', '4:3');
 	const shape = fitBox({ width: fw, height: fh }, 4 / 3);
 	check(await sizeBecomes([shape.width, shape.height], '4:3'), 'Aspect ratio 4:3: the engine draws at that shape', `${shape.width}x${shape.height}, canvas ${(await canvasSize()).join('x')}`);
-	await sleep(4000);
+	await running(30);
 	await draws('3-aspect-4-3', 'it draws the game at 4:3');
 	await choose('shape', 'fill');
 	check(await sizeBecomes([fw, fh], 'the window again'), 'Stretch to fill takes the whole window again', `canvas ${(await canvasSize()).join('x')}`);
@@ -465,7 +594,7 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with no key');
-	await sleep(4000);
+	await engineUp();
 	const healed = await keysNow();
 	check(healed.w === '+forward' && healed.MOUSE1 === '+attack' && healed['1'] === 'use Blaster' && Object.keys(healed).length > 50, 'a game that had no key bound starts with the keys of the game', `${Object.keys(healed).length} keys, w ${healed.w}, MOUSE1 ${healed.MOUSE1}`);
 	await sleep(1500);
@@ -473,7 +602,7 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
-	await sleep(4000);
+	await engineUp();
 	check(Object.keys(await keysNow()).length > 50, 'and they are kept');
 
 	// How to play, in the settings panel of the game bar: drawn from those bindings
@@ -574,8 +703,7 @@ try {
 	check((await chrome.evaluate("document.getElementById('bar-panel').innerText")).includes('No saved games yet'), 'Saved Data says so when there are no saved games');
 	await toRoot();
 	say('starting a game in the first level');
-	await chrome.evaluate("window.__quake2.engine.command('map base1')");
-	await sleep(9000);
+	await levelUp("window.__quake2.engine.command('map base1')");
 	await chrome.evaluate("window.__quake2.engine.command('sensitivity 4.5')");
 	await chrome.evaluate("window.__quake2.engine.command('save save3')");
 	let saved = false;
@@ -616,12 +744,12 @@ try {
 	// data: "CM_InlineModel: bad number", and the game dropped. waste2 has more inline models than base1, so leaving it for base1 is the case. The key is sent from the page in the same task as
 	// the restart, so both wait for the engine's next frame
 	say('a level change in the frame of a restart of the renderer');
-	await chrome.evaluate("window.__quake2.engine.command('map waste2')");
-	await sleep(9000);
+	await levelUp("window.__quake2.engine.command('map waste2')");
 	await chrome.evaluate("window.__quake2.engine.command('bind F9 \"gamemap base1\"')");
 	const logged = (chrome.logs ?? []).length;
 	await chrome.evaluate(`(() => { window.__quake2.engine.command('vid_restart'); for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key: 'F9', code: 'F9', keyCode: 120, which: 120, bubbles: true, cancelable: true })); })()`);
-	await sleep(10000);
+	await consoleSays(/-={10,}-/, logged, 40000);                          // (the level that F9 goes to has come)
+	await running(20);
 	const dropped = (chrome.logs ?? []).slice(logged).filter((l) => /bad number|ERROR:/.test(l));
 	check(!dropped.length, 'a level change in the frame of a restart of the renderer does not drop the game', dropped.join(' | ').slice(0, 200));
 	// (the cvar mapname outlives a dropped game: the engine's status says whether a server is running, and which level)
@@ -642,7 +770,7 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with a bad s_khz').catch(() => {});
-	await sleep(7000);
+	await engineUp();
 	const said = chrome.logs.slice(logsBefore).join('\n');
 	check(!/Aborted|Assertion|divide by zero/.test(said), 'an s_khz the engine does not know does not stop it', said.split('\n').filter((l) => /Abort|Assertion|divide|s_khz/i.test(l)).slice(0, 3).join(' | '));
 	const runs = await chrome.evaluate("(() => { try { return window.__quake2.module.ccall('Wasm_Ready', 'number', [], []) === 1; } catch { return false; } })()");
@@ -665,7 +793,7 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with color light off').catch(() => {});
-	await sleep(7000);
+	await engineUp();
 	const startFailures = chrome.logs.slice(failedAtStart).filter((l) => /Compiling \w+ Shader failed|Failed to create shader|Loading shaders failed|Aborted|createImageData/.test(l));
 	check(!startFailures.length, 'and the game starts with it kept', startFailures.join(' | ').replace(/\s+/g, ' ').slice(0, 200));
 	await draws('13-color-light-off', 'which it draws');
@@ -680,14 +808,11 @@ try {
 	say('the music');
 	const trackSizes = await json("(() => { const FS = window.__quake2.module.FS; return [2,3,4,5,6,7,8,9,10,11].map((n) => { try { return FS.stat('/baseq2/music/track' + String(n).padStart(2, '0') + '.ogg').size; } catch { return null; } }); })()");
 	check(JSON.stringify(trackSizes) === JSON.stringify(MUSIC.map((m) => m.bytes)), 'the ten tracks of the music are in the game\'s music folder, as the rerelease names them', trackSizes.join(','));
-	const cvarNow = (name) => chrome.evaluate(`window.__quake2.engine.cvar('${name}')`);
-	const typed = async (line, wait = 500) => { const from = chrome.logs.length; await chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`); await sleep(wait); return chrome.logs.slice(from).join('\n'); };
 	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.oggon')") === '1', 'the first start of a browser has the music on, and notes it', `ogg_enable ${await cvarNow('ogg_enable')}`);
 	const trackList = await typed('ogg info');
 	check([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].every((n) => new RegExp(`- ${String(n).padStart(2, '0')} \\S*baseq2/music/track${String(n).padStart(2, '0')}\\.ogg`).test(trackList)) && /Total: 12 Ogg/.test(trackList), 'the engine finds the ten tracks by those names', trackList.replace(/\s+/g, ' ').slice(0, 160));
 	check(!chrome.logs.some((l) => /No Ogg Vorbis music/.test(l)), 'and does not say that it has none');
-	await chrome.evaluate("window.__quake2.engine.command('map base1')");
-	await sleep(7000);
+	await levelUp("window.__quake2.engine.command('map base1')");
 	const playing = await typed('ogg info');
 	const samplesOf = (text) => Number(/Playing file \d+ \([^)]*\) at (\d+) samples/.exec(text)?.[1]);
 	check(/Playing file 9 \([^)]*baseq2\/music\/track09\.ogg\)/.test(playing), 'base1 asks for the CD track 9 and the game plays music/track09.ogg', playing.split('\n').filter((l) => /State/.test(l)).join(' | '));
@@ -695,8 +820,7 @@ try {
 	const later = await typed('ogg info');
 	check(samplesOf(later) > samplesOf(playing), 'and the music goes on', `${samplesOf(playing)} -> ${samplesOf(later)} samples`);
 	for (const [map, track] of [['jail1', 6], ['space', 11], ['base3', 2]]) {
-		await chrome.evaluate(`window.__quake2.engine.command('map ${map}')`);
-		await sleep(5000);
+		await levelUp(`window.__quake2.engine.command('map ${map}')`);
 		check(new RegExp(`Playing file ${track} \\([^)]*track${String(track).padStart(2, '0')}\\.ogg\\)`).test(await typed('ogg info')), `${map} plays the CD track ${track}`);
 	}
 	// music off in the Sound menu is kept: a start with the note does not switch it on again; a game with no note (one played before the music was there, which has ogg_enable 0 in its config) has it switched on
@@ -706,16 +830,15 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with the music left off');
-	await sleep(6000);
+	await engineUp();
 	check(await cvarNow('ogg_enable') === 0, 'a start with the music left off in the Sound menu keeps it off', `ogg_enable ${await cvarNow('ogg_enable')}`);
 	await chrome.evaluate("localStorage.removeItem('quake2.oggon')");
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine of a game played before the music');
-	await sleep(6000);
+	await engineUp();
 	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.oggon')") === '1', 'a game with ogg_enable 0 in its config and no note has the music switched on, and the note is made', `ogg_enable ${await cvarNow('ogg_enable')}`);
-	await chrome.evaluate("window.__quake2.engine.command('map base1')");
-	await sleep(6000);
+	await levelUp("window.__quake2.engine.command('map base1')");
 	check(/Playing file 9/.test(await typed('ogg info')), 'and it plays');
 	// with the Music box left unticked (the page remembers it) no track is downloaded: the game runs with no music in its folder
 	say('the music left out');
@@ -724,11 +847,10 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with no music');
-	await sleep(6000);
+	await engineUp();
 	const bare = await json("(() => { const FS = window.__quake2.module.FS; return { folder: FS.analyzePath('/baseq2/music').exists, pak: FS.analyzePath('/baseq2/pak0.pak').exists && FS.stat('/baseq2/pak0.pak').size }; })()");
 	check(!bare.folder && bare.pak === 183997730, 'the Music box left unticked: no track is in the game\'s folder, and the PAKs are', JSON.stringify(bare));
-	await chrome.evaluate("window.__quake2.engine.command('map base1')");
-	await sleep(6000);
+	await levelUp("window.__quake2.engine.command('map base1')");
 	const quiet = chrome.logs.slice(loggedBefore).filter((l) => /Aborted|ERROR/.test(l));
 	check(!(await chrome.evaluate('document.body.innerText')).includes('Quake II stopped') && quiet.length === 0 && !/Playing file/.test(await typed('ogg info')), 'the game runs, and plays no music', quiet.slice(0, 2).join(' | '));
 	await chrome.evaluate("localStorage.setItem('quake2.music', '1')");
@@ -743,37 +865,14 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with a q2.cfg');
-	await sleep(6000);
+	await engineUp();
 	// (a cvar that does not exist is read as not a number, which the protocol hands over as nothing)
 	const yq2Probe = await cvarNow('yq2cfg_probe');
 	check(await cvarNow('q2cfg_probe') === 7 && !(yq2Probe > 0), 'a q2.cfg of the engine\'s home folder is read as it starts, and a yq2.cfg is not', `q2cfg_probe ${await cvarNow('q2cfg_probe')}, yq2cfg_probe ${yq2Probe}`);
 	await chrome.evaluate("(async () => { const FS = window.__quake2.module.FS; for (const name of ['q2.cfg', 'yq2.cfg']) { try { FS.unlink('/qwasm2/baseq2/' + name); } catch {} } await new Promise((resolve) => FS.syncfs(false, resolve)); })()");
 
-	// The mission packs: the page loads the pack's own PAK (rogue/pak0.pak, xatrix/pak0.pak) and the music that follows the game's with the game, the engine opens the game code of the pack
-	// (game_rogue.wasm, game_xatrix.wasm: `+set game rogue`), a level of the pack runs with a track of its music, and a saved game goes into the folder of the pack (the page lists and exports it there)
-	for (const [pack, map, size] of [['xatrix', 'xswamp', 93310499], ['rogue', 'rmine1', 109117652]]) {
-		say(`the mission pack ${pack}`);
-		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
-		await sleep(1000);
-		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack}`);
-		await sleep(9000);
-		const packFiles = await json(`(() => { const FS = window.__quake2.module.FS, size = (p) => { try { return FS.stat(p).size; } catch { return null; } }; return { pack: size('/${pack}/pak0.pak'), game: size('/baseq2/pak0.pak'), first: size('/baseq2/music/track12.ogg'), last: size('/baseq2/music/track21.ogg') }; })()`);
-		check(packFiles.pack === size && packFiles.game === 183997730 && packFiles.first > 0 && packFiles.last > 0, `${pack}: the pack's PAK, the game's and the music that follows the game's are in the engine's file system`, JSON.stringify(packFiles));
-		const gameLine = await typed('game');
-		check(new RegExp(`"game" is "${pack}"`).test(gameLine) && !(await chrome.evaluate('document.body.innerText')).includes('Quake II stopped'), `the engine runs the game ${pack}`, gameLine.replace(/\s+/g, ' '));
-		const before = chrome.logs.length;
-		await chrome.evaluate(`window.__quake2.engine.command('map ${map}')`);
-		await sleep(9000);
-		const errors = chrome.logs.slice(before).filter((l) => /Aborted|ERROR|not found|can't find/i.test(l));
-		check(errors.length === 0 && new RegExp(`map\\s*:\\s*${map}`).test(await typed('status')), `${pack}: ${map}, the first level of the pack, loads and runs`, errors.slice(0, 3).join(' | '));
-		const framesA = await chrome.evaluate("window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], [])");
-		await sleep(1500);
-		check(await chrome.evaluate("window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], [])") > framesA + 5, 'it draws frames');
-		check(/Playing file \d+ \([^)]*track\d\d\.ogg\)/.test(await typed('ogg info', 800)), 'and plays a track of the music');
-		await typed('save save1', 2500);
-		const kept = await json(`(() => { const FS = window.__quake2.module.FS; let ssv = null; try { ssv = FS.stat('/qwasm2/${pack}/save/save1/server.ssv').size; } catch {} return { ssv, slots: window.__quake2.data.slots().map((s) => s.slot), files: window.__quake2.data.files().map((f) => f.name) }; })()`);
-		check(kept.ssv > 0 && kept.slots.includes('save1') && kept.files.length > 0 && kept.files.every((n) => n.startsWith(`${pack}/`)), `a saved game goes into the folder ${pack}, and the page lists and exports it under that name`, JSON.stringify(kept).slice(0, 160));
-	}
+	// The mission packs (packsGroup, above): in a run of their own that goes on at the same time as this one, or here, in a run with --serial
+	if (wants('packs')) await packsGroup();
 
 	// The cinematics (video/*.cin) are loaded with the PAKs when the box on the landing page is ticked: pak0.pak is put together from its two parts of the site, and every file is
 	// checked against its SHA-256 as it comes. Everything above runs with the box unticked (the check says so before the page loads)
@@ -785,7 +884,7 @@ try {
 	check(box.checked && box.visible && /^163\.7 MB more/.test(box.note), 'the box says what the cinematics come to, and is ticked as the player left it', JSON.stringify(box));
 	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))");
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, 'the engine with the cinematics');
-	await sleep(6000);
+	await engineUp();
 	const files = await json("(() => { const FS = window.__quake2.module.FS, size = (p) => { try { return FS.stat(p).size; } catch { return null; } }; return { pak0: size('/baseq2/pak0.pak'), pak1: size('/baseq2/pak1.pak'), pak2: size('/baseq2/pak2.pak'), cut: size('/baseq2/pak3.pak'), ntro: size('/baseq2/video/ntro.cin'), idlog: size('/baseq2/video/idlog.cin'), count: FS.readdir('/baseq2/video').filter((n) => /\\.cin$/.test(n)).length }; })()");
 	check(files.pak0 === 183997730 && files.pak1 === 12992754 && files.pak2 === 45055 && files.cut === null, 'the game has the PAKs of the game (pak0.pak put together from its two parts, 183997730 bytes)', JSON.stringify(files));
 	check(files.count === 11 && files.ntro === 82836235 && files.idlog === 3159828, 'and the eleven cinematics in its video folder', JSON.stringify(files));
@@ -793,29 +892,14 @@ try {
 	check(await chrome.evaluate("window.__quake2.module.FS.streams.some((s) => s && /video\\/(idlog|ntro)\\.cin$/.test(s.path || ''))"), 'the game plays its intro as it starts');
 	await chrome.evaluate("window.__sawCin = false; window.__cinWatch = setInterval(() => { const FS = window.__quake2.module.FS; if (FS.streams.some((s) => s && /video\\/idlog\\.cin$/.test(s.path || ''))) window.__sawCin = true; }, 25)");
 	await chrome.evaluate("window.__quake2.engine.command('map idlog.cin')");
-	await sleep(5000);
+	await chrome.waitFor('window.__sawCin', 15000, 'the cinematic').catch(() => {});
 	check(await chrome.evaluate('window.__sawCin'), 'the game opens a cinematic and plays it (map idlog.cin)');
 	await chrome.evaluate("clearInterval(window.__cinWatch)");
-	// the mission packs have cinematics of their own (the video folder of each; Ground Zero plays the logo of id from the game's): they come with the pack when the box is ticked, and the game's others do not
-	for (const [pack, play, own, shared] of [['xatrix', 'xin.cin', 8, false], ['rogue', 'logo.cin', 7, true]]) {
-		say(`the cinematics of the mission pack ${pack}`);
-		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
-		await sleep(1000);
-		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack} with its cinematics`);
-		await sleep(9000);
-		const videos = await json(`(() => { const FS = window.__quake2.module.FS, list = (d) => { try { return FS.readdir(d).filter((n) => /\\.cin$/.test(n)); } catch { return null; } }; return { own: list('/${pack}/video'), game: list('/baseq2/video') }; })()`);
-		check(videos.own?.length === own && (shared ? videos.game?.join() === 'idlog.cin' : !videos.game?.length), `${pack}: its ${own} cinematics are in its video folder${shared ? ', and the logo of id in the game\'s' : ', and none of the game\'s'}`, JSON.stringify(videos));
-		await chrome.evaluate(`window.__sawCin = false; window.__cinWatch = setInterval(() => { const FS = window.__quake2.module.FS; if (FS.streams.some((s) => s && /${pack}\\/video\\/${play.replace('.', '\\.')}$/.test(s.path || ''))) window.__sawCin = true; }, 25)`);
-		await chrome.evaluate(`window.__quake2.engine.command('map ${play}')`);
-		await sleep(5000);
-		check(await chrome.evaluate('window.__sawCin'), `${pack}: the game opens ${play} of the pack and plays it`);
-		await chrome.evaluate('clearInterval(window.__cinWatch)');
-	}
 	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
-	await sleep(5000);
+	await engineUp();
 
 	// A page that is hidden gets no frames, and the engine, which fills the buffer of the sound a frame at a time, stops with it: the sound used to go round and round what was left in the buffer. The
 	// page stops what plays and suspends the output as it is hidden, and lets it go as it is shown again (what the engine does by itself is in sdl.c)
@@ -840,7 +924,8 @@ try {
 	await chrome.evaluate("window.__lose =document.getElementById('canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext();");
 	await sleep(1200);
 	await chrome.evaluate('window.__lose.restoreContext()');
-	await sleep(5000);
+	await consoleSays(/gave the picture back/, lostFrom, 15000);
+	await running(40);
 	await draws('15-context-restored', 'a game whose picture the browser took away and gave back draws again');
 	const told = chrome.logs.slice(lostFrom).filter((l) => /took the picture of the game away|gave the picture back/.test(l));
 	check(told.length === 2, 'and the console says what happened', told.join(' | '));
@@ -875,7 +960,7 @@ try {
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
-	await sleep(6000);
+	await engineUp();
 
 	await chrome.evaluate("window.__quake2.engine.command('quit')");
 	await chrome.waitFor("document.body.innerText.includes('Game ended')", 30000, 'the end screen');
@@ -883,6 +968,7 @@ try {
 
 	const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 	check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	}
 } catch (error) {
 	// what the page said, for the one who has to find out why
 	console.log('---- the page: ' + (await chrome.evaluate("location.href + ' | ' + document.title + ' | ' + document.getElementById('loader-status')?.textContent + ' | ' + JSON.stringify(window.__errors)").catch(() => '?')));
