@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decodePng, FILLER, LEFT, metalModule, metalShares, plateColumn, RIGHT, tagSlices } from '../tools/make-menu-art.mjs';
-import { metalField, metalOver, seedOf, SLICES, TAG_HEIGHT } from '../web/tag-art.js';
+import { EDGE_LOOK, edgeNoise, HALO, haloOf, metalField, metalOver, seedOf, SLICES, TAG_HEIGHT } from '../web/tag-art.js';
 import { METAL } from '../web/tag-plate.js';
 
 const PLATE = [47, 43, 43], NEUTRAL = [47, 47, 47], SHADOW = [39, 39, 39];
@@ -145,4 +145,42 @@ test('the published plate: a smooth column in the middle of the slices, and the 
 	for (let r = 0; r < METAL.rows; r++) for (let c = 0; c < METAL.columns; c++) assert.ok(METAL.neutral[r][c] + METAL.dark[r][c] <= 1.001, `cell ${r}, ${c}`);
 	assert.ok(METAL.neutral[METAL.rows - 1][METAL.columns - 1] > 0.9 && METAL.neutral[0][0] < 0.2, 'the neutral grey runs into the bottom right, and the top left has none');
 	assert.ok(METAL.coarse.weight > 0 && METAL.coarse.weight < 1 && METAL.fine.along < METAL.coarse.along);
+});
+
+// the lettering's look: the soft shadow and the light that is not the same all along an edge (see EDGE_LOOK and HALO of tag-art.js)
+test('the noise that the light and the shadow of the edges vary by: the same for a name, another for another, mean 0 and standard deviation 1, and in blotches', () => {
+	const width = 215, a = edgeNoise(width, seedOf('MULTIPLAYER'), 1.1);
+	assert.equal(a.length, width * TAG_HEIGHT);
+	assert.deepEqual([...edgeNoise(width, seedOf('MULTIPLAYER'), 1.1)], [...a]);
+	assert.notDeepEqual([...edgeNoise(width, seedOf('OPTIONS'), 1.1)].slice(0, 200), [...a].slice(0, 200));
+	let mean = 0, square = 0;
+	for (const v of a) { mean += v; square += v * v; }
+	mean /= a.length;
+	assert.ok(Math.abs(mean) < 1e-3 && Math.abs(Math.sqrt(square / a.length - mean * mean) - 1) < 1e-3, `mean ${mean}, deviation ${Math.sqrt(square / a.length - mean * mean)}`);
+	let along = 0, far = 0, count = 0;                                                        // (a pixel agrees with the one next to it, and not with one 12 along)
+	for (let y = 0; y < TAG_HEIGHT; y++) for (let x = 0; x + 12 < width; x++) { along += a[y * width + x] * a[y * width + x + 1]; far += a[y * width + x] * a[y * width + x + 12]; count++; }
+	assert.ok(along / count > 0.4 && Math.abs(far / count) < 0.1, `next ${(along / count).toFixed(2)}, 12 along ${(far / count).toFixed(2)}`);
+});
+
+test('the soft shadow: none with no amount, as strong as asked at the middle of a block of letter, fading with the distance from it, and moved the way it is told', () => {
+	const width = 60, cover = new Float32Array(width * TAG_HEIGHT);
+	for (let y = 10; y < 20; y++) for (let x = 25; x < 35; x++) cover[y * width + x] = 1;
+	assert.equal(haloOf(cover, width, { amount: 0, sigma: 2, dx: 0, dy: 0 }), null);
+	const flat = haloOf(cover, width, { amount: 10, sigma: 2, dx: 0, dy: 0 }), at = (h, x, y) => h[y * width + x];
+	assert.ok(at(flat, 30, 15) > 9 && at(flat, 30, 15) <= 10, 'about the amount in the middle of the letter');
+	assert.ok(at(flat, 30, 21) < at(flat, 30, 20) && at(flat, 30, 23) < at(flat, 30, 21) && at(flat, 30, 27) < 0.1, 'and less the further from it');
+	assert.ok(Math.abs(at(flat, 30, 9) - at(flat, 30, 20)) < 1e-4 && Math.abs(at(flat, 24, 15) - at(flat, 35, 15)) < 1e-4, 'the same all round it');
+	const down = haloOf(cover, width, { amount: 10, sigma: 2, dx: 0, dy: 2 });
+	assert.ok(at(down, 30, 22) > at(flat, 30, 22) + 0.5 && at(down, 30, 7) < at(flat, 30, 7) - 0.3, 'moved down it is more below the letter and less above it');
+	const left = haloOf(cover, width, { amount: 10, sigma: 2, dx: -2, dy: 0 });
+	assert.ok(at(left, 22, 15) > at(flat, 22, 15) + 0.5 && at(left, 38, 15) < at(flat, 38, 15) - 0.3, 'moved left, more at its left');
+	const twice = haloOf(cover, width, { amount: 20, sigma: 2, dx: 0, dy: 0 });
+	assert.ok(Math.abs(at(twice, 28, 21) - 2 * at(flat, 28, 21)) < 1e-4, 'twice the amount is twice the shadow');
+});
+
+test('the look of the edges as it is shipped: light and shadow that vary a little along an edge, and a shadow that falls the way the light does', () => {
+	for (const part of [EDGE_LOOK.lit, EDGE_LOOK.shade]) assert.ok(part.gain > 0 && part.out >= 0 && part.spread >= 0 && part.spread <= 0.5, JSON.stringify(part));
+	assert.ok(EDGE_LOOK.blur > 0 && EDGE_LOOK.blur < 3);
+	assert.ok(HALO.raised.amount > 0 && HALO.pressed.amount > 0 && HALO.raised.sigma > 1 && HALO.pressed.sigma > 1);
+	assert.ok(HALO.raised.dy >= 0 && HALO.pressed.dy <= 0 && HALO.pressed.dx <= 0, 'a raised letter casts down and a pressed one up and to the left: ' + JSON.stringify(HALO));
 });

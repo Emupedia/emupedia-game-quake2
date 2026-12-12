@@ -226,6 +226,29 @@ try {
 	await pointAt('quake2'); musicNotes.push(await musicNote());
 	check(JSON.stringify(musicNotes) === JSON.stringify([wantedMusic(null), wantedMusic('xatrix'), wantedMusic('rogue'), wantedMusic(null)]), 'the Music box says what the music comes to for the chosen entry', musicNotes.join(' | '));
 	check(await chrome.evaluate("(() => { const m = document.getElementById('music'), c = document.getElementById('cinematics'); return m.checked && m.getBoundingClientRect().width > 0 && m.getBoundingClientRect().top < c.getBoundingClientRect().top; })()"), 'the Music box is there, ticked, above the Cinematics box');
+	// the boxes are drawn as the slider of the loading bar is (slider-art.js, drawSwitch): a short slider, its knob at the left and its groove dark when it is not ticked, at the right with the groove lit in
+	// ember when it is; the browser's own box stays under it, not seen, and a click on the switch ticks it
+	const switches = JSON.parse(await chrome.evaluate(`(() => {
+		const boxes = ['music', 'cinematics'].map((id) => document.getElementById(id));
+		const look = (box) => {
+			const canvas = box.parentElement.querySelector('canvas.switch');
+			if (!canvas) return null;
+			const r = canvas.getBoundingClientRect(), d = canvas.getContext('2d').getImageData(14, 4, 1, 1).data;       // (the channel next to the knob, where the ember is strong: 121,63,17 lit; the knob, 55,35,19, when it is at the left)
+			return { checked: box.checked, mode: canvas.dataset.mode, knob: canvas.dataset.knob, w: canvas.width, h: canvas.height, scale: r.width / canvas.width, tall: r.height / canvas.height, seen: getComputedStyle(box).opacity, ember: d[0] > 100 && d[0] > d[2] * 4 };
+		};
+		const out = { before: boxes.map(look) };
+		const canvas = boxes[0].parentElement.querySelector('canvas.switch'), was = boxes[0].checked;
+		canvas?.click();
+		out.clicked = look(boxes[0]);
+		canvas?.click();
+		out.restored = look(boxes[0]);
+		out.was = was;
+		return JSON.stringify(out);
+	})()`));
+	const [musicSwitch, cinemaSwitch] = switches.before;
+	check(musicSwitch && cinemaSwitch && [musicSwitch, cinemaSwitch].every((s) => s.w === 32 && s.h === 8 && Number.isInteger(s.scale) && s.scale >= 2 && s.tall === s.scale && s.seen === '0'), 'the boxes are short sliders, 4 of the loading bar\'s pieces, a whole number of screen pixels to a picture one, and the browser\'s own boxes are not seen', JSON.stringify(switches.before));
+	check([musicSwitch, cinemaSwitch].every((s) => (s.checked ? s.mode === 'fill' && s.knob === '16' && s.ember : s.mode === 'off' && s.knob === '8' && !s.ember)), 'a ticked box has its knob at the right and its groove lit in ember, one that is not has it at the left, dark', JSON.stringify(switches.before));
+	check(switches.clicked && switches.clicked.checked === !switches.was && (switches.clicked.checked ? switches.clicked.knob === '16' && switches.clicked.ember : switches.clicked.knob === '8' && !switches.clicked.ember) && switches.restored.checked === switches.was && switches.restored.knob === (switches.was ? '16' : '8'), 'a click on a switch ticks or unticks its box and moves the knob, and another click puts it back', JSON.stringify([switches.clicked, switches.restored]));
 	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QMIDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
 		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
 		// in, with the game's ring turning beside it; and the plaque and the ring are pictures that came
@@ -299,6 +322,40 @@ try {
 	check(plateLook.plates === 23 && plateLook.worst.prominence < 0.03, 'the plates of tags with no lettering have nothing that comes back along them, at any distance', JSON.stringify(plateLook.worst));
 	check(plateLook.seam < 1.35, 'and no seam where the ends join the middle (the greys next to each other differ as often there as elsewhere)', `${plateLook.seam} times as often`);
 	check(plateLook.lag8 > 0.03 && plateLook.left < plateLook.middle && plateLook.middle < plateLook.right, 'the metal is thin at the left end and runs into the right, as the game\'s tags do', JSON.stringify({ lag8: plateLook.lag8, left: plateLook.left, middle: plateLook.middle, right: plateLook.right }));
+	// the lettering is lit and shadowed as the game's is (tools/fit-tag-look.mjs fits it to the game's pictures): the lit sides of the letters go up towards white, a few of them (the game's go to 203 on a
+	// raised tag and 219 on a pressed one; a cut that is the same all along an edge stops at 150), and the plate is in the letters' shadow for 3 pixels from them, getting lighter the further it is
+	// (below a raised letter the game's plate is 28, 31 and 38 at 1, 2 and 3 pixels, and 46 from 6 pixels on)
+	const lettering = JSON.parse(await chrome.evaluate(`(async () => {
+		const tag = await import('./tag-art.js');
+		await tag.loadFace(document);
+		const slices = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = 'tag-slices.png'; });
+		const out = {};
+		for (const pressed of [false, true]) {
+			const greys = [], below = {};
+			for (const text of ['GAME', 'MULTIPLAYER', 'OPTIONS', 'VIDEO', 'QUIT']) {
+				const canvas = document.createElement('canvas');
+				tag.drawTag(document, canvas, text, slices, pressed);
+				const w = canvas.width, d = canvas.getContext('2d').getImageData(0, 0, w, 32).data, cover = tag.coverageOf(document, text, w, pressed);
+				const grey = (x, y) => { const i = (y * w + x) * 4; return (d[i] + d[i + 1] + d[i + 2]) / 3; };
+				const glyph = (x, y) => x >= 0 && y >= 0 && x < w && y < 32 && cover[y * w + x] > 0.5;
+				for (let y = 3; y < 29; y++) for (let x = 19; x < w - 8; x++) if (d[(y * w + x) * 4 + 3] === 255) greys.push(grey(x, y));
+				// the pixels with a letter k pixels straight above them (raised) or straight below them (pressed), and none nearer: the shadow's side
+				const step = pressed ? 1 : -1;
+				for (let y = 4; y < 28; y++) for (let x = 20; x < w - 8; x++) {
+					if (glyph(x, y)) continue;
+					for (let k = 1; k <= 7; k++) { if (glyph(x, y + step * k)) { if (k <= 6 && d[(y * w + x) * 4 + 3] === 255) (below[k] ??= []).push(grey(x, y)); break; } }
+				}
+			}
+			greys.sort((a, b) => a - b);
+			const share = (f) => greys.filter(f).length / greys.length * 100, mean = (a) => (a ? a.reduce((s, v) => s + v, 0) / a.length : NaN);
+			out[pressed ? 'pressed' : 'raised'] = { top: Math.round(greys[greys.length - 1]), p999: Math.round(greys[Math.floor(greys.length * 0.999)]), over160: Number(share((g) => g > 160).toFixed(2)), under18: Number(share((g) => g < 18).toFixed(2)), edge: [1, 2, 3, 4, 6].map((k) => Number(mean(below[k]).toFixed(1))) };
+		}
+		return JSON.stringify(out);
+	})()`));
+	check(lettering.raised.p999 >= 175 && lettering.raised.top >= 190 && lettering.pressed.p999 >= 180 && lettering.pressed.top >= 200 && lettering.raised.over160 > 0.3 && lettering.raised.over160 < 2 && lettering.pressed.over160 > 0.5 && lettering.pressed.over160 < 3, 'the lit sides of the letters go up towards white, as the game\'s do, and only a few of them', JSON.stringify([lettering.raised.top, lettering.raised.p999, lettering.raised.over160, lettering.pressed.top, lettering.pressed.p999, lettering.pressed.over160]));
+	check(lettering.raised.under18 > 3.5 && lettering.raised.under18 < 8 && lettering.pressed.under18 > 3 && lettering.pressed.under18 < 8, 'and the shadows go down to near black in a few pixels, as the game\'s do', JSON.stringify([lettering.raised.under18, lettering.pressed.under18]));
+	const edge = lettering.raised.edge;
+	check(edge[0] < 30 && edge[0] < edge[1] && edge[1] < edge[2] && edge[2] <= 43 && edge[3] <= 44.5, 'the plate is in the shadow of a raised letter, darker than the plain plate (about 46) for 3 or 4 pixels below it and the lighter the further, as the game\'s is', `${edge.join(' ')} (1, 2, 3, 4 and 6 pixels under a letter)`);
 	check(fonts.box.length === 4 && fonts.box[0][0] === 'Music' && fonts.box[2][0] === 'Cinematics' && fonts.box[0][1] && fonts.box[2][1] && !fonts.box[1][1] && !fonts.box[3][1], 'the boxes say Music and Cinematics in green and what each comes to in white', JSON.stringify(fonts.box));
 	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));
 	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end

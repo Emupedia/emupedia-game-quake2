@@ -11,7 +11,7 @@ import { quake2Shell } from './shell-config.js';
 import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
 import { paintTags } from './tag-art.js';
-import { paintSlider } from './slider-art.js';
+import { paintSlider, paintSwitches } from './slider-art.js';
 import { createBitmapText } from './bitmap-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -156,6 +156,7 @@ const boxOf = (id, key) => {
 	return box;
 };
 const musicBox = boxOf('music', 'quake2.music'), cinematicsBox = boxOf('cinematics', 'quake2.cinematics');
+paintSwitches(document, [musicBox, cinematicsBox]).catch(() => {});      // (the boxes are the slider's pieces, as the loading bar is; if they cannot be, the browser's own boxes stay)
 
 // the headings and the notes of the landing page, and the words of the box, in the font of the game: the labels in the green of its menus, the rest as white as the values in them
 for (const element of $('landing').querySelectorAll('.menu .group, .extra > span:not(.note)')) bitmap.attach(element, { green: true });

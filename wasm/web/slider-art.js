@@ -54,7 +54,7 @@ function light(context, x0, x1, stops) {
  * up to the knob, or { wait } (the place of the knob from 0 to 1), with the light about the knob. Returns where the knob is.
  */
 export function drawSlider(canvas, pieces, look, grooves = GROOVE) {
-	const waiting = typeof look === 'object' && look !== null;
+	const waiting = typeof look === 'object' && look !== null, off = look === 'off';
 	canvas.width = sliderWidth(grooves);
 	canvas.height = TILE;
 	const context = canvas.getContext('2d');
@@ -69,14 +69,53 @@ export function drawSlider(canvas, pieces, look, grooves = GROOVE) {
 	context.rect(TILE, 0, grooves * TILE, TILE);
 	context.clip();
 	if (waiting) light(context, knob + TILE / 2 - BAND / 2, knob + TILE / 2 + BAND / 2, BAND_STOPS);
-	else light(context, TILE, knob + TILE / 2, FILL_STOPS);
+	else if (!off) light(context, TILE, knob + TILE / 2, FILL_STOPS);
 	context.restore();
 	piece(PIECE.knob, knob);
 	if (canvas.dataset) {                                              // (what is drawn, for whoever looks: the page check follows it)
 		canvas.dataset.knob = String(knob);
-		canvas.dataset.mode = waiting ? 'wait' : 'fill';
+		canvas.dataset.mode = waiting ? 'wait' : off ? 'off' : 'fill';
 	}
 	return knob;
+}
+
+/** The pieces of groove of a switch: the knob has the first piece to rest on, or the second, and the two ends round them. */
+export const SWITCH_GROOVES = 2;
+
+/**
+ * A checkbox as the slider of the game's menus: the same ends, groove and knob as the loading bar, short, with the knob at its left and the groove dark when the box is not ticked, and at its
+ * right, with the groove lit in ember up to it as the bar is lit, when it is. The canvas becomes as large as its picture (4 pieces of 8 pictures).
+ */
+export function drawSwitch(canvas, pieces, on) {
+	return drawSlider(canvas, pieces, on ? 1 : 'off', SWITCH_GROOVES);
+}
+
+function loadPieces(document, url) {
+	return new Promise((resolve, reject) => {
+		const image = document.createElement('img');
+		image.onload = () => resolve(image);
+		image.onerror = () => reject(new Error(`${url} did not load`));
+		image.src = url;
+	});
+}
+
+/**
+ * Gives each checkbox of the list a switch drawn after it (a canvas, class `switch`) and the class `switch-ready` on its label; the style sheet then hides the box itself (it stays, for the
+ * keyboard and a screen reader, and a click on the label or the switch still ticks it) and shows the switch. The switch follows the box: a change of it redraws. Rejects if slider.png does not
+ * load: the boxes stay as the browser draws them then.
+ */
+export async function paintSwitches(document, boxes, url = 'slider.png') {
+	const pieces = await loadPieces(document, url);
+	for (const box of boxes) {
+		const canvas = document.createElement('canvas');
+		canvas.className = 'switch';
+		canvas.setAttribute('aria-hidden', 'true');
+		const draw = () => drawSwitch(canvas, pieces, box.checked);
+		draw();
+		box.after(canvas);
+		box.addEventListener('change', draw);
+		box.closest('label')?.classList.add('switch-ready');
+	}
 }
 
 /**
@@ -89,12 +128,7 @@ export async function paintSlider(document, canvas, url = 'slider.png', {
 	cancel = globalThis.cancelAnimationFrame?.bind(globalThis),
 	still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 } = {}) {
-	const pieces = await new Promise((resolve, reject) => {
-		const image = document.createElement('img');
-		image.onload = () => resolve(image);
-		image.onerror = () => reject(new Error(`${url} did not load`));
-		image.src = url;
-	});
+	const pieces = await loadPieces(document, url);
 	let shown = null, frame = 0;
 	const stop = () => { if (frame) { cancel?.(frame); frame = 0; } };
 	const set = (progress) => {
