@@ -16,7 +16,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `favicon.ico` | wasm/web/favicon.ico | copied | ffb3984566d9dcd267e98e5606a093f595334833ef44028933cfdc7216a001e3 |
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
-| `games.js` | wasm/web/games.js | copied | 19bde701cc3ec50dfadd3c6283edba38f8cb362a54152a59306580343c88b319 |
+| `games.js` | wasm/web/games.js | copied | 11cf255c9e14caf70dc0933e587bfcf00c06fea5afb4a49f2d15a5ddb42d2598 |
 | `host.js` | wasm/web/host.js | copied | 240902c639b2b3acef89443da202f24433c3cdeb4bf490ff1f8c52d52d1848e0 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
 | `index.html` | wasm/web/index.html | copied | 5082c76389328356ada961be285c306bed0d0267c4da5d04379708f4dca86a1e |

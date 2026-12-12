@@ -123,9 +123,19 @@ const consoleSays = async (pattern, from, limit = 30000) => {
 	}
 	return true;
 };
+/** waits until the probe says yes (a value that is not false), for at most `limit` ms, and gives what it said: the check that follows says whether it was in time */
+const until = async (probe, limit = 5000, every = 50) => { const end = Date.now() + limit; for (;;) { const value = await probe(); if (value || Date.now() > end) return value; await sleep(every); } };
+/** the settings panel (or what `selector` is) has stopped changing for `quiet` ms: what a click asked for is drawn (at most `limit` ms) */
+const settle = (selector = '#bar-panel', quiet = 150, limit = 3000) => chrome.evaluate(`new Promise((resolve) => { const target = document.querySelector(${JSON.stringify(selector)}) ?? document.body; let timer; const finish = () => { observer.disconnect(); resolve(true); }; const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(finish, ${quiet}); }); observer.observe(target, { childList: true, subtree: true, attributes: true, characterData: true }); timer = setTimeout(finish, ${quiet}); setTimeout(finish, ${limit}); })`);
+/** the page has laid itself out again after a change of the window: two pictures and a moment */
+const relaid = () => chrome.evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 150))))');
+/** loads the page at `url` and waits for its engine: the page that is there is marked first, so that the new one is not taken for it (the old page is there for a moment after the navigation starts) */
+const reload = async (url, what, limit = 180000) => { await chrome.evaluate('window.__old = true'); await chrome.navigate(url); await chrome.waitFor('!window.__old && !!(window.__quake2 && window.__quake2.module)', limit, what); };
+/** the engine writes its config.cfg and the browser has kept it (FS.syncfs), as the page does when it is hidden or closed */
+const saveConfig = () => chrome.evaluate("(async () => { const M = window.__quake2.module; M.ccall('Wasm_SaveConfiguration', null, [], []); await new Promise((resolve) => M.FS.syncfs(false, resolve)); for (let i = 0; i < 100 && M.save_counter > 0; i++) await new Promise((resolve) => setTimeout(resolve, 50)); return true; })()");
 /** the value of a cvar of the engine, and the lines that the engine prints for a line typed into its console (read after `wait` ms) */
 const cvarNow = (name) => chrome.evaluate(`window.__quake2.engine.cvar('${name}')`);
-const typed = async (line, wait = 500) => { const from = chrome.logs.length; await chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`); await sleep(wait); return chrome.logs.slice(from).join('\n'); };
+const typed = async (line, wait = 500) => { const from = chrome.logs.length; await chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`); for (const end = Date.now() + wait; chrome.logs.length === from && Date.now() < end;) await sleep(25); if (chrome.logs.length > from) await sleep(100); return chrome.logs.slice(from).join('\n'); };
 const canvasSize = () => json('[document.getElementById("canvas").width, document.getElementById("canvas").height]');
 const frameBox = () => json('[window.__quake2.shell.el.frame.clientWidth, window.__quake2.shell.el.frame.clientHeight]');
 const choose = (id, value) => chrome.evaluate(`(() => { const s = document.getElementById(${JSON.stringify(id)}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -166,9 +176,7 @@ const draws = async (name, what) => {
 async function packsGroup() {
 	for (const [pack, map, size] of [['xatrix', 'xswamp', 93310499], ['rogue', 'rmine1', 109117652]]) {
 		say(`the mission pack ${pack}`);
-		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
-		await sleep(1000);
-		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack}`);
+		await reload(`${landingUrl}?+set&game&${pack}`, `the engine of ${pack}`, 300000);
 		await engineUp();
 		const packFiles = await json(`(() => { const FS = window.__quake2.module.FS, size = (p) => { try { return FS.stat(p).size; } catch { return null; } }; return { pack: size('/${pack}/pak0.pak'), game: size('/baseq2/pak0.pak'), first: size('/baseq2/music/track12.ogg'), last: size('/baseq2/music/track21.ogg') }; })()`);
 		check(packFiles.pack === size && packFiles.game === 183997730 && packFiles.first > 0 && packFiles.last > 0, `${pack}: the pack's PAK, the game's and the music that follows the game's are in the engine's file system`, JSON.stringify(packFiles));
@@ -179,7 +187,7 @@ async function packsGroup() {
 		const errors = chrome.logs.slice(before).filter((l) => /Aborted|ERROR|not found|can't find/i.test(l));
 		check(errors.length === 0 && new RegExp(`map\\s*:\\s*${map}`).test(await typed('status')), `${pack}: ${map}, the first level of the pack, loads and runs`, errors.slice(0, 3).join(' | '));
 		const framesA = await framesNow();
-		await sleep(1500);
+		await running(6).catch(() => {});
 		check(await framesNow() > framesA + 5, 'it draws frames');
 		check(/Playing file \d+ \([^)]*track\d\d\.ogg\)/.test(await typed('ogg info', 800)), 'and plays a track of the music');
 		await typed('save save1', 2500);
@@ -189,9 +197,7 @@ async function packsGroup() {
 	await chrome.evaluate("sessionStorage.setItem('cin', '1'); localStorage.setItem('quake2.cinematics', '1')");
 	for (const [pack, play, own, shared] of [['xatrix', 'xin.cin', 8, false], ['rogue', 'logo.cin', 7, true]]) {
 		say(`the cinematics of the mission pack ${pack}`);
-		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
-		await sleep(1000);
-		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack} with its cinematics`);
+		await reload(`${landingUrl}?+set&game&${pack}`, `the engine of ${pack} with its cinematics`, 300000);
 		await engineUp();
 		const videos = await json(`(() => { const FS = window.__quake2.module.FS, list = (d) => { try { return FS.readdir(d).filter((n) => /\\.cin$/.test(n)); } catch { return null; } }; return { own: list('/${pack}/video'), game: list('/baseq2/video') }; })()`);
 		check(videos.own?.length === own && (shared ? videos.game?.join() === 'idlog.cin' : !videos.game?.length), `${pack}: its ${own} cinematics are in its video folder${shared ? ', and the logo of id in the game\'s' : ', and none of the game\'s'}`, JSON.stringify(videos));
@@ -216,10 +222,10 @@ try {
 	await chrome.navigate(landingUrl);
 	await chrome.waitFor("!!document.querySelector('#landing .menu button')", 60000, 'the landing page');
 	const listed = await json("[...document.querySelectorAll('#landing .menu li')].map((li) => li.className === 'group' ? { group: li.textContent } : { name: li.querySelector('.name').textContent, hot: li.querySelector('.hot')?.textContent, disabled: li.querySelector('button').disabled, note: li.querySelector('.note')?.textContent })");
-	check(JSON.stringify(listed.map((e) => e.group ?? e.name)) === JSON.stringify(['The game', 'Quake II', 'Mission packs', 'Mission Pack 1', 'Mission Pack 2', 'Multiplayer', 'Deathmatch', 'Cooperative', 'Capture the Flag']), 'the landing page lists the game, the mission packs (numbered, in the order they came out) and the multiplayer modes', listed.map((e) => e.group ?? e.name).join(', '));
+	check(JSON.stringify(listed.map((e) => e.group ?? e.name)) === JSON.stringify(['The game', 'Quake II', 'Mission packs', 'The Reckoning', 'Ground Zero', 'Multiplayer', 'Deathmatch', 'Cooperative', 'Capture the Flag']), 'the landing page lists the game, the mission packs (by name, in the order they came out) and the multiplayer modes', listed.map((e) => e.group ?? e.name).join(', '));
 	const entries = listed.filter((e) => e.name);
 	check(entries.slice(0, 3).every((e) => !e.disabled) && entries.slice(3).every((e) => e.disabled && /coming later/.test(e.note)), 'Quake II and its two mission packs can be started, and the multiplayer modes say that they are coming', entries.map((e) => `${e.name}${e.disabled ? ' (grayed)' : ''}`).join(', '));
-	check(/^The Reckoning \(\d{3}\.\d MB\)$/.test(entries[1].note) && /^Ground Zero \(\d{3}\.\d MB\)$/.test(entries[2].note), 'a mission pack says its name and what it takes to download, the game with it', `${entries[1].note}, ${entries[2].note}`);
+	check(/^Mission Pack 1 \(\d{3}\.\d MB\)$/.test(entries[1].note) && /^Mission Pack 2 \(\d{3}\.\d MB\)$/.test(entries[2].note), 'a mission pack has its name on its tag, and beside it, in smaller letters, which mission pack it is and what it takes to download, the game with it', `${entries[1].note}, ${entries[2].note}`);
 	// the box of the cinematics says what they come to for the chosen entry: the game's, or the mission pack's own
 	const cinematicsNote = () => chrome.evaluate("document.getElementById('cinematics-size').textContent");
 	const pointAt = (id) => chrome.evaluate(`document.querySelector('#landing .menu button[data-id=${id}]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
@@ -262,7 +268,7 @@ try {
 	check(musicBox && cinemaBox && [musicBox, cinemaBox].every((s) => s.w === 12 && s.h === 12 && s.square && Number.isInteger(s.scale) && s.scale >= 2 && s.tall === s.scale && s.bigger && s.seen === '0'), 'the boxes are squares, a whole number of screen pixels to a picture one, half as high again as a character of the font, and the browser\'s own boxes are not seen', JSON.stringify(boxLook.before));
 	check([musicBox, cinemaBox].every((s) => (s.checked ? s.mode === 'lit' && s.lit : s.mode === 'dark' && !s.lit) && s.edgeDark), 'a ticked box has its well lit in ember, one that is not has it dark, and the frame of both is dark', JSON.stringify(boxLook.before));
 	check(boxLook.clicked && boxLook.clicked.checked === !boxLook.was && boxLook.clicked.lit === boxLook.clicked.checked && boxLook.clicked.mode === (boxLook.clicked.checked ? 'lit' : 'dark') && boxLook.restored.checked === boxLook.was && boxLook.restored.lit === boxLook.was, 'a click on a drawn box ticks or unticks its checkbox and lights or darkens the well, and another click puts it back', JSON.stringify([boxLook.clicked, boxLook.restored]));
-	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QMIDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
+	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QTGDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
 		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
 		// in, with the game's ring turning beside it; and the plaque and the ring are pictures that came
 		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 30000, 'the tags drawn');
@@ -421,7 +427,7 @@ try {
 	check(await sizeBecomes([fw, fh], 'the size of the window'), 'the engine starts at the size of the window', `${fw}x${fh}, canvas ${(await canvasSize()).join('x')}`);
 
 	await chrome.evaluate("window.__quake2.engine.command('ogg_volume 0.35')");
-	await sleep(1500);
+	await chrome.waitFor("Math.abs(window.__quake2.engine.cvar('ogg_volume') - 0.35) < 0.001", 5000, 'ogg_volume');
 	const read = await chrome.evaluate("window.__quake2.engine.cvar('ogg_volume')");
 	check(Math.abs(read - 0.35) < 0.01, 'a console line reaches the engine and the cvar reads back', `ogg_volume ${read}`);
 	check(await chrome.evaluate("Number.isNaN(window.__quake2.engine.cvar('no_such_cvar'))"), 'a cvar that is not there reads as NaN');
@@ -439,7 +445,7 @@ try {
 	check(label.includes(`${half[0]}×${half[1]}`), 'the Scale list says the resolution', label);
 	// (the same size is not asked for twice: nothing restarts, and the game goes on)
 	await choose('picturesize', '2');
-	await sleep(1500);
+	await running(25);
 	check((await canvasSize()).join('x') === half.join('x'), 'the same Scale again changes nothing');
 
 	// Aspect ratio: 4:3 at Full is the part of the window of that shape
@@ -454,16 +460,16 @@ try {
 
 	// the window changes size: the picture follows it
 	await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 640, deviceScaleFactor: 1, mobile: false });
-	await sleep(1500);
+	await relaid();
 	[fw, fh] = await frameBox();
 	check(await sizeBecomes([fw, fh], 'the smaller window'), 'a smaller window: the engine draws at its size', `${fw}x${fh}, canvas ${(await canvasSize()).join('x')}`);
 
 	// a screen with two device pixels to a CSS pixel (a browser zoomed to 200% is one): the engine draws at device resolution, twice the CSS size of the frame each way
 	await chrome.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 520, deviceScaleFactor: 2, mobile: false });
-	await sleep(1500);
+	await relaid();
 	[fw, fh] = await frameBox();
 	check(await sizeBecomes([fw * 2, fh * 2], 'twice the pixels'), 'at two device pixels to a CSS pixel it draws twice as many each way', `${fw}x${fh} CSS, ${fw * 2}x${fh * 2} wanted, canvas ${(await canvasSize()).join('x')}`);
-	await sleep(3000);
+	await running(10);
 	await draws('4-two-pixels', 'it draws the game at that size');
 
 	// the cvars that the rows of Controls and the Frame rate type into the engine are its own (a name it does not know reads as NaN)
@@ -473,29 +479,30 @@ try {
 	for (const name of rowCvars) if (await chrome.evaluate(`Number.isNaN(window.__quake2.engine.cvar(${JSON.stringify(name)}))`)) unknown.push(name);
 	check(!unknown.length, 'the cvars of the rows of Controls and of the Frame rate are the engine\'s own', unknown.join(', '));
 	await choose('smooth', '60');
-	await sleep(800);
+	await chrome.waitFor("window.__quake2.engine.cvar('vid_maxfps') === 60", 5000, 'vid_maxfps 60');
 	check(await chrome.evaluate("window.__quake2.engine.cvar('vid_maxfps')") === 60, 'Frame rate 60 fps caps the engine\'s pictures at 60 a second');
 	await choose('smooth', '0');
-	await sleep(800);
+	await chrome.waitFor("window.__quake2.engine.cvar('vid_maxfps') === 999", 5000, 'vid_maxfps 999');
 	check(await chrome.evaluate("window.__quake2.engine.cvar('vid_maxfps')") === 999, 'Display rate takes the cap off');
 	// A Frame rate is a cap on the pictures the engine draws, and the browser calls the engine at the rate of the display: a cap that dropped each call that came before its interval was up
-	// gave the display's rate divided by a whole number (120 on a display of 144 gave 72, 60 gave 48). Counted by the engine over three seconds, a cap is what it says, or the display's rate
+	// gave the display's rate divided by a whole number (120 on a display of 144 gave 72, 60 gave 48). Counted by the engine over a second and a half, a cap is what it says, or the display's rate
 	// where that is the lower
 	say('counting the pictures at each Frame rate');
 	const drawn = () => chrome.evaluate("(() => { try { return window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []); } catch { return null; } })()");
 	const displayRate = await chrome.evaluate("new Promise((resolve) => { let n = 0; const t0 = performance.now(); const tick = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(tick); else resolve(n * 1000 / (performance.now() - t0)); }; requestAnimationFrame(tick); })");
 	for (const cap of [30, 45, 60, 90, 120]) {
 		await choose('smooth', String(cap));
-		await sleep(800);
-		const first = await drawn();
-		await sleep(3000);
-		const second = await drawn();
-		const rate = first === null || second === null ? null : (second - first) / 3;
+		await chrome.waitFor(`window.__quake2.engine.cvar('vid_maxfps') === ${cap}`, 5000, 'the cap');
+		await running(3);
+		const first = await drawn(), startedAt = Date.now();
+		await sleep(1500);
+		const second = await drawn(), seconds = (Date.now() - startedAt) / 1000;
+		const rate = first === null || second === null ? null : (second - first) / seconds;
 		const wanted = Math.min(cap, displayRate);
 		check(rate !== null && rate >= wanted * 0.9 && rate <= cap * 1.1, `Frame rate ${cap} fps draws ${cap} pictures a second, or as many as the display gives`, rate === null ? 'the engine has no counter' : `${rate.toFixed(1)} a second; the display gives ${displayRate.toFixed(0)}`);
 	}
 	await choose('smooth', '0');
-	await sleep(500);
+	await running(3);
 
 	// the mouse in the game's own menus: the item under the pointer is the one the menu's cursor is on, a click chooses it, the right button goes back, the wheel goes up and down, a slider
 	// is set where its track is clicked, and the browser's pointer is seen over a menu and not over the game. The events are sent to the page, not to the system
@@ -513,26 +520,26 @@ try {
 		await pointer('mouseMoved', at);
 		await pointer('mousePressed', at, { button, buttons: button === 'left' ? 1 : 2, clickCount: 1 });
 		await pointer('mouseReleased', at, { button, buttons: 0, clickCount: 1 });
-		await sleep(700);
+		await running(5);
 	};
 	const pointerOver = () => chrome.evaluate("getComputedStyle(document.getElementById('canvas')).cursor");
 	say('opening the first menu of the game');
 	check(await pointerOver() === 'none', 'over the game the browser shows no pointer', await pointerOver());
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
-	await sleep(1200);
+	await running(6);
 	let menu = await menuState();
 	check(menu.open && menu.items.length === 5 && menu.items.every((i) => i.w > 0 && i.h > 0), 'the first menu is open with its five pictures, each of a size', `${menu.items.length} items`);
 	check(await pointerOver() !== 'none', 'over a menu the browser shows its pointer', await pointerOver());
 	const [game, , options, , quit] = menu.items;
 	await pointer('mouseMoved', centre(quit));
-	await sleep(500);
+	await running(4);
 	menu = await menuState();
 	check(menu.cursor === quit.i, 'the item under the pointer is the one the menu has chosen', `cursor ${menu.cursor}, wanted ${quit.i}`);
 	await pointer('mouseMoved', centre(game));
-	await sleep(500);
+	await running(4);
 	check((await menuState()).cursor === game.i, 'and it follows the pointer');
 	await pointer('mouseMoved', [menu.items[0].x + 2, 3]);                    // (over nothing: the choice stays)
-	await sleep(300);
+	await running(4);
 	check((await menuState()).cursor === game.i, 'over nothing the choice stays');
 	await click(centre(options));
 	menu = await menuState();
@@ -552,18 +559,18 @@ try {
 	menu = await menuState();
 	check(menu.open && menu.items.length === 5, 'the right button goes back to the first menu', `${menu.items.length} items`);
 	await pointer('mouseMoved', centre(game));
-	await sleep(400);
+	await running(4);
 	await pointer('mouseWheel', centre(game), { deltaX: 0, deltaY: 100 });
-	await sleep(500);
+	await running(5);
 	const wheeled = (await menuState()).cursor;
 	check(wheeled !== game.i, 'the wheel goes down the menu', `${game.i} to ${wheeled}`);
 	// the page holds the mouse (the shell's Capture mouse: the browser shows no pointer and only movements arrive): the menu draws an arrow, which the movements take about
 	await chrome.evaluate("Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => document.getElementById('canvas') })");
 	await pointer('mouseMoved', centre(game));
-	await sleep(300);
+	await running(4);
 	const before = await menuState();
 	await pointer('mouseMoved', [centre(game)[0] + 40, centre(game)[1] + 25]);
-	await sleep(500);
+	await running(4);
 	const after = await menuState();
 	check(after.locked && Math.abs(after.mouse[0] - before.mouse[0] - 40) <= 2 && Math.abs(after.mouse[1] - before.mouse[1] - 25) <= 2, 'while the page holds the mouse its movements take the menu\'s own pointer about', `${before.mouse} to ${after.mouse}`);
 	await look('10-menu-held-mouse');
@@ -578,49 +585,49 @@ try {
 	say('a menu left open while the Aspect ratio changes');
 	const placed = (m) => m.items.map((i) => [i.x, i.y, i.w, i.h].join(',')).join(' ');
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
-	await sleep(800);
+	await running(5);
 	await choose('shape', '4:3');
 	// (the window is at two device pixels to a CSS pixel by now: the picture is that many times the part of the frame that has the shape)
 	const ratio = await chrome.evaluate('devicePixelRatio');
 	[fw, fh] = await frameBox();
 	const box43 = fitBox({ width: fw, height: fh }, 4 / 3);
 	check(await sizeBecomes([Math.floor(box43.width * ratio), Math.floor(box43.height * ratio)], '4:3 with a menu open'), 'the Aspect ratio 4:3 is taken with a menu open', `canvas ${(await canvasSize()).join('x')}`);
-	await sleep(2500);
+	await running(10);
 	const kept = await menuState();
 	const [pictureWidth] = await canvasSize();
 	check(kept.open && kept.items.length === 5, 'the menu is still open after the restart of the renderer', `${kept.items.length} items`);
 	check(kept.items.every((i) => i.x >= 0 && i.x + i.w <= pictureWidth), 'and all of it is inside the new picture', `${placed(kept)}, picture ${pictureWidth} wide`);
 	await look('11-menu-4-3');
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");     // (the same menu again closes it)
-	await sleep(500);
+	await running(5);
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
-	await sleep(800);
+	await running(5);
 	const fresh = await menuState();
 	check(fresh.open && placed(fresh) === placed(kept), 'it is where entering the menu afresh puts it', `kept ${placed(kept)}; afresh ${placed(fresh)}`);
 	// a menu under another is shown when the one on top is left: Options on the first menu, the shape changes back to the window's, and the way back must find the first menu laid out for it
 	await chrome.evaluate("window.__quake2.engine.command('menu_options')");
-	await sleep(800);
+	await running(5);
 	await choose('shape', 'fill');
 	check(await sizeBecomes([Math.floor(fw * ratio), Math.floor(fh * ratio)], 'the window again'), 'Stretch to fill takes the whole window again with two menus open', `canvas ${(await canvasSize()).join('x')}`);
-	await sleep(2500);
+	await running(10);
 	const top = await menuState();
 	check(top.open && top.items.length > 8, 'the menu on top is still open after the restart', `${top.items.length} items`);
 	await click([top.items[0].x + 4, top.items[0].y - 3 * (top.items[0].h / 10)], 'right');
 	const under = await menuState();
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
-	await sleep(500);
+	await running(5);
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
-	await sleep(800);
+	await running(5);
 	const underFresh = await menuState();
 	check(under.open && under.items.length === 5 && placed(under) === placed(underFresh), 'and the menu under it, when that is left, is laid out for the new picture too', `back ${placed(under)}; afresh ${placed(underFresh)}`);
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
-	await sleep(500);
+	await running(5);
 
 	// The Video screen of the game has a Fullscreen item. The game is fullscreen when the page is (the shell's whole stage is the fullscreen element, and the engine's own vid_fullscreen stays 0), so the
 	// item said "no" over a page that was fullscreen: it says what the page is, and follows when the page changes while the screen is open
 	const fullItem = () => chrome.evaluate("(() => { try { return window.__quake2.module.ccall('Wasm_VideoMenuFullscreen', 'number', [], []); } catch { return null; } })()");
 	await chrome.evaluate("window.__quake2.engine.command('menu_video')");
-	await sleep(1200);
+	await running(6);
 	check(await fullItem() === 0, 'the Video screen of the game says no fullscreen while the page is not', `item ${await fullItem()}`);
 	// Some Chromes refuse fullscreen to every page (the headless one here did on 2026-12-12: a bare page was refused too, with "not granted", where it had been given before): the steps that need a
 	// page that really goes fullscreen cannot say anything there, and are not run, which is said
@@ -644,7 +651,7 @@ try {
 		check(!(await chrome.evaluate('!!document.fullscreenElement')) && await fullItem() === 0, 'and takes it out of fullscreen', `item ${await fullItem()}`);
 	}
 	await chrome.evaluate("window.__quake2.engine.command('menu_video')");     // (the same menu again closes it)
-	await sleep(500);
+	await running(5);
 
 	// the keys: the engine's own bindings are the rows of Redefine keyboard keys
 	const keysNow = () => json('window.__quake2.keys.read()');
@@ -661,12 +668,10 @@ try {
 	await chrome.evaluate("window.__quake2.keys.bind('\\\\', null)");
 	await chrome.evaluate("window.__quake2.keys.bind('SEMICOLON', 'inven')");
 	check((await keysNow()).SEMICOLON === 'inven', 'so can the semicolon, which has a name of its own');
-	await sleep(2500);                                                      // (the engine writes config.cfg and the browser keeps it once the changes have stopped)
+	await sleep(1500);                                                      // (the engine writes config.cfg and the browser keeps it once the changes have stopped: the page waits 500 ms for that)
 	say('loading the page again');
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine after a reload');
-	await sleep(3000);
+	await reload(pageUrl, 'the engine after a reload', 180000);
+	await engineUp();
 	const again = await keysNow();
 	check(again.j === 'centerview' && again.SEMICOLON === 'inven' && again.w === '+forward', 'the keys are there after the page is loaded again', `j ${again.j}, SEMICOLON ${again.SEMICOLON}, w ${again.w}`);
 	await chrome.evaluate("window.__quake2.keys.reset()");
@@ -677,28 +682,23 @@ try {
 	// it the keys the game has when it is new as it starts, and the engine keeps them
 	await chrome.evaluate("window.__quake2.engine.command('unbindall')");
 	check(Object.keys(await keysNow()).length === 0, 'every key unbound, as the report had it');
-	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
-	await sleep(2500);
+	await saveConfig();
 	say('loading the page again, with the settings that have no key');
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with no key');
+	await reload(pageUrl, 'the engine with no key', 180000);
 	await engineUp();
 	const healed = await keysNow();
 	check(healed.w === '+forward' && healed.MOUSE1 === '+attack' && healed['1'] === 'use Blaster' && Object.keys(healed).length > 50, 'a game that had no key bound starts with the keys of the game', `${Object.keys(healed).length} keys, w ${healed.w}, MOUSE1 ${healed.MOUSE1}`);
 	await sleep(1500);
 	say('and once more, to see that they were kept');
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
+	await reload(pageUrl, 'the engine again', 180000);
 	await engineUp();
 	check(Object.keys(await keysNow()).length > 50, 'and they are kept');
 
 	// How to play, in the settings panel of the game bar: drawn from those bindings
 	await chrome.evaluate("document.getElementById('b-settings').click()");
-	await sleep(500);
+	await settle();
 	await chrome.evaluate(`(() => { const row = [...document.querySelectorAll('#bar-panel *')].find((e) => e.children.length === 0 && e.textContent.trim() === 'How to play'); (row.closest('button, [role="menuitem"]') || row).click(); })()`);
-	await sleep(800);
+	await settle();
 	const sections = await json("[...document.querySelectorAll('#bar-panel .how-sec h3')].map((h) => h.textContent)");
 	check(['Mouse', 'Keyboard', 'Movement', 'Combat', 'Weapons', 'Items', 'The game'].every((name) => sections.includes(name)), 'How to play has the mouse, the keyboard and the keys by group', sections.join(', '));
 	const rows = await json("[...document.querySelectorAll('#bar-panel .how-keys li, #bar-panel .how-row')].map((r) => r.textContent.trim()).filter(Boolean)");
@@ -711,20 +711,20 @@ try {
 	const clickRow = (text) => chrome.evaluate(`(() => { const row = [...document.querySelectorAll('#bar-panel .prow')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(text)})); if (!row) return false; row.click(); return true; })()`);
 	// the panel at its list, whether it was open and wherever it had gone
 	const toRoot = async () => {
-		if (!(await chrome.evaluate("document.getElementById('b-settings').getAttribute('aria-expanded') === 'true'"))) { await chrome.evaluate("document.getElementById('b-settings').click()"); await sleep(500); }
-		for (let i = 0; i < 5 && await chrome.evaluate("!!document.querySelector('#bar-panel .prow.back')"); i++) { await chrome.evaluate("document.querySelector('#bar-panel .prow.back').click()"); await sleep(300); }
+		if (!(await chrome.evaluate("document.getElementById('b-settings').getAttribute('aria-expanded') === 'true'"))) { await chrome.evaluate("document.getElementById('b-settings').click()"); await settle(); }
+		for (let i = 0; i < 5 && await chrome.evaluate("!!document.querySelector('#bar-panel .prow.back')"); i++) { await chrome.evaluate("document.querySelector('#bar-panel .prow.back').click()"); await settle(); }
 	};
-	const goBack = async () => { await chrome.evaluate("document.querySelector('#bar-panel .prow.back')?.click()"); await sleep(400); };
+	const goBack = async () => { await chrome.evaluate("document.querySelector('#bar-panel .prow.back')?.click()"); await settle(); };
 	await goBack();                                                         // (from How to play to the list of the panel)
 	check(await clickRow('Controls'), 'the settings panel has Controls');
-	await sleep(500);
+	await settle();
 	for (const [list, wanted] of [
 		['Mouse controls', ['Mouse sensitivity', 'Reverse mouse', 'Free look', 'Mouse filter', 'Capture mouse on click']],
 		['Keyboard controls', ['Always run', 'Redefine keyboard keys']],
 		['Gamepad controls', ['Yaw speed', 'Pitch speed', 'Invert pitch', 'Dead zone', 'Rumble']]
 	]) {
 		await clickRow(list);
-		await sleep(500);
+		await settle();
 		const text = await chrome.evaluate("document.getElementById('bar-panel').innerText");
 		const missing = wanted.filter((t) => !text.includes(t));
 		check(!missing.length, `${list} has the game's own settings`, missing.length ? `missing: ${missing.join(', ')}` : '');
@@ -738,7 +738,7 @@ try {
 	// while the label of one row was indented by an icon and the others were not
 	await toRoot();
 	check(await clickRow('Sound'), 'the settings panel has Sound');
-	await sleep(500);
+	await settle();
 	const mix = await json("[...document.querySelectorAll('#bar-panel .prange')].map((e) => ({ label: e.querySelector('.rl')?.textContent.trim(), icon: !!e.querySelector('.ico'), width: Math.round(e.querySelector('input').getBoundingClientRect().width) }))");
 	check(mix.length === 3 && mix.every((r) => r.icon), 'Master, Music and Sound FX each have an icon', mix.map((r) => `${r.label}${r.icon ? '' : ' (none)'}`).join(', '));
 	check(new Set(mix.map((r) => r.width)).size === 1, 'and the three sliders are as wide', mix.map((r) => `${r.label} ${r.width}`).join(', '));
@@ -748,7 +748,7 @@ try {
 	// the game has no gamma, so there is none; every row has an icon
 	await toRoot();
 	check(await clickRow('Video'), 'the settings panel has Video');
-	await sleep(500);
+	await settle();
 	const videoRows = await json("[...document.querySelectorAll('#bar-panel .prow, #bar-panel .prange')].map((e) => ({ label: e.querySelector('.rl')?.textContent.trim(), icon: !!e.querySelector('.ico') }))");
 	const videoLabels = videoRows.map((r) => r.label);
 	check(['Brightness', 'Color intensity', 'Overbrights'].every((l) => videoLabels.includes(l)) && !videoLabels.includes('Gamma'), 'Video has Brightness, and the game\'s Color intensity and Overbrights, and no Gamma', videoLabels.join(', '));
@@ -758,18 +758,18 @@ try {
 	await typeIn('vid_gamma 1.05');                                          // (the game's own Video screen moves them: the rows follow, panel open)
 	await typeIn('gl3_intensity 3');
 	await typeIn('gl3_overbrightbits 0.8');
-	await sleep(1200);
+	await until(async () => (await rowOf('Overbrights'))?.text === '0.8' && (await rowOf('Color intensity'))?.text === '3.0' && (await rowOf('Brightness'))?.value === 50);
 	const [bright, intensity, overbrights] = [await rowOf('Brightness'), await rowOf('Color intensity'), await rowOf('Overbrights')];
 	check(bright?.value === 50, 'Brightness follows the brightness of the game\'s own Video screen', JSON.stringify(bright));
 	check(intensity?.text === '3.0' && overbrights?.text === '0.8', 'and the two rows follow its other sliders', `${JSON.stringify(intensity)} ${JSON.stringify(overbrights)}`);
 	await chrome.evaluate("(() => { const input = document.getElementById('brightness'); input.value = '20'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
-	await sleep(400);
+	await until(async () => Math.abs((await chrome.evaluate("window.__quake2.engine.cvar('vid_gamma')")) - 0.48) < 0.01);
 	const gamma = await chrome.evaluate("window.__quake2.engine.cvar('vid_gamma')");
 	check(Math.abs(gamma - 0.48) < 0.01, 'and the Brightness slider sets the game\'s brightness', `vid_gamma ${gamma}`);
 	await typeIn('vid_gamma 1.6');
 	await typeIn('gl3_intensity 2');
 	await typeIn('gl3_overbrightbits 1.3');
-	await sleep(700);
+	await until(async () => (await rowOf('Overbrights'))?.text === '1.3' && (await rowOf('Color intensity'))?.text === '2.0');
 	await look('7b-video');
 
 	// the icon of the game: the outline of its logo (the shell's table of icons has it, and shell-config.js names it), on the Game row and on the About Quake II row
@@ -779,16 +779,16 @@ try {
 	check(!!logo && await iconOf('Game') === logo, 'the Game row has the outline of the game\'s logo', logo ? '' : 'the shell has no such icon');
 	await look('7-panel');
 	await clickRow('About');
-	await sleep(400);
+	await settle();
 	check(!!logo && await iconOf('About Quake II') === logo, 'and so has the About Quake II row');
 	await look('8-about');
 
 	// Saved Data: start a game, save it, and the game bar lists it, exports it and imports it back
 	await toRoot();
 	check(await clickRow('Game'), 'the settings panel has a Game section');
-	await sleep(500);
+	await settle();
 	check(await clickRow('Saved Data'), 'the Game section has Saved Data');
-	await sleep(500);
+	await settle();
 	check((await chrome.evaluate("document.getElementById('bar-panel').innerText")).includes('No saved games yet'), 'Saved Data says so when there are no saved games');
 	await toRoot();
 	say('starting a game in the first level');
@@ -796,15 +796,15 @@ try {
 	await chrome.evaluate("window.__quake2.engine.command('sensitivity 4.5')");
 	await chrome.evaluate("window.__quake2.engine.command('save save3')");
 	let saved = false;
-	for (let i = 0; i < 30 && !saved; i++) { await sleep(1000); saved = await chrome.evaluate("window.__quake2.data.slots().some((s) => s.slot === 'save3')"); }
+	for (let i = 0; i < 300 && !saved; i++) { await sleep(100); saved = await chrome.evaluate("window.__quake2.data.slots().some((s) => s.slot === 'save3')"); }
 	check(saved, 'a game saved in a level is listed by its slot');
 	await toRoot();
 	await clickRow('Game');
-	await sleep(500);
+	await settle();
 	const gameRow = await chrome.evaluate("document.getElementById('bar-panel').innerText");
 	check(/\d+\s+saved\s+games?/.test(gameRow), 'the Game section says how many games are saved', gameRow.replace(/\s+/g, ' ').slice(0, 120));
 	await clickRow('Saved Data');
-	await sleep(500);
+	await settle();
 	const view = await chrome.evaluate("document.getElementById('bar-panel').innerText");
 	check(['game saves', 'slot 4', 'export data', 'import data'].every((t) => view.toLowerCase().includes(t)), 'Saved Data lists the saved game, with Export data and Import data', view.replace(/\s+/g, ' ').slice(0, 160));
 	await look('6-saved-data');
@@ -821,10 +821,8 @@ try {
 	})()`);
 	check(imported.unusable.length === 0 && imported.lines.length === 2, 'Import data takes what Export data made', JSON.stringify(imported.lines));
 	say('the import is done: loading the page again');
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine after the import');
-	await sleep(3000);
+	await reload(pageUrl, 'the engine after the import', 180000);
+	await engineUp();
 	check(await chrome.evaluate("window.__quake2.engine.cvar('sensitivity')") === 8, 'the imported settings are what the engine starts with', `sensitivity ${await chrome.evaluate("window.__quake2.engine.cvar('sensitivity')")}`);
 	check(await chrome.evaluate("window.__quake2.data.slots().some((s) => s.slot === 'save3')"), 'and the saved game is still there');
 
@@ -844,7 +842,7 @@ try {
 	// (the cvar mapname outlives a dropped game: the engine's status says whether a server is running, and which level)
 	const beforeStatus = (chrome.logs ?? []).length;
 	await chrome.evaluate("window.__quake2.engine.command('status')");
-	await sleep(500);
+	await consoleSays(/map\s*:/, beforeStatus, 5000);
 	const status = (chrome.logs ?? []).slice(beforeStatus).join(' | ');
 	check(/map\s*:\s*base1/.test(status), 'and the game is in the next level', status.replace(/\s+/g, ' ').slice(0, 120));
 	await draws('9-level-change', 'which it draws');
@@ -853,12 +851,9 @@ try {
 	// stopped the whole engine in the mixer's filter ("Assertion failed: target_frequency > 0"): a stage with nothing on it. The engine takes the default instead
 	say('starting with a config.cfg that has an s_khz the engine does not know');
 	await chrome.evaluate("window.__quake2.engine.command('s_khz 0')");
-	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
-	await sleep(2000);
+	await saveConfig();
 	const logsBefore = chrome.logs.length;
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with a bad s_khz').catch(() => {});
+	await reload(pageUrl, 'the engine with a bad s_khz', 180000).catch(() => {});
 	await engineUp();
 	const said = chrome.logs.slice(logsBefore).join('\n');
 	check(!/Aborted|Assertion|divide by zero/.test(said), 'an s_khz the engine does not know does not stop it', said.split('\n').filter((l) => /Abort|Assertion|divide|s_khz/i.test(l)).slice(0, 3).join(' | '));
@@ -874,21 +869,17 @@ try {
 	const shaderFailures = () => chrome.logs.filter((l) => /Compiling \w+ Shader failed|Failed to create shader|Loading shaders failed/.test(l));
 	const failedBefore = shaderFailures().length;
 	await chrome.evaluate("window.__quake2.engine.command('gl3_colorlight 0')");
-	await sleep(2500);
+	await running(40);
 	check(shaderFailures().length === failedBefore, 'the shaders compile with color light off', shaderFailures().slice(failedBefore).join(' | ').replace(/\s+/g, ' ').slice(0, 200));
-	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
-	await sleep(2000);
+	await saveConfig();
 	const failedAtStart = chrome.logs.length;
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with color light off').catch(() => {});
+	await reload(pageUrl, 'the engine with color light off', 180000).catch(() => {});
 	await engineUp();
 	const startFailures = chrome.logs.slice(failedAtStart).filter((l) => /Compiling \w+ Shader failed|Failed to create shader|Loading shaders failed|Aborted|createImageData/.test(l));
 	check(!startFailures.length, 'and the game starts with it kept', startFailures.join(' | ').replace(/\s+/g, ' ').slice(0, 200));
 	await draws('13-color-light-off', 'which it draws');
 	await chrome.evaluate("window.__quake2.engine.command('gl3_colorlight 1')");
-	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
-	await sleep(2000);
+	await saveConfig();
 
 	// The music (music/track02.ogg to track11.ogg, the CD tracks that the maps ask for, named as the rerelease names them) is loaded with the PAKs when its box is ticked (it is, at first), the engine
 	// finds the tracks by those names, and a level plays the track it asks for: base1 asks for 9. This build starts with ogg_enable 0 (it had no music) and a game that was played keeps that in its
@@ -905,7 +896,7 @@ try {
 	const playing = await typed('ogg info');
 	const samplesOf = (text) => Number(/Playing file \d+ \([^)]*\) at (\d+) samples/.exec(text)?.[1]);
 	check(/Playing file 9 \([^)]*baseq2\/music\/track09\.ogg\)/.test(playing), 'base1 asks for the CD track 9 and the game plays music/track09.ogg', playing.split('\n').filter((l) => /State/.test(l)).join(' | '));
-	await sleep(3000);
+	await until(async () => samplesOf(await typed('ogg info', 100)) > samplesOf(playing), 12000, 250);
 	const later = await typed('ogg info');
 	check(samplesOf(later) > samplesOf(playing), 'and the music goes on', `${samplesOf(playing)} -> ${samplesOf(later)} samples`);
 	for (const [map, track] of [['jail1', 6], ['space', 11], ['base3', 2]]) {
@@ -914,17 +905,12 @@ try {
 	}
 	// music off in the Sound menu is kept: a start with the note does not switch it on again; a game with no note (one played before the music was there, which has ogg_enable 0 in its config) has it switched on
 	await chrome.evaluate("window.__quake2.engine.command('ogg_enable 0')");
-	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
-	await sleep(2500);
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with the music left off');
+	await saveConfig();
+	await reload(pageUrl, 'the engine with the music left off', 180000);
 	await engineUp();
 	check(await cvarNow('ogg_enable') === 0, 'a start with the music left off in the Sound menu keeps it off', `ogg_enable ${await cvarNow('ogg_enable')}`);
 	await chrome.evaluate("localStorage.removeItem('quake2.oggon')");
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine of a game played before the music');
+	await reload(pageUrl, 'the engine of a game played before the music', 180000);
 	await engineUp();
 	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.oggon')") === '1', 'a game with ogg_enable 0 in its config and no note has the music switched on, and the note is made', `ogg_enable ${await cvarNow('ogg_enable')}`);
 	await levelUp("window.__quake2.engine.command('map base1')");
@@ -933,9 +919,7 @@ try {
 	say('the music left out');
 	await chrome.evaluate("localStorage.setItem('quake2.music', '0')");
 	const loggedBefore = chrome.logs.length;
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with no music');
+	await reload(pageUrl, 'the engine with no music', 180000);
 	await engineUp();
 	const bare = await json("(() => { const FS = window.__quake2.module.FS; return { folder: FS.analyzePath('/baseq2/music').exists, pak: FS.analyzePath('/baseq2/pak0.pak').exists && FS.stat('/baseq2/pak0.pak').size }; })()");
 	check(!bare.folder && bare.pak === 183997730, 'the Music box left unticked: no track is in the game\'s folder, and the PAKs are', JSON.stringify(bare));
@@ -951,9 +935,7 @@ try {
 	check(!/yamagi/i.test(consoleText) && /==== Quake II Initialized ====/.test(consoleText), 'the console of the engine does not say Yamagi, and says that Quake II is initialized', (consoleText.match(/.*yamagi.*/i) ?? [''])[0]);
 	check(/"version" is "3\.20 /.test(await typed('version')) && /Client: 3\.20/.test(consoleText), 'its version is 3.20, the last official one of the game, and not that of the engine', (consoleText.match(/Client: .*/) ?? [''])[0]);
 	await chrome.evaluate("(async () => { const FS = window.__quake2.module.FS; FS.mkdirTree('/qwasm2/baseq2'); FS.writeFile('/qwasm2/baseq2/q2.cfg', 'set q2cfg_probe 7\\n'); FS.writeFile('/qwasm2/baseq2/yq2.cfg', 'set yq2cfg_probe 9\\n'); await new Promise((resolve) => FS.syncfs(false, resolve)); })()");
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with a q2.cfg');
+	await reload(pageUrl, 'the engine with a q2.cfg', 180000);
 	await engineUp();
 	// (a cvar that does not exist is read as not a number, which the protocol hands over as nothing)
 	const yq2Probe = await cvarNow('yq2cfg_probe');
@@ -985,9 +967,7 @@ try {
 	check(await chrome.evaluate('window.__sawCin'), 'the game opens a cinematic and plays it (map idlog.cin)');
 	await chrome.evaluate("clearInterval(window.__cinWatch)");
 	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
+	await reload(pageUrl, 'the engine again', 180000);
 	await engineUp();
 
 	// A page that is hidden gets no frames, and the engine, which fills the buffer of the sound a frame at a time, stops with it: the sound used to go round and round what was left in the buffer. The
@@ -1000,7 +980,7 @@ try {
 		window.__quake2.engine.command = (text) => { window.__calls.push(text); return real(text); };
 		window.__realCommand = real;
 	})()`);
-	const visibility = async (state) => { await chrome.evaluate(`Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => '${state}' }); document.dispatchEvent(new Event('visibilitychange'));`); await sleep(400); return json('window.__calls.splice(0)'); };
+	const visibility = async (state) => { await chrome.evaluate(`Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => '${state}' }); document.dispatchEvent(new Event('visibilitychange'));`); await sleep(150); return json('window.__calls.splice(0)'); };
 	const whenHidden = await visibility('hidden'), whenShown = await visibility('visible');
 	await chrome.evaluate('delete document.visibilityState; window.__quake2.engine.command = window.__realCommand');
 	check(whenHidden.includes('stopsound') && whenHidden.includes('suspend') && !whenHidden.includes('resume'), 'a page that is hidden stops its sound and suspends the output', JSON.stringify(whenHidden));
@@ -1011,7 +991,7 @@ try {
 	say('the picture taken away and given back');
 	const lostFrom = chrome.logs.length;
 	await chrome.evaluate("window.__lose =document.getElementById('canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext();");
-	await sleep(1200);
+	await consoleSays(/took the picture of the game away/, lostFrom, 5000);
 	await chrome.evaluate('window.__lose.restoreContext()');
 	await consoleSays(/gave the picture back/, lostFrom, 15000);
 	await running(40);
@@ -1020,8 +1000,10 @@ try {
 	check(told.length === 2, 'and the console says what happened', told.join(' | '));
 
 	// a game that is shown and draws no frame for a while is said so in the console, once (the frame counter is made to stand still)
+	const stallFrom = chrome.logs.length;
 	await chrome.evaluate("window.__realCcall = window.__quake2.module.ccall; window.__quake2.module.ccall = (name, ...rest) => (name === 'Wasm_FrameCount' ? 4242 : window.__realCcall(name, ...rest));");
-	await sleep(8500);
+	await consoleSays(/has not drawn a frame/, stallFrom, 15000);
+	await sleep(2500);                                          // (and it is not said again)
 	await chrome.evaluate('window.__quake2.module.ccall = window.__realCcall');
 	const stalled = chrome.logs.filter((l) => /has not drawn a frame/.test(l));
 	check(stalled.length === 1, 'a game that is shown and draws no frame for five seconds says so in the console, once', stalled.join(' | '));
@@ -1046,9 +1028,7 @@ try {
 	const didNotStart = await chrome.evaluate('document.body.innerText');
 	check(didNotStart.includes('Quake II did not start') && didNotStart.includes('createImageData') && Date.now() - thrownAt < 20000, 'an engine that throws while it starts is reported by the page at once, with what it threw', `${Math.round((Date.now() - thrownAt) / 1000)} s: ${didNotStart.replace(/\s+/g, ' ').slice(0, 100)}`);
 	await chrome.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: thrower.identifier });
-	await chrome.navigate(pageUrl);
-	await sleep(1000);
-	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
+	await reload(pageUrl, 'the engine again', 180000);
 	await engineUp();
 
 	await chrome.evaluate("window.__quake2.engine.command('quit')");

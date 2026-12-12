@@ -47,18 +47,18 @@ function makeDocument() {
 const textOf = (node) => (typeof node === 'string' ? node : node.textContent + (node.children ?? []).map(textOf).join(''));
 
 test('every name has the first letter of it that is not another\'s as its hotkey', () => {
-	const keys = hotkeysOf(['Quake II', 'Mission Pack 1', 'Mission Pack 2', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
-	assert.deepEqual(keys.map((k) => k.key), ['q', 'm', 'i', 'd', 'c', 'a']);
-	assert.deepEqual(keys.map((k) => k.at), [0, 0, 1, 0, 0, 1], 'the second pack has M taken: its I is the next, and Capture the Flag has C taken: its A is');
+	const keys = hotkeysOf(['Quake II', 'The Reckoning', 'Ground Zero', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
+	assert.deepEqual(keys.map((k) => k.key), ['q', 't', 'g', 'd', 'c', 'a']);
+	assert.deepEqual(keys.map((k) => k.at), [0, 0, 0, 0, 0, 1], 'the first letter of each, but Capture the Flag has C taken: its A is the next');
 	assert.equal(hotkeysOf(['--', 'a'])[0], null, 'a name with no letter has none');
 });
 
 test('the entries: the game and its mission packs can be started, the multiplayer modes are grayed with their reasons, and nothing is named twice', () => {
 	assert.equal(ENTRIES[0].id, 'quake2');
 	assert.ok(!ENTRIES[0].disabled && ENTRIES[0].bytes === TOTAL_BYTES, 'the game is the one that starts, and has its download size');
-	assert.deepEqual(ENTRIES.slice(1).map((e) => e.name), ['Mission Pack 1', 'Mission Pack 2', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
+	assert.deepEqual(ENTRIES.slice(1).map((e) => e.name), ['The Reckoning', 'Ground Zero', 'Deathmatch', 'Cooperative', 'Capture the Flag'], 'the tag of a mission pack says its name');
 	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.id), ['xatrix', 'rogue'], 'in the order they came out: The Reckoning, then Ground Zero');
-	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.about), ['The Reckoning', 'Ground Zero'], 'the name of each is beside its tag');
+	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.about), ['Mission Pack 1', 'Mission Pack 2'], 'which mission pack it is, in smaller letters, is beside its tag');
 	assert.ok(ENTRIES.every((e) => e.title));
 	assert.ok(ENTRIES.slice(1, 3).every((e) => !e.disabled && e.bytes > TOTAL_BYTES), 'a mission pack is started like the game, and takes the game with it');
 	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.bytes), [gameBytes('xatrix'), gameBytes('rogue')]);
@@ -67,8 +67,8 @@ test('the entries: the game and its mission packs can be started, the multiplaye
 	assert.equal(new Set(ENTRIES.map((e) => e.name)).size, ENTRIES.length);
 	assert.ok(ENTRIES.every((e) => GROUPS[e.group]), 'each is in a group that has a name');
 	assert.equal(noteOf(ENTRIES[0]), `The full game (${sizeLabel(TOTAL_BYTES)})`);
-	assert.equal(noteOf(ENTRIES[1]), `The Reckoning (${sizeLabel(gameBytes('xatrix'))})`);
-	assert.equal(noteOf(ENTRIES[2]), `Ground Zero (${sizeLabel(gameBytes('rogue'))})`);
+	assert.equal(noteOf(ENTRIES[1]), `Mission Pack 1 (${sizeLabel(gameBytes('xatrix'))})`);
+	assert.equal(noteOf(ENTRIES[2]), `Mission Pack 2 (${sizeLabel(gameBytes('rogue'))})`);
 	assert.equal(noteOf(ENTRIES[3]), 'Multiplayer is coming later');
 });
 
