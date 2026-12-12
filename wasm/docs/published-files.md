@@ -7,19 +7,23 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `.gitattributes` | wasm/pack-web.mjs | written | 526251ce2ad92d8a416f644fd108f599d787c473a7a3a04fd0ec542161ef495b |
 | `.nojekyll` | wasm/pack-web.mjs | written | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
 | `control-rows.js` | wasm/web/control-rows.js | copied | 91fed0da62f4c9685a66586ada8b2717b0960d489cbe598d6883928103ab309c |
+| `cursor.png` | wasm/web/cursor.png | copied | 7c209e8d871dca2e54496677c8d754de8ddb8ab511e4f1c284be97264a123fe0 |
 | `data.js` | wasm/web/data.js | copied | a50550b90f057fc4e5a75cb22a4ba43f80cfa972a816acdf8b08381dd835f2ca |
 | `draw-size.js` | wasm/web/draw-size.js | copied | 8491a0b804d2310ed00d566d8b8ad46cff3564e60b012c24586117d713680a19 |
 | `engine-keys.js` | wasm/web/engine-keys.js | copied | e76961e234e4b8b20f06303bf272ae61cf3c5b759f0e34bd17ce98013444036e |
 | `favicon.ico` | wasm/web/favicon.ico | copied | ffb3984566d9dcd267e98e5606a093f595334833ef44028933cfdc7216a001e3 |
+| `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
+| `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 880598d246d79bc46694dcb1959d3aaeae5977262e737d9ca1b21f920f03046d |
-| `host.js` | wasm/web/host.js | copied | 761934c51931cff606da29ba72f91fed04ed84d881579f8a685f4176d9b9c4f9 |
-| `index.html` | wasm/web/index.html | copied | 513bb9824a1cc91d25a1f7fa9bb4856e6e17626bca2d1c0db4219d74177aa0b8 |
+| `host.js` | wasm/web/host.js | copied | 7fb669e0154d4cee37747e0663f2af83647639682b8665dea87fd01c8357b5ff |
+| `index.html` | wasm/web/index.html | copied | 96118cd945f929a0fa89311a252ce7461e1ab028d1e3570cea9330f99332aa22 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
 | `landing-bg.jpg` | wasm/web/landing-bg.jpg | copied | faeadbe291ac29783ed737062e24474d19383229a5c99fd2b542b899c71c858a |
-| `landing-menu.js` | wasm/web/landing-menu.js | copied | b9b71204404638dca2d809e1f9a30d12e7a69a3f457d26c2df0f93c1a1a214a0 |
-| `landing.js` | wasm/web/landing.js | copied | 3d738c0e1340a2d147893a40dc8a9988ae3d132bff6673a8cebd5e79a98f62c9 |
+| `landing-menu.js` | wasm/web/landing-menu.js | copied | 9cb9a3add642139091d285b2640d89dc07fb5d9ae030388cf3d2120671d79201 |
+| `landing.js` | wasm/web/landing.js | copied | 41ea386268b459adcbbecaf1f957ec03cf65fef449d81676c547a3e38c0e1ef6 |
+| `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
-| `quake2.css` | wasm/web/quake2.css | copied | f8b0320b5c26a84e8e27281e8128913a503d044de957a14add16bee520477884 |
+| `quake2.css` | wasm/web/quake2.css | copied | da6543b3ee47eff253c5f2afd50efba9f898e92cde986d78fee44be033ee33da |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/quake2.js` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 6e7828db5981ed4aafac951f8530573ac3497f3c6a91edd64d8ec61af6209f6b |
 | `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 5445b5061b19c5f4d93f105935de2f5234d77f4500dacbdf7b0c1bff0059590d |
@@ -181,3 +185,5 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `shell/style.css` | wasm/shell at d88329b | copied | b615905318de6303b832fa1d56918ce72448d655a330d17332e538d49cb7e96e |
 | `shell/volumes.js` | wasm/shell at d88329b | copied | bdc670c45173fcb6ef96f3e61200f9dd20cd8af6752e8ae070f4efb3a3ef31de |
 | `shell/zip.js` | wasm/shell at d88329b | copied | de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc |
+| `tag-art.js` | wasm/web/tag-art.js | copied | d67c7e446dfeb639168674a8f86dd07313b29fddc3bbd92c5e6587b689172ae0 |
+| `tag-slices.png` | wasm/web/tag-slices.png | copied | a409dd8499ef660dc7d30d9c665b10e19322acc95c1dee73a2c17ad49a69319a |

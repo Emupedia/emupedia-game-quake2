@@ -1,7 +1,7 @@
 // The landing page: the entries in the look of the game's main menu, and what is done when one is chosen. host.js says what starting is (`start(id)`), and this keeps the menu while it goes on.
 
 import { GROUPS, noteOf } from './games.js';
-import { groupItem, hotkeysOf, menuItem, pressedEntry } from './landing-menu.js';
+import { groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from './landing-menu.js';
 
 /**
  * root: the element of the landing page (it has the list, .menu). entries: as games.js has them. start(id): what choosing an entry does (a promise: the entries are grayed until it is over, and
@@ -36,10 +36,43 @@ export function createLanding({ document, root, entries, start }) {
 		const button = event.target.closest('button');
 		if (button) choose(button.dataset.id);
 	});
+
+	// the chosen entry, as in the game's menu: its tag is pressed in and the ring turns beside it. The one that starts the game is chosen at first; the pointer and the keys move it among the
+	// entries that can be chosen, and while the game comes it stays where it is
+	const buttons = () => [...menu.querySelectorAll('button')];
+	const choosable = (button) => !entries.find((entry) => entry.id === button.dataset.id)?.disabled;
+	let selected = null;
+	const select = (button) => {
+		if (!button || button === selected) return;
+		selected?.classList.toggle('sel', false);
+		selected = button;
+		button.classList.toggle('sel', true);
+	};
+	select(buttons().find(choosable));
+	const point = (event) => {
+		const button = event.target?.closest?.('button');
+		if (button && !working && choosable(button)) select(button);
+	};
+	menu.addEventListener('mouseover', point);
+	menu.addEventListener('focusin', point);
 	// the hotkeys work as in the game's menu: the letter that is underlined chooses the entry
 	const keys = entries.map((entry, index) => ({ id: entry.id, key: hotkeys[index]?.key ?? null }));
 	document.addEventListener('keydown', (event) => {
 		if (root.hidden) return;
+		if (!working && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.ctrlKey && !event.altKey && !event.metaKey) {
+			const list = buttons(), at = stepSelection(list.map(choosable), list.indexOf(selected), event.key === 'ArrowDown' ? 1 : -1);
+			if (at >= 0) {
+				event.preventDefault();
+				select(list[at]);
+				list[at].focus?.();
+			}
+			return;
+		}
+		if (event.key === 'Enter' && selected && event.target?.tagName !== 'BUTTON' && !working) {
+			event.preventDefault();
+			choose(selected.dataset.id);
+			return;
+		}
 		const id = pressedEntry(keys, event);
 		const button = id && menu.querySelector(`button[data-id="${id}"]`);
 		if (button && !button.disabled) {

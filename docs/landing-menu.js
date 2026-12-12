@@ -60,6 +60,20 @@ export function menuItem(document, { id, title = '', name, note = '', disabled =
 	return item;
 }
 
+/**
+ * Where the arrow keys take the chosen entry: from the entry `from` (-1: none is chosen yet) by one step down (1) or up (-1) among the entries, wrapping round, to the next one that can be chosen
+ * (enabled[i]); -1 if none can.
+ */
+export function stepSelection(enabled, from, step) {
+	const count = enabled.length;
+	let at = from < 0 ? (step > 0 ? -1 : 0) : from;
+	for (let tried = 0; tried < count; tried++) {
+		at = (at + step + count) % count;
+		if (enabled[at]) return at;
+	}
+	return -1;
+}
+
 /** The id of the entry that a key press chooses: a hotkey with nothing held down (and not a repeat, and not while a field is being typed in), or null. entries: [{ id, key }]. */
 export function pressedEntry(entries, event) {
 	if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return null;

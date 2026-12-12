@@ -82,7 +82,21 @@ try {
 	check(JSON.stringify(listed.map((e) => e.group ?? e.name)) === JSON.stringify(['The game', 'Quake II', 'Mission packs', 'Ground Zero', 'The Reckoning', 'Multiplayer', 'Deathmatch', 'Cooperative', 'Capture the Flag']), 'the landing page lists the game, the mission packs and the multiplayer modes', listed.map((e) => e.group ?? e.name).join(', '));
 	const entries = listed.filter((e) => e.name);
 	check(!entries[0].disabled && entries.slice(1).every((e) => e.disabled && /coming later/.test(e.note)), 'Quake II can be started and the others say that they are coming', entries.map((e) => `${e.name}${e.disabled ? ' (grayed)' : ''}`).join(', '));
-	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QGTDCA', 'each has the letter of its hotkey underlined', entries.map((e) => e.hot).join(''));
+	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QGTDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
+		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
+		// in, with the game's ring turning beside it; and the plaque and the ring are pictures that came
+		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 30000, 'the tags drawn');
+		const tags = await json(`[...document.querySelectorAll('#landing .menu button.tagged')].map((b) => {
+			const [raised, pressed] = [...b.querySelectorAll('canvas.tag-art')], box = b.getBoundingClientRect(), bright = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 110) n++; return n; };
+			return { name: b.querySelector('.name').textContent, sizes: [[raised.width, raised.height], [pressed.width, pressed.height]], ratio: (box.width / box.height) / (raised.width / raised.height), lit: [bright(raised), bright(pressed)], sel: b.classList.contains('sel'), shown: getComputedStyle(pressed).visibility };
+		})`);
+		check(tags.every((t) => t.sizes[0].join() === t.sizes[1].join() && t.sizes[0][1] === 32 && t.sizes[0][0] >= 90 && Math.abs(t.ratio - 1) < 0.02), 'every tag is two pictures of the size of the game\'s own, shown in their proportions', JSON.stringify(tags.map((t) => [t.name, t.sizes[0].join('x'), +t.ratio.toFixed(3)])));
+		check(tags.every((t) => t.lit[0] > 20 && t.lit[1] > 20), 'the names are cut into the plates, lit along their edges', JSON.stringify(tags.map((t) => [t.name, ...t.lit])));
+		check(tags.map((t) => t.sel).join() === 'true,false,false,false,false,false' && tags[0].shown === 'visible' && tags.slice(1).every((t) => t.shown === 'hidden'), 'the game is the chosen entry, pressed in', JSON.stringify(tags.map((t) => [t.sel, t.shown])));
+		const art = await json("({ plaque: (() => { const i = document.querySelector('#landing .plaque img'); return [i.naturalWidth, i.naturalHeight]; })(), cursor: getComputedStyle(document.querySelector('#landing .menu li:has(button.sel)'), '::before').animationName, cursorOthers: [...document.querySelectorAll('#landing .menu li:not(:has(button.sel))')].every((li) => getComputedStyle(li, '::before').opacity === '0') })");
+		check(art.plaque.join('x') === '38x166' && art.cursor === 'cursor-turn' && art.cursorOthers, 'the plaque is there and the ring turns beside the chosen entry only', JSON.stringify(art));
+		await chrome.evaluate("document.querySelector('#landing .menu button[data-id=ctf]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))");
+		check(await chrome.evaluate("document.querySelector('#landing .menu button[data-id=quake2]').classList.contains('sel') && !document.querySelector('#landing .menu button[data-id=ctf]').classList.contains('sel')"), 'pointing at a grayed entry does not choose it');
 	check(await chrome.evaluate("document.title === 'Quake II' && !window.__quake2.module && document.querySelector('#shell-mount').hidden && document.getElementById('loader').hidden"), 'nothing is started or downloaded before a choice');
 	await look('0-landing');
 	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))");                  // (a grayed entry's hotkey does nothing)

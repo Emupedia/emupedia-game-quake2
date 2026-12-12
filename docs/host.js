@@ -10,6 +10,7 @@ import { createSavedData } from './saved-data.js';
 import { quake2Shell } from './shell-config.js';
 import { ENTRIES } from './games.js';
 import { createLanding } from './landing.js';
+import { paintTags } from './tag-art.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas'), mount = $('shell-mount'), loader = $('loader'), status = $('loader-status'), progress = $('loader-progress');
@@ -79,6 +80,8 @@ const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: ren
 
 // the landing page: the entries in the look of the game's own menu; choosing the game starts it (run), and the other entries are grayed with their reasons (games.js)
 const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: () => run() });
+// and the entries are made the dog tags of that menu (tag-art.js); until they are drawn, or if they cannot be, they are plain plates with the names on them
+paintTags(document, $('landing').querySelector('.menu')).catch(() => {});
 
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {

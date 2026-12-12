@@ -7,7 +7,8 @@ import test from 'node:test';
 import { TOTAL_BYTES } from '../web/data.js';
 import { ENTRIES, GROUPS, noteOf, sizeLabel } from '../web/games.js';
 import { createLanding } from '../web/landing.js';
-import { groupItem, hotkeysOf, menuItem, pressedEntry } from '../web/landing-menu.js';
+import { groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from '../web/landing-menu.js';
+import { LETTERING, SLICES, TAG_HEIGHT, tagWidth } from '../web/tag-art.js';
 
 // the few things of the DOM the menu uses: elements with children, a class, dataset, attributes and listeners
 function makeDocument() {
@@ -125,4 +126,57 @@ test('the landing page lists the entries in their groups, starts the game on a c
 	assert.ok(root.hidden);
 	document.press({ key: 'q', preventDefault() {} });
 	assert.deepEqual(started, ['quake2'], 'with the landing page gone the hotkeys do nothing');
+});
+
+test('the arrow keys step to the next entry that can be chosen, round the ends, and to none when none can', () => {
+	const enabled = [true, false, false, true, false];
+	assert.equal(stepSelection(enabled, 0, 1), 3, 'the grayed ones are passed over');
+	assert.equal(stepSelection(enabled, 3, 1), 0, 'and the end goes round to the start');
+	assert.equal(stepSelection(enabled, 0, -1), 3);
+	assert.equal(stepSelection(enabled, -1, 1), 0, 'with none chosen yet, down is the first');
+	assert.equal(stepSelection(enabled, -1, -1), 3, 'and up is the last');
+	assert.equal(stepSelection([false, false], 0, 1), -1);
+	assert.equal(stepSelection([], -1, 1), -1);
+	assert.equal(stepSelection([true], 0, 1), 0, 'a lone entry stays chosen');
+});
+
+test('the game is the chosen entry at first, the pointer and the keys move the choice among the entries that can be chosen, and Enter starts the chosen one', () => {
+	const document = makeDocument();
+	const root = document.element('main');
+	const menu = document.element('ul');
+	menu.className = 'menu';
+	root.append(menu);
+	const started = [];
+	const entries = [{ id: 'a', group: 'game', name: 'Alpha', title: 'A' }, { id: 'b', group: 'game', name: 'Beta', title: 'B', disabled: 'later' }, { id: 'c', group: 'game', name: 'Gamma', title: 'C' }];
+	createLanding({ document, root, entries, start: (id) => { started.push(id); return new Promise(() => {}); } });
+	const button = (id) => menu.querySelector(`button[data-id="${id}"]`);
+	const chosen = () => entries.filter((e) => button(e.id).toggled?.sel).map((e) => e.id);
+	assert.deepEqual(chosen(), ['a']);
+
+	menu.dispatch('mouseover', { target: { closest: () => button('b') } });
+	assert.deepEqual(chosen(), ['a'], 'the pointer over a grayed entry chooses nothing');
+	menu.dispatch('mouseover', { target: { closest: () => button('c') } });
+	assert.deepEqual(chosen(), ['c']);
+
+	let prevented = 0;
+	document.press({ key: 'ArrowUp', preventDefault() { prevented++; } });
+	assert.deepEqual(chosen(), ['a'], 'up from the third goes past the grayed second to the first');
+	document.press({ key: 'ArrowDown', preventDefault() { prevented++; } });
+	document.press({ key: 'ArrowDown', preventDefault() { prevented++; } });
+	assert.deepEqual(chosen(), ['a'], 'down twice goes to the third and round to the first');
+	assert.equal(prevented, 3);
+
+	document.press({ key: 'ArrowDown', preventDefault() {} });
+	document.press({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault() {} });
+	assert.deepEqual(started, ['c'], 'Enter starts the chosen entry');
+	document.press({ key: 'ArrowUp', preventDefault() {} });
+	assert.deepEqual(chosen(), ['c'], 'and while the game comes the choice stays');
+});
+
+test('the tags are as wide as the game\'s own five, to within two of its pixels', () => {
+	const originals = { GAME: 99, QUIT: 100, VIDEO: 118, OPTIONS: 150, MULTIPLAYER: 215 };
+	for (const [name, width] of Object.entries(originals)) assert.ok(Math.abs(tagWidth(name) - width) <= 2, `${name}: ${tagWidth(name)} against ${width}`);
+	assert.ok(tagWidth('CAPTURE THE FLAG') > tagWidth('GROUND ZERO') && tagWidth('GROUND ZERO') > tagWidth('QUIT'));
+	assert.ok(TAG_HEIGHT === 32 && SLICES.left + SLICES.right < tagWidth('A'), 'even the shortest name leaves room for the two ends');
+	assert.ok(LETTERING.x + LETTERING.step < tagWidth('A'));
 });
