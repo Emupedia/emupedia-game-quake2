@@ -12,7 +12,7 @@ const ABOUT = `<section class="about-block" data-about="game">
   <img class="about-logo" src="quake2-icon.png" width="88" height="88" alt="Quake II">
   <h3>Quake II</h3>
   <p>A first-person shooter made by id Software and published by Activision in 1997. You are a marine sent against the Strogg, who have invaded Earth, and you land on their planet alone.</p>
-  <p>This page runs Yamagi Quake II 8.60, a free engine for it, compiled to WebAssembly as Qwasm2 by Gregory Maynard-Hoare. The game files are downloaded once and kept in this browser, and so are your saved games and settings.</p>
+  <p>This page runs Quake II compiled to WebAssembly as Qwasm2, by Gregory Maynard-Hoare. The game files are downloaded once and kept in this browser, and so are your saved games and settings.</p>
   <p>The engine is free software (GNU General Public License); Quake II, its name and its files are id Software's.</p>
 </section>`;
 
