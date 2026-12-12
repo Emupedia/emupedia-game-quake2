@@ -50,6 +50,18 @@ EMSCRIPTEN_KEEPALIVE int Wasm_FrameCount(void)
 	return cls.framecount;
 }
 
+/* The state of the server in which a level is being played, server_state_t's ss_game (src/server/header/server.h, which the client does not include). */
+#define WASM_SS_GAME 2
+
+/* Whether the page may pause the game, as it does when it is hidden: a level of a single player game is being played (not a demo, a
+   cinematic, the menus with no game behind them, or a game with other players, where `pause` does nothing) and the game is not paused
+   already (a menu or the console that is open pauses it, and the pause command turns it back on: the page must not). */
+EMSCRIPTEN_KEEPALIVE int Wasm_PlayingAlone(void)
+{
+	return cls.state == ca_active && !cl.attractloop && Com_ServerState() == WASM_SS_GAME &&
+		Cvar_VariableValue("maxclients") == 1 && !cl_paused->value;
+}
+
 /* A line typed into the console, as if at the keyboard: "s_volume 0.5". It is run at once (the page reads
    what a bind did right after it), with whatever it queued, as `exec default.cfg` does. */
 EMSCRIPTEN_KEEPALIVE void Wasm_Command(const char *text)

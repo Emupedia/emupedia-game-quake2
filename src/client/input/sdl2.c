@@ -1119,10 +1119,14 @@ IN_Update(void)
 				}
 				else if (event.window.event == SDL_WINDOWEVENT_SHOWN)
 				{
+#ifndef __EMSCRIPTEN__
+					/* A page is shown each time its tab is brought back, which is not a screen saver
+					   ending: a game that the page paused as it was hidden waits for the player. */
 					if (cl_unpaused_scvis->value > 0)
 					{
 						Cvar_SetValue("paused", 0);
 					}
+#endif
 
 					/* play music */
 					if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&

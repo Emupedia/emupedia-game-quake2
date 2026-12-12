@@ -879,6 +879,40 @@ try {
 	check(/map\s*:\s*base1/.test(status), 'and the game is in the next level', status.replace(/\s+/g, ' ').slice(0, 120));
 	await draws('9-level-change', 'which it draws');
 
+	// A page that is hidden pauses a game that is being played alone (web/auto-pause.js): the window is minimised, which hides the page for real (the frames stop), and shown again. The game is left paused
+	// for the player; a pause that is on already (the player's, or a menu's) is not turned off by the pause command, which toggles; and with no game behind the menus nothing is paused
+	say('the page is hidden: a game being played alone is paused');
+	const { windowId } = await chrome.send('Browser.getWindowForTarget');
+	const windowState = (state) => chrome.send('Browser.setWindowBounds', { windowId, bounds: { windowState: state } });
+	const pausedNow = () => chrome.evaluate("window.__quake2.engine.cvar('paused')");
+	const hideAndShow = async () => {
+		await windowState('minimized');
+		const hidden = await until(() => chrome.evaluate("document.visibilityState === 'hidden'"), 5000);
+		await sleep(300);                                                        // (the page types its line when it is hidden: the engine runs it at once)
+		const whileHidden = await pausedNow();
+		await windowState('normal');
+		await until(() => chrome.evaluate("document.visibilityState === 'visible'"), 5000);
+		await relaid();
+		return { hidden, whileHidden, afterwards: await pausedNow() };
+	};
+	// (the game bar's panel that was used before takes the focus from the game, and the engine pauses a game whose window has lost it, vid_pauseonfocuslost: the game is taken up again first)
+	if (await pausedNow() === 1) await chrome.evaluate("window.__quake2.engine.command('pause')");
+	const mayPause = [await pausedNow(), await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])"), await chrome.evaluate("window.__quake2.engine.cvar('maxclients')"), await chrome.evaluate("window.__quake2.module.ccall('Wasm_MenuState', 'string', [], [])")];
+	check(mayPause[0] === 0 && mayPause[1] === 1, 'a level is being played alone and is not paused: the engine says the page may pause it', `paused ${mayPause[0]}, may pause ${mayPause[1]}, maxclients ${mayPause[2]}, ${mayPause[3].slice(0, 20)}`);
+	const hide1 = await hideAndShow();
+	check(hide1.hidden && hide1.whileHidden === 1, 'hiding the page pauses the game', JSON.stringify(hide1));
+	check(hide1.afterwards === 1 && await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])") === 0, 'and it stays paused when the page is shown again, for the player to go on (and the engine says there is nothing for the page to pause)', JSON.stringify(hide1));
+	const hide2 = await hideAndShow();
+	check(hide2.hidden && hide2.whileHidden === 1 && hide2.afterwards === 1, 'a game that is paused already is not turned back on by the page being hidden', JSON.stringify(hide2));
+	await chrome.evaluate("window.__quake2.engine.command('pause')");
+	check(await pausedNow() === 0, 'the game\'s own pause goes on with the game');
+	// (typed from the page `disconnect` leaves the engine by a longjmp that nothing catches: after a wait it is run by the engine's own frame, as a key's would be)
+	await chrome.evaluate("window.__quake2.engine.command('wait; disconnect')");
+	await until(async () => (await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])")) === 0, 5000);
+	await sleep(500);
+	const hide3 = await hideAndShow();
+	check(hide3.hidden && hide3.whileHidden === 0 && hide3.afterwards === 0, 'with no game being played nothing is paused', JSON.stringify(hide3));
+
 	// A config.cfg whose s_khz is none of 11, 22, 44 and 48 (the browser keeps the engine's files under one name, and another version of the game left one) left the sound's frequency at 0 and
 	// stopped the whole engine in the mixer's filter ("Assertion failed: target_frequency > 0"): a stage with nothing on it. The engine takes the default instead
 	say('starting with a config.cfg that has an s_khz the engine does not know');
