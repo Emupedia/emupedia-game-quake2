@@ -7,7 +7,7 @@ import test from 'node:test';
 import { gameBytes, TOTAL_BYTES } from '../web/data.js';
 import { ENTRIES, GROUPS, noteOf, sizeLabel } from '../web/games.js';
 import { createLanding } from '../web/landing.js';
-import { groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from '../web/landing-menu.js';
+import { afterQuit, groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from '../web/landing-menu.js';
 import { GAME_TAGS, LETTERING, letteringOrigin, SLICES, TAG_HEIGHT, tagWidth } from '../web/tag-art.js';
 
 // the few things of the DOM the menu uses: elements with children, a class, dataset, attributes and listeners
@@ -227,4 +227,12 @@ test('the tags are as wide as the game\'s own five, to within two of its pixels'
 	assert.ok(tagWidth('CAPTURE THE FLAG') > tagWidth('GROUND ZERO') && tagWidth('GROUND ZERO') > tagWidth('QUIT'));
 	assert.ok(TAG_HEIGHT === 32 && SLICES.left + SLICES.right < tagWidth('A'), 'even the shortest name leaves room for the two ends');
 	assert.ok(LETTERING.x + LETTERING.step < tagWidth('A'));
+});
+
+test('after a Quit that ended well from a game the landing page started the page goes back to the landing page; from a page opened with arguments, or after a failure, it says the game ended', () => {
+	assert.equal(afterQuit(0, false), 'landing', 'a Quit from the landing page\'s game: the landing page, as in Half-Life');
+	assert.equal(afterQuit(0, true), 'end', 'a page opened with arguments (?play, ?+set&...) would start the game again when loaded anew');
+	assert.equal(afterQuit(1, false), 'end', 'an exit that is a failure is told');
+	assert.equal(afterQuit(255, true), 'end');
+	assert.equal(afterQuit(undefined, false), 'end', 'and an exit code that is not given is not a good one');
 });

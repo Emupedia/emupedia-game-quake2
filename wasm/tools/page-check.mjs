@@ -1056,7 +1056,22 @@ try {
 
 	await chrome.evaluate("window.__quake2.engine.command('quit')");
 	await chrome.waitFor("document.body.innerText.includes('Game ended')", 30000, 'the end screen');
-	check((await chrome.evaluate('document.body.innerText')).includes('Game ended'), 'Quit ends the game and the page says so');
+	check((await chrome.evaluate('document.body.innerText')).includes('Game ended'), 'Quit ends the game and the page says so (the page was opened with arguments: there is no landing page to go back to)');
+
+	// A page that was opened with arguments in its address (above) has no landing page to go back to, so its end screen says so. A game that the landing page started goes back to it on Quit, as
+	// Half-Life's does: the page is loaded anew (an engine cannot be started again in the same page), without asking to leave, and not the end screen
+	say('Quit, from a game that the landing page started');
+	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0'); localStorage.setItem('quake2.music', '0')");
+	await chrome.evaluate('window.__old = true');
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("!window.__old && !!document.querySelector('#landing .menu button.tagged')", 60000, 'the landing page');
+	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))");                  // (the hotkey of Quake II)
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine, started from the landing page');
+	await engineUp();
+	await chrome.evaluate("window.__old = true; window.__quake2.engine.command('quit')");
+	await chrome.waitFor("!window.__old && !!document.querySelector('#landing .menu button.tagged')", 30000, 'the landing page again');
+	const wentBack = await json("({ landing: !document.getElementById('landing').hidden, loader: document.getElementById('loader').hidden, stage: document.getElementById('shell-mount').hidden, text: document.body.innerText.includes('Game ended'), engine: !!(window.__quake2 && window.__quake2.module), entries: document.querySelectorAll('#landing .menu button:not(:disabled)').length })");
+	check(wentBack.landing && wentBack.loader && wentBack.stage && !wentBack.text && !wentBack.engine && wentBack.entries === 3, 'Quit from a game that the landing page started goes back to the landing page, as Half-Life\'s does: loaded anew, with its three entries to start', JSON.stringify(wentBack));
 
 	const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 	check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));

@@ -18,11 +18,11 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 11cf255c9e14caf70dc0933e587bfcf00c06fea5afb4a49f2d15a5ddb42d2598 |
-| `host.js` | wasm/web/host.js | copied | 76bd0ab49d945772a24744f7c43fdf0656fb93b4c1e5fbde88189c47c410e221 |
+| `host.js` | wasm/web/host.js | copied | b89e7a44cdf6632e8b1b8328e2c063873f5481590f776a620e4b950083a2f459 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
 | `index.html` | wasm/web/index.html | copied | 06b95ade13c95029f540ce98cc02c02db76632713994a4408a2b5684102ff5c6 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
-| `landing-menu.js` | wasm/web/landing-menu.js | copied | 9cb9a3add642139091d285b2640d89dc07fb5d9ae030388cf3d2120671d79201 |
+| `landing-menu.js` | wasm/web/landing-menu.js | copied | fb3f6a6113611284748e220ac58423b9687f35ccbabd523f59a79229726b22e3 |
 | `landing.js` | wasm/web/landing.js | copied | b0068b61b01482bcecb0394fc4925547de3765206a31f15ba40389948231be0c |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | f213e14c6e4366d20a0d16d08b50797ddfc9795fbcabb0ca84dc6d78fde86182 |

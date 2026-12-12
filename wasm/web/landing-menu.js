@@ -74,6 +74,15 @@ export function stepSelection(enabled, from, step) {
 	return -1;
 }
 
+/**
+ * What the page does when the engine has quit (its exit code): 'landing' (the page is loaded anew, which is the landing page, as Half-Life's page does) after a Quit that ended well from a game that the
+ * landing page started, else 'end' (the end screen, with what it says and Restart): a page that was opened with arguments in its address has no landing page to go back to (loaded anew, its address
+ * would start the game again), and an exit that is a failure is told and not hidden.
+ */
+export function afterQuit(code, direct) {
+	return code === 0 && !direct ? 'landing' : 'end';
+}
+
 /** The id of the entry that a key press chooses: a hotkey with nothing held down (and not a repeat, and not while a field is being typed in), or null. entries: [{ id, key }]. */
 export function pressedEntry(entries, event) {
 	if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return null;

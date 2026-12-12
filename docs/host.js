@@ -10,6 +10,7 @@ import { createSavedData } from './saved-data.js';
 import { quake2Shell } from './shell-config.js';
 import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
+import { afterQuit } from './landing-menu.js';
 import { paintTags, sizeTags } from './tag-art.js';
 import { paintBoxes, paintSlider } from './slider-art.js';
 import { createBitmapText } from './bitmap-text.js';
@@ -279,9 +280,11 @@ async function run(id = null) {
 			setFullscreen: (on) => { if (!!document.fullscreenElement !== !!on) $('b-full')?.click(); },
 			// the engine asks for the pointer when the game starts (a browser grants it only to a click or a key: the shell's Capture mouse takes over where it is refused)
 			captureMouse: () => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* refused: the player clicks */ } },
-			// Quit: the engine has saved what it keeps
+			// Quit: the engine has saved what it keeps (this is called when everything is written). From the landing page the player goes back to it, as in Half-Life: the page is loaded anew (an engine
+			// cannot be started again in the same page), without asking to leave; otherwise the page says that the game ended
 			softExit: (code) => {
 				shell.stop();
+				if (afterQuit(code, direct) === 'landing') { shell.core.reload(); return; }
 				shell.showEnd(code === 0 ? 'Game ended' : `Game ended (exit code ${code})`, '');
 			}
 		});
