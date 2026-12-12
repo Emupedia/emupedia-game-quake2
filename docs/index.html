@@ -18,11 +18,13 @@
   <script src="quake2/quake2.js"></script>
 </head>
 <body>
+  <!-- the gamma of the game's pictures (the style sheet's --lit): out = (in * 1.36) ^ (1 / 1.6), which is 1.21 * in ^ 0.625 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="q2-gamma" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" amplitude="1.21" exponent="0.625"/><feFuncG type="gamma" amplitude="1.21" exponent="0.625"/><feFuncB type="gamma" amplitude="1.21" exponent="0.625"/></feComponentTransfer></filter></svg>
   <!-- the landing page: the entries in the look of the game's own main menu (landing.js makes them, from games.js) -->
   <main id="landing" class="landing">
     <div class="scene" aria-hidden="true"></div>
     <div class="board">
-      <div class="plaque" aria-hidden="true"><img src="plaque.png" alt="" width="38" height="166"></div>
+      <div class="plaque" aria-hidden="true"><img src="plaque.png" alt="" width="38" height="166"><img class="id" src="idlogo.png" alt="" width="36" height="42"></div>
       <nav aria-label="Quake II">
         <ul class="menu"></ul>
         <label class="extra"><input type="checkbox" id="cinematics"> <span>Cinematics</span> <span class="note" id="cinematics-size"></span></label>

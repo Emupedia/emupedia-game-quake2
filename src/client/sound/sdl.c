@@ -1107,6 +1107,16 @@ SDL_RawSamples(int samples, int rate, int width, int channels, const byte *data,
 	}
 }
 
+#ifdef __EMSCRIPTEN__
+/* When SDL_Update last ran, in milliseconds. In a browser the engine runs a frame when the page is
+   drawn, and a page that is hidden is not (nor is one that is busy with a long frame, as the loading
+   of a level is), while the sound goes on being played from the buffer in which the frames put it:
+   what is left of it, over and over, as a loop. A buffer that has not been filled for this long
+   (more than what is mixed ahead) is not played; see SDL_Callback. */
+static Uint32 wasm_last_update;
+#define WASM_SOUND_STALE_MS 250
+#endif
+
 /*
  * Runs every frame, handles all necessary
  * sound calculations and fills the play-
@@ -1119,6 +1129,10 @@ SDL_Update(void)
 	int i;
 	int samps;
 	unsigned int endtime;
+
+#ifdef __EMSCRIPTEN__
+	wasm_last_update = SDL_GetTicks();
+#endif
 
 	if (s_underwater->modified) {
 		s_underwater->modified = false;
@@ -1288,6 +1302,16 @@ SDL_Callback(void *data, Uint8 *stream, int length)
 		memset(stream, '\0', length);
 		return;
 	}
+
+#ifdef __EMSCRIPTEN__
+	/* The frames have stopped (the page is hidden, or a frame takes long): what is in the buffer is
+	   old, and is not played again. The position stays, so that it goes on from there. */
+	if (wasm_last_update && (SDL_GetTicks() - wasm_last_update) > WASM_SOUND_STALE_MS)
+	{
+		memset(stream, (backend->samplebits == 8) ? 0x80 : 0, length);
+		return;
+	}
+#endif
 
 	int tobufferend = samplesize - pos;
 

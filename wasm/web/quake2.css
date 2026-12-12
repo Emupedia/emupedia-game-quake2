@@ -9,9 +9,11 @@
 #loader progress[hidden] { display: none; }
 /* the bar is the slider of the game's menus (slider-art.js): its pieces are 8 pictures high, shown larger without smoothing, as the game shows its font; the progress element stays for a screen reader */
 :root { --u: clamp(.8px, min(.17vh, .2vw), 2.4px); }
+/* the game shows its pictures lighter than they are drawn: its config has a gamma of 1.6 (vid_gamma, wasm.cfg) and a brightness of the pictures of 2D: the plates of a tag that are 43 of 255 are about 108 on the screen. #q2-gamma (index.html) does that to the pictures of the menu */
+:root { --lit: url(#q2-gamma); }
 #loader-slider { display: none; }
 #loader.slider-ready progress { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-#loader.slider-ready progress:not([hidden]) ~ #loader-slider { display: block; width: calc(304 * var(--u)); max-width: 90%; height: auto; aspect-ratio: 304 / 8; margin: 0 auto calc(var(--u) * 18); image-rendering: pixelated; filter: drop-shadow(0 calc(var(--u) * 1.5) calc(var(--u) * 3) #000a); }
+#loader.slider-ready progress:not([hidden]) ~ #loader-slider { display: block; width: calc(304 * var(--u)); max-width: 90%; height: auto; aspect-ratio: 304 / 8; margin: 0 auto calc(var(--u) * 18); image-rendering: pixelated; filter: var(--lit) drop-shadow(0 calc(var(--u) * 1.5) calc(var(--u) * 3) #000a); }
 
 /* ---- the page's texts in the font of the game (bitmap-text.js) ---- */
 /* a character is 8 pictures of the font square, shown as a whole number of the screen's pixels (--tu, at least 2) so that all of them are as wide, and without smoothing; the text itself stays in
@@ -34,14 +36,17 @@
 .landing { position: fixed; inset: 0; z-index: 5; overflow: auto; display: grid; place-items: center; padding: calc(var(--u) * 24); background: #0b0806; color: #8e8882;
 	font: 400 calc(var(--u) * 8.5)/1.35 ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; }
 /* the picture of a level, dimmed by half as the game dims what is behind its menu */
-.landing .scene { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, #0007 100%), linear-gradient(#0007, #0007), url("landing-bg.jpg") center / cover no-repeat; animation: scene-in 700ms ease-out both; }
+.landing .scene { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, #0006 100%), linear-gradient(#0005, #0005), url("landing-bg.jpg") center / cover no-repeat; animation: scene-in 700ms ease-out both; }
 @keyframes scene-in { from { opacity: 0; } to { opacity: 1; } }
 .landing .board { position: relative; display: flex; align-items: flex-start; gap: calc(var(--u) * 30); max-width: 100%; animation: board-in 500ms 100ms ease-out both; }
 @keyframes board-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* the plaque: the game's own picture of it, shown larger (smoothed, as the game does) */
-.landing .plaque { flex: none; width: calc(var(--u) * 38); }
-.landing .plaque img { display: block; width: 100%; height: auto; filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 4) #000b); }
+/* the plaque and the logo of id under it, the game's own pictures, shown larger (smoothed, as the game does) and as light as the game shows them (the gamma of its config: see --lit). The plaque
+   starts 13 pictures above the first tag, as in the game's menu, and the logo 5 pictures under it; --head is what the first heading takes of the height above that tag */
+.landing { --head: calc(var(--tu) * 8 + var(--u) * 12 + 1px); }
+.landing .plaque { flex: none; width: calc(var(--u) * 38); margin-top: var(--head); }
+.landing .plaque img { display: block; width: 100%; height: auto; filter: var(--lit) drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 4) #000b); }
+.landing .plaque img.id { width: calc(var(--u) * 36); margin-top: calc(var(--u) * 5); }
 
 /* the entries: a tag each, 8 pictures apart, the first 13 below the top of the plaque */
 .landing .menu { list-style: none; margin: 0; padding: calc(var(--u) * 13) 0 0; }
@@ -61,15 +66,15 @@
 /* the tag as tag-art.js draws it: two pictures of its own size, one over the other, the second (pressed in) shown for the chosen entry; the name stays for a screen reader */
 .landing .menu button.tagged { width: calc(var(--tag-w) * var(--u)); padding: 0; border-radius: 0; background: none; box-shadow: none; font-size: 0; color: transparent; }
 .landing .menu button.tagged .name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.landing .menu .tag-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.landing .menu .tag-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; filter: var(--lit); }
 .landing .menu .tag-art.pressed { visibility: hidden; }
 .landing .menu button.sel .tag-art.pressed { visibility: visible; }
-.landing .menu button:active:not(:disabled) .tag-art { filter: brightness(.88); }
+.landing .menu button:active:not(:disabled) .tag-art { filter: var(--lit) brightness(.88); }
 /* an entry that cannot be chosen is dimmed; while the game comes all the others are, and the chosen one stays as it is */
 .landing .menu button:disabled:not(.sel) { filter: brightness(.62); }
 
 /* the game's cursor, a ring that turns on itself in fifteen pictures, ten each second, 25 pictures left of the tag and 2 above it */
-.landing .menu li::before { content: ""; position: absolute; left: calc(var(--u) * -26); top: calc(var(--u) * -2); width: calc(var(--u) * 24); height: calc(var(--u) * 29); background: url("cursor.png") 0 0 / calc(var(--u) * 360) calc(var(--u) * 29) no-repeat; opacity: 0; }
+.landing .menu li::before { content: ""; filter: var(--lit); position: absolute; left: calc(var(--u) * -26); top: calc(var(--u) * -2); width: calc(var(--u) * 24); height: calc(var(--u) * 29); background: url("cursor.png") 0 0 / calc(var(--u) * 360) calc(var(--u) * 29) no-repeat; opacity: 0; }
 .landing .menu li:has(button.sel)::before { opacity: 1; animation: cursor-turn 1.5s steps(15) infinite; }
 @keyframes cursor-turn { to { background-position-x: calc(var(--u) * -360); } }
 .landing .menu .note { color: #7d7771; text-shadow: 0 1px 0 #000; }

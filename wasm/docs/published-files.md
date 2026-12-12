@@ -17,18 +17,19 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 880598d246d79bc46694dcb1959d3aaeae5977262e737d9ca1b21f920f03046d |
-| `host.js` | wasm/web/host.js | copied | 879361288112dd98654f997665d7e92a44f9c50ffd9e6826ba4c47fc9b69c14f |
-| `index.html` | wasm/web/index.html | copied | e3ef91cd7a327213ee234c7e1d210586fbd195df93ecef6f4112d9fd81f6764b |
+| `host.js` | wasm/web/host.js | copied | fbd1ff90d5f96946a7e24fb0fd1ae9dcd37a05eae2dabcc77408e7102d0c1cef |
+| `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
+| `index.html` | wasm/web/index.html | copied | 08b9fa4cfdde97813f6f5d0afb8fb1cd0c03363192aaf7ad633a1ca1a8b0f998 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
 | `landing-bg.jpg` | wasm/web/landing-bg.jpg | copied | faeadbe291ac29783ed737062e24474d19383229a5c99fd2b542b899c71c858a |
 | `landing-menu.js` | wasm/web/landing-menu.js | copied | 9cb9a3add642139091d285b2640d89dc07fb5d9ae030388cf3d2120671d79201 |
 | `landing.js` | wasm/web/landing.js | copied | 41ea386268b459adcbbecaf1f957ec03cf65fef449d81676c547a3e38c0e1ef6 |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
-| `quake2.css` | wasm/web/quake2.css | copied | 46427172a0105f319db9960c493e63af889113064ff65d4e4e8538afd794a53e |
+| `quake2.css` | wasm/web/quake2.css | copied | f3a4fc3d752b1711c83577d7558302e5452f47ad8479a0548575f6dab3f294b9 |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
-| `quake2/quake2.js` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 6e7828db5981ed4aafac951f8530573ac3497f3c6a91edd64d8ec61af6209f6b |
-| `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 5445b5061b19c5f4d93f105935de2f5234d77f4500dacbdf7b0c1bff0059590d |
+| `quake2/quake2.js` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 0dda52d757f90c88d0a1737510a1d57ca3d378af4ddf2c8f8e72dfcbaf5f8cbc |
+| `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | e6e769ee4bdf0a2f423b434062026a7f06f11bf6bf1ce0d8e0f315e15a014f30 |
 | `quake2/ref_gles3.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f12a4dd32b330066df77094aba31711c193c207d8e196f9231f788940e94af8c |
 | `quake2/ref_soft.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 81a965898169565625ec34776db209a29b7bd0d31c3938ffa1cafd61f2acdc62 |
 | `saved-data.js` | wasm/web/saved-data.js | copied | 6524292c992fb046cf9b6eac7d2e0d36cd56d6f74585d8fd4f3432ca87afca7c |

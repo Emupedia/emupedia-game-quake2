@@ -95,6 +95,10 @@ try {
 		check(tags.map((t) => t.sel).join() === 'true,false,false,false,false,false' && tags[0].shown === 'visible' && tags.slice(1).every((t) => t.shown === 'hidden'), 'the game is the chosen entry, pressed in', JSON.stringify(tags.map((t) => [t.sel, t.shown])));
 		const art = await json("({ plaque: (() => { const i = document.querySelector('#landing .plaque img'); return [i.naturalWidth, i.naturalHeight]; })(), cursor: getComputedStyle(document.querySelector('#landing .menu li:has(button.sel)'), '::before').animationName, cursorOthers: [...document.querySelectorAll('#landing .menu li:not(:has(button.sel))')].every((li) => getComputedStyle(li, '::before').opacity === '0') })");
 		check(art.plaque.join('x') === '38x166' && art.cursor === 'cursor-turn' && art.cursorOthers, 'the plaque is there and the ring turns beside the chosen entry only', JSON.stringify(art));
+		// as in the game's menu: the plaque starts 13 pictures above the first tag, the logo of id is 5 under it, and the pictures are as light as the game shows them (its gamma, #q2-gamma)
+		const layout = await json("(() => { const p = document.querySelector('#landing .plaque img:not(.id)').getBoundingClientRect(), id = document.querySelector('#landing .plaque img.id'), i = id.getBoundingClientRect(), t = document.querySelector('#landing .menu button[data-id=quake2]'), u = p.height / 166; return { above: +((t.getBoundingClientRect().top - p.top) / u).toFixed(1), gap: +((i.top - p.bottom) / u).toFixed(1), id: [id.naturalWidth, id.naturalHeight], lit: getComputedStyle(t.querySelector('canvas')).filter, defined: !!document.getElementById('q2-gamma') }; })()");
+		check(Math.abs(layout.above - 13) <= 1.5 && Math.abs(layout.gap - 5) <= 1 && layout.id.join('x') === '36x42', 'the plaque starts 13 pictures above the first tag and the logo of id is 5 under it, as in the game\'s menu', JSON.stringify(layout));
+		check(layout.defined && /q2-gamma/.test(layout.lit), 'the pictures of the menu are as light as the game shows them', layout.lit);
 		await chrome.evaluate("document.querySelector('#landing .menu button[data-id=ctf]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))");
 		check(await chrome.evaluate("document.querySelector('#landing .menu button[data-id=quake2]').classList.contains('sel') && !document.querySelector('#landing .menu button[data-id=ctf]').classList.contains('sel')"), 'pointing at a grayed entry does not choose it');
 	check(await chrome.evaluate("document.title === 'Quake II' && !window.__quake2.module && document.querySelector('#shell-mount').hidden && document.getElementById('loader').hidden"), 'nothing is started or downloaded before a choice');
@@ -634,6 +638,22 @@ try {
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
 	await sleep(5000);
+
+	// A page that is hidden gets no frames, and the engine, which fills the buffer of the sound a frame at a time, stops with it: the sound used to go round and round what was left in the buffer. The
+	// page stops what plays and suspends the output as it is hidden, and lets it go as it is shown again (what the engine does by itself is in sdl.c)
+	say('the page hidden and shown again');
+	await chrome.evaluate(`(() => {
+		const context = window.__quake2.module.SDL2?.audioContext, real = window.__quake2.engine.command;
+		window.__calls = [];
+		if (context) for (const name of ['suspend', 'resume']) { const call = context[name].bind(context); context[name] = () => { window.__calls.push(name); return call(); }; }
+		window.__quake2.engine.command = (text) => { window.__calls.push(text); return real(text); };
+		window.__realCommand = real;
+	})()`);
+	const visibility = async (state) => { await chrome.evaluate(`Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => '${state}' }); document.dispatchEvent(new Event('visibilitychange'));`); await sleep(400); return json('window.__calls.splice(0)'); };
+	const whenHidden = await visibility('hidden'), whenShown = await visibility('visible');
+	await chrome.evaluate('delete document.visibilityState; window.__quake2.engine.command = window.__realCommand');
+	check(whenHidden.includes('stopsound') && whenHidden.includes('suspend') && !whenHidden.includes('resume'), 'a page that is hidden stops its sound and suspends the output', JSON.stringify(whenHidden));
+	check(whenShown.includes('resume') && !whenShown.includes('suspend'), 'and lets the output go again when it is shown', JSON.stringify(whenShown));
 
 	// the engine stops itself where it cannot go on (an assertion, a trap) and calls the module's onAbort: the page says so, with what the engine said, and not a stage with nothing moving on it.
 	// Here the engine is asked to say it as the page starts

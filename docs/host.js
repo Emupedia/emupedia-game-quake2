@@ -59,6 +59,15 @@ const saveNow = () => {
 engine.save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 addEventListener('pagehide', saveNow);
+// A page that is hidden gets no frames, and the engine, which puts the sound in its buffer a frame at a time, stops with it; the sound goes on being played from what is left in the buffer, round
+// and round. The engine does not play a buffer that nothing has filled for a quarter of a second (sdl.c), and the page puts the sound away as well while it is hidden: what is playing is stopped
+// and the output is suspended, and let go when the page is shown again.
+const soundOutput = () => M?.SDL2?.audioContext ?? null;
+document.addEventListener('visibilitychange', () => {
+	const hidden = document.visibilityState === 'hidden', output = soundOutput();
+	if (hidden) engine.command('stopsound');
+	Promise.resolve(hidden ? output?.suspend?.() : output?.resume?.()).catch(() => {});
+});
 const keys = engineKeys({ engine, available: () => !!M && started });
 // Forget data and Import data: nothing the running engine would write is to reach the browser's storage from here on
 const halt = () => { halted = true; clearTimeout(saveTimer); };

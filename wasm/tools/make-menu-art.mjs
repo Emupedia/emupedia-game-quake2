@@ -5,6 +5,7 @@
 //                    repeated, and the rounded right end, taken from the longest tag (m_main_multiplayer), where nothing but the plate is in them; tag-art.js puts the lettering on it, so that a tag
 //                    can be made for any name
 //   plaque.png       the tall plaque with the ring and the name of the game (m_main_plaque, 38 x 166)
+//   idlogo.png       the logo of id Software that the game's menu has under the plaque (m_main_logo, 36 x 42)
 //   cursor.png       the ring that turns beside the chosen entry: its fifteen pictures (m_cursor0 to m_cursor14, 22 x 29) side by side, each with a column of nothing on both sides so that
 //                    the picture is not mixed with its neighbours when it is shown larger
 //   slider.png       the four pieces of the slider of the game's menus (Slider_Draw in menu.c), characters 128 to 131 of its font picture (pics/conchars.pcx, 8 x 8 each): the left end, the groove,
@@ -127,6 +128,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 	};
 	write('tag-slices.png', tagSlices(picture('m_main_multiplayer')));
 	write('plaque.png', picture('m_main_plaque'));
+	write('idlogo.png', picture('m_main_logo'));
 	write('slider.png', characters(picture('conchars'), 128, 4));
 	write('conchars.png', picture('conchars'));
 	write('cursor.png', cursorSheet(Array.from({ length: CURSOR_FRAMES }, (_, n) => picture(`m_cursor${n}`))));
