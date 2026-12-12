@@ -78,6 +78,9 @@ try {
 	check(await chrome.evaluate("document.getElementById('loader').hidden === true && document.querySelector('#shell-mount').hidden === false"), 'the loading line goes and the shell shows its stage');
 	await sleep(10000);
 	await draws('1-start', 'the engine draws the game');
+	// the module is up before the engine has started its subsystems, and a line typed before that is lost: the page waits for the engine (Wasm_Ready) before it types its saved settings
+	const lost = chrome.logs.filter((l) => /Cbuf_AddText: overflow/.test(l));
+	check(!lost.length, 'nothing the page types is lost before the engine has started', `${lost.length} lines of "Cbuf_AddText: overflow"`);
 
 	let [fw, fh] = await frameBox();
 	check(await sizeBecomes([fw, fh], 'the size of the window'), 'the engine starts at the size of the window', `${fw}x${fh}, canvas ${(await canvasSize()).join('x')}`);
@@ -401,6 +404,39 @@ try {
 	const status = (chrome.logs ?? []).slice(beforeStatus).join(' | ');
 	check(/map\s*:\s*base1/.test(status), 'and the game is in the next level', status.replace(/\s+/g, ' ').slice(0, 120));
 	await draws('9-level-change', 'which it draws');
+
+	// A config.cfg whose s_khz is none of 11, 22, 44 and 48 (the browser keeps the engine's files under one name, and another version of the game left one) left the sound's frequency at 0 and
+	// stopped the whole engine in the mixer's filter ("Assertion failed: target_frequency > 0"): a stage with nothing on it. The engine takes the default instead
+	say('starting with a config.cfg that has an s_khz the engine does not know');
+	await chrome.evaluate("window.__quake2.engine.command('s_khz 0')");
+	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
+	await sleep(2000);
+	const logsBefore = chrome.logs.length;
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with a bad s_khz').catch(() => {});
+	await sleep(7000);
+	const said = chrome.logs.slice(logsBefore).join('\n');
+	check(!/Aborted|Assertion|divide by zero/.test(said), 'an s_khz the engine does not know does not stop it', said.split('\n').filter((l) => /Abort|Assertion|divide|s_khz/i.test(l)).slice(0, 3).join(' | '));
+	const runs = await chrome.evaluate("(() => { try { return window.__quake2.module.ccall('Wasm_Ready', 'number', [], []) === 1; } catch { return false; } })()");
+	check(runs, 'the engine runs');
+	check(!(await chrome.evaluate('document.body.innerText')).includes('Quake II stopped'), 'and the page does not say it stopped');
+	check(await chrome.evaluate("window.__quake2.engine.cvar('s_khz')") === 44, 'the sound is at its default and the setting is put right', `s_khz ${await chrome.evaluate("window.__quake2.engine.cvar('s_khz')")}`);
+	await draws('12-bad-s-khz', 'and it draws the game');
+
+	// the engine stops itself where it cannot go on (an assertion, a trap) and calls the module's onAbort: the page says so, with what the engine said, and not a stage with nothing moving on it.
+	// Here the engine is asked to say it as the page starts
+	say('an engine that aborts');
+	const wrap = await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "(() => { let real; Object.defineProperty(window, 'createQuake2', { configurable: true, set(v) { real = v; }, get() { return (config) => { setTimeout(() => config.onAbort?.('Assertion failed: target_frequency > 0, at: sdl.c,82,lpf_initialize. Build with -sASSERTIONS for more info.'), 4000); return real(config); }; } }); })();" });
+	await chrome.navigate(pageUrl);
+	await chrome.waitFor("document.body.innerText.includes('Quake II stopped')", 60000, 'the page to say the engine stopped').catch(() => {});
+	const stopped = await chrome.evaluate('document.body.innerText');
+	check(stopped.includes('Quake II stopped') && stopped.includes('target_frequency > 0') && !stopped.includes('Build with'), 'an engine that aborts is reported by the page, with what it said', stopped.replace(/\s+/g, ' ').slice(0, 120));
+	await chrome.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: wrap.identifier });
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
+	await sleep(6000);
 
 	await chrome.evaluate("window.__quake2.engine.command('quit')");
 	await chrome.waitFor("document.body.innerText.includes('Game ended')", 30000, 'the end screen');

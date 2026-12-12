@@ -224,11 +224,18 @@ Qcommon_Mainloop_Iteration(void)
 		oldtime = newtime;
 }
 
+#ifdef __EMSCRIPTEN__
+/* Set once the engine has started its subsystems (its saved settings are read, the sound, the video and the menus are up) and is about to run
+   its frames. The page asks (Wasm_Ready, src/backends/wasm/shell.c) before it types anything: a line typed before is lost. */
+int wasm_engine_started = 0;
+#endif
+
 static void
 Qcommon_Mainloop(void)
 {
 	oldtime = Sys_Microseconds();
 #ifdef __EMSCRIPTEN__
+	wasm_engine_started = 1;
 	emscripten_set_main_loop(Qcommon_Mainloop_Iteration, 0, 1);
 #else
 	while (1)

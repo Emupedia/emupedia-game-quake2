@@ -35,6 +35,14 @@
 #include <stdio.h>
 
 void CL_WriteConfiguration(void);
+extern int wasm_engine_started;
+
+/* Whether the engine has started (src/common/frame.c): 1 once its settings are read and its sound, video and menus are up. Before that
+   a console line is lost ("Cbuf_AddText: overflow"), and after an abort (a sound card that says it has no sample rate stopped it) it stays 0. */
+EMSCRIPTEN_KEEPALIVE int Wasm_Ready(void)
+{
+	return wasm_engine_started;
+}
 
 /* A line typed into the console, as if at the keyboard: "s_volume 0.5". It is run at once (the page reads
    what a bind did right after it), with whatever it queued, as `exec default.cfg` does. */

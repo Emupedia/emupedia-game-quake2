@@ -13,12 +13,13 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('canvas'), mount = $('shell-mount'), loader = $('loader'), status = $('loader-status'), progress = $('loader-progress');
 
 let M = null;                                              // the engine's module, once it is up
+let started = false;                                       // the engine has started its subsystems and runs its frames (Wasm_Ready): a console line typed before is lost
 let halted = false;                                        // Forget data: nothing is to be written back from here on
 
 // what the shell's menus and sliders ask of the running engine (shell-config.js): a console line, the value of a cvar. Nothing happens until the engine is up.
 const engine = {
 	command: (text) => {
-		if (!M || halted) return;
+		if (!M || !started || halted) return;
 		try {
 			M.ccall('Wasm_Command', null, ['string'], [text]);
 		} catch (error) {
@@ -46,7 +47,7 @@ const saveNow = () => {
 engine.save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 addEventListener('pagehide', saveNow);
-const keys = engineKeys({ engine, available: () => !!M });
+const keys = engineKeys({ engine, available: () => !!M && started });
 // Forget data and Import data: nothing the running engine would write is to reach the browser's storage from here on
 const halt = () => { halted = true; clearTimeout(saveTimer); };
 // the saved games and settings in the engine's file system (an IDBFS mount): listed under Saved Data, exported and imported by the game bar
@@ -60,7 +61,7 @@ const data = createSavedData({
 });
 
 // the size of the picture, which the engine takes in a restart of its renderer (draw-size.js)
-const size = createDrawSize({ command: (text) => engine.command(text), up: () => !!M && !halted });
+const size = createDrawSize({ command: (text) => engine.command(text), up: () => !!M && started && !halted });
 engine.setSize = (width, height) => size.ask(width, height);
 
 // (for the checks of wasm/tools: the engine and the shell, where they can be asked)
@@ -122,12 +123,20 @@ async function run() {
 		...(start ? ['+set', 'r_mode', '-1', '+set', 'r_customwidth', String(start[0]), '+set', 'r_customheight', String(start[1])] : []),
 		...query
 	];
+	let aborted = false;
 	try {
 		M = await globalThis.createQuake2({
 			canvas,
 			print: (text) => console.log(text),
 			printErr: (text) => console.warn(text),
 			arguments: args,
+			// the engine stops itself where it cannot go on (an assertion, a trap): the page says so, and not a stage with nothing moving on it
+			onAbort: (what) => {
+				aborted = true;
+				if (halted) return;
+				shell.stop();
+				shell.showEnd('Quake II stopped', `${String(what).replace(/\.? Build with -sASSERTIONS.*$/s, '')}. Reload the page to play again.`);
+			},
 			// the game files go into the engine's file system before it runs (canOwn: the file is the array, not a copy of it)
 			preRun: [(module) => {
 				module.FS.mkdirTree('/baseq2');
@@ -143,6 +152,12 @@ async function run() {
 				shell.showEnd(code === 0 ? 'Game ended' : `Game ended (exit code ${code})`, '');
 			}
 		});
+		// The module is up before the engine has read its saved settings and started its sound, video and menus (it waits for the browser's storage first), and what is typed or read before is lost: wait
+		const ready = () => { try { return M.ccall('Wasm_Ready', 'number', [], []) === 1; } catch { return false; } };
+		for (let i = 0; i < 1200 && !aborted && !ready(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+		if (aborted) return;
+		if (!ready()) throw new Error('The engine did not finish starting.');
+		started = true;
 		shell.refreshVolumes();                                // the sliders show what the engine has now
 		shell.picture.apply();                                 // and it is asked for the Scale and the Aspect ratio the player chose (at Full and Stretch to fill the shell asks nothing)
 		// until the shell asks, the picture follows the window (the engine does not: its size is the one it was given)

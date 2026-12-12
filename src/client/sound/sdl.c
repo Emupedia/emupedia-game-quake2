@@ -1577,6 +1577,18 @@ SDL_BackendInit(void)
 	{
 		spec.freq = 11025;
 	}
+#ifdef __EMSCRIPTEN__
+	else
+	{
+		/* An s_khz that is none of these (a config.cfg of another version of the
+		   game, kept by the browser under the same name) left the frequency at 0,
+		   which stopped the whole engine in the mixer's filter ("target_frequency
+		   > 0"). The default is taken, and kept. */
+		Com_Printf("s_khz %i is not 11, 22, 44 or 48: 44 is used.\n", sndfreq);
+		Cvar_Set("s_khz", "44");
+		spec.freq = 44100;
+	}
+#endif
 
 	spec.format = ((sndbits == 16) ? AUDIO_S16SYS : AUDIO_U8);
 
