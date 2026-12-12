@@ -129,12 +129,17 @@ try {
 	const slider = await json("(() => { const c = document.getElementById('loader-slider'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) lit++; return { w: c.width, h: c.height, lit, knob: c.dataset.knob }; })()");
 	check(slider.w === 304 && slider.h === 8 && slider.lit > 250 && slider.knob === '8', 'the loading bar is drawn: the two ends and the groove of the game\'s slider, the knob at the start', JSON.stringify(slider));
 	// and it follows the download: the knob is looked at while the files come
-	await chrome.evaluate("window.__knobs = []; window.__bar = null; setInterval(() => { const c = document.getElementById('loader-slider'); if (document.getElementById('loader').hidden) return; window.__knobs.push(+c.dataset.knob); const s = getComputedStyle(c), r = c.getBoundingClientRect(), p = document.getElementById('loader-progress').getBoundingClientRect(); window.__bar ??= { display: s.display, rendering: s.imageRendering, ratio: +(r.width / r.height).toFixed(2), progressWidth: Math.round(p.width) }; const t = document.getElementById('loader-status'); window.__says ??= []; const text = t.querySelector('.sr')?.textContent; if (text && !window.__says.includes(text)) window.__says.push(text); window.__statusGlyphs = Math.max(window.__statusGlyphs || 0, t.querySelectorAll('.bm i').length); }, 15)");
+	await chrome.evaluate("window.__knobs = []; window.__bar = null; setInterval(() => { const c = document.getElementById('loader-slider'); if (document.getElementById('loader').hidden) return; window.__modes ??= []; if (!window.__modes.includes(c.dataset.mode)) window.__modes.push(c.dataset.mode); if (c.dataset.mode === 'fill') { const k = +c.dataset.knob; window.__knobs.push(k); if (k > 100) { const g = c.getContext('2d'), a = g.getImageData(k - 2, 3, 1, 1).data, b = g.getImageData(12, 3, 1, 1).data; window.__tint = { front: [a[0], a[1], a[2]], back: [b[0], b[1], b[2]], knob: k }; } } const s = getComputedStyle(c), r = c.getBoundingClientRect(), p = document.getElementById('loader-progress').getBoundingClientRect(); window.__bar ??= { display: s.display, rendering: s.imageRendering, ratio: +(r.width / r.height).toFixed(2), progressWidth: Math.round(p.width) }; const t = document.getElementById('loader-status'); window.__says ??= []; const text = t.querySelector('.sr')?.textContent; if (text && !window.__says.includes(text)) window.__says.push(text); window.__statusGlyphs = Math.max(window.__statusGlyphs || 0, t.querySelectorAll('.bm i').length); }, 15)");
 	say('choosing Quake II: it takes the game files and starts the engine');
 	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))");                  // (the hotkey of Quake II)
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine');
-	const followed = await json('({ knobs: window.__knobs, bar: window.__bar, says: window.__says, glyphs: window.__statusGlyphs })');
-	check(followed.says.length >= 3 && /^Downloading the game files, once… \d+ of \d+ MB$/.test(followed.says.at(-1)) && followed.glyphs >= 30, 'the loading line is in the font of the game too, and says how far the download is', `${followed.says.length} lines, the last "${followed.says.at(-1)}", up to ${followed.glyphs} characters`);
+	const followed = await json('({ knobs: window.__knobs, bar: window.__bar, says: window.__says, glyphs: window.__statusGlyphs, modes: window.__modes, tint: window.__tint })');
+	// the groove is lit in ember orange from its start up to the knob, fading in towards it (Half-Life's bar does so), and while nothing is known (the first bytes, a file being checked) the knob sweeps
+	const { front, back } = followed.tint ?? { front: [0, 0, 0], back: [255, 255, 255] };
+	check(front[0] > 150 && front[0] - front[2] > 80 && front[0] > back[0] + 30, 'the groove is lit orange up to the knob, and fades out towards its start', JSON.stringify(followed.tint));
+	check(followed.modes.includes('fill') && followed.modes.includes('wait') && followed.says.some((text) => /^Checking pak0\.pak/.test(text)), 'and the knob sweeps while a file is checked', `${followed.modes.join(', ')}; ${followed.says.slice(0, 2).join(' | ')}`);
+	const downloading = followed.says.filter((text) => /^Downloading/.test(text));
+	check(downloading.length >= 3 && /^Downloading the game files, once… \d+ of \d+ MB$/.test(downloading.at(-1)) && followed.says.some((text) => /^Checking pak\d\.pak…$/.test(text)) && followed.glyphs >= 30, 'the loading line is in the font of the game too, and says how far the download is and what is checked', `${followed.says.length} lines, the last download line "${downloading.at(-1)}", up to ${followed.glyphs} characters`);
 	const steps = new Set(followed.knobs);
 	check(followed.bar && followed.bar.display === 'block' && followed.bar.rendering === 'pixelated' && Math.abs(followed.bar.ratio - 38) < 0.3 && followed.bar.progressWidth <= 1, 'the bar is shown, larger and without smoothing, in place of the plain progress element', JSON.stringify(followed.bar));
 	check(steps.size >= 4 && followed.knobs.every((k, i) => i === 0 || k >= followed.knobs[i - 1]) && Math.max(...followed.knobs) >= 8 + 35 * 8 * 0.9, 'the knob goes along the groove as the files come, and reaches the end', `${steps.size} places, from ${Math.min(...followed.knobs)} to ${Math.max(...followed.knobs)} of ${8 + 35 * 8}`);
@@ -654,6 +659,25 @@ try {
 	await chrome.evaluate('delete document.visibilityState; window.__quake2.engine.command = window.__realCommand');
 	check(whenHidden.includes('stopsound') && whenHidden.includes('suspend') && !whenHidden.includes('resume'), 'a page that is hidden stops its sound and suspends the output', JSON.stringify(whenHidden));
 	check(whenShown.includes('resume') && !whenShown.includes('suspend'), 'and lets the output go again when it is shown', JSON.stringify(whenShown));
+
+	// The browser takes the picture's context away now and then (a graphics driver that is reset, a page long in the background): the canvas stayed black for good, with the engine drawing into
+	// nothing. The page lets the browser give it back, and has the engine start its renderer again
+	say('the picture taken away and given back');
+	const lostFrom = chrome.logs.length;
+	await chrome.evaluate("window.__lose =document.getElementById('canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext();");
+	await sleep(1200);
+	await chrome.evaluate('window.__lose.restoreContext()');
+	await sleep(5000);
+	await draws('15-context-restored', 'a game whose picture the browser took away and gave back draws again');
+	const told = chrome.logs.slice(lostFrom).filter((l) => /took the picture of the game away|gave the picture back/.test(l));
+	check(told.length === 2, 'and the console says what happened', told.join(' | '));
+
+	// a game that is shown and draws no frame for a while is said so in the console, once (the frame counter is made to stand still)
+	await chrome.evaluate("window.__realCcall = window.__quake2.module.ccall; window.__quake2.module.ccall = (name, ...rest) => (name === 'Wasm_FrameCount' ? 4242 : window.__realCcall(name, ...rest));");
+	await sleep(8500);
+	await chrome.evaluate('window.__quake2.module.ccall = window.__realCcall');
+	const stalled = chrome.logs.filter((l) => /has not drawn a frame/.test(l));
+	check(stalled.length === 1, 'a game that is shown and draws no frame for five seconds says so in the console, once', stalled.join(' | '));
 
 	// the engine stops itself where it cannot go on (an assertion, a trap) and calls the module's onAbort: the page says so, with what the engine said, and not a stage with nothing moving on it.
 	// Here the engine is asked to say it as the page starts

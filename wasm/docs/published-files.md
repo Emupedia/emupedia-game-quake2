@@ -10,14 +10,14 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `conchars.png` | wasm/web/conchars.png | copied | 3474fcb8eaf71d449d4370d050efcae60e00dc8f0e818e37fd8c4afd0461fd36 |
 | `control-rows.js` | wasm/web/control-rows.js | copied | 91fed0da62f4c9685a66586ada8b2717b0960d489cbe598d6883928103ab309c |
 | `cursor.png` | wasm/web/cursor.png | copied | 7c209e8d871dca2e54496677c8d754de8ddb8ab511e4f1c284be97264a123fe0 |
-| `data.js` | wasm/web/data.js | copied | 052b106ed1e3273b68a9a11be9c4830acbbcb72cd34d2cd8ca06a9fb0aafa089 |
+| `data.js` | wasm/web/data.js | copied | c381aa09910dbe71c2b712b016530c4897a243aea7f614e1465e6109536d9d32 |
 | `draw-size.js` | wasm/web/draw-size.js | copied | 8491a0b804d2310ed00d566d8b8ad46cff3564e60b012c24586117d713680a19 |
 | `engine-keys.js` | wasm/web/engine-keys.js | copied | e76961e234e4b8b20f06303bf272ae61cf3c5b759f0e34bd17ce98013444036e |
 | `favicon.ico` | wasm/web/favicon.ico | copied | ffb3984566d9dcd267e98e5606a093f595334833ef44028933cfdc7216a001e3 |
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 880598d246d79bc46694dcb1959d3aaeae5977262e737d9ca1b21f920f03046d |
-| `host.js` | wasm/web/host.js | copied | fbd1ff90d5f96946a7e24fb0fd1ae9dcd37a05eae2dabcc77408e7102d0c1cef |
+| `host.js` | wasm/web/host.js | copied | f88f7adbc40958308e15d111f827cb55ea935a5b0c839018accf066155a07203 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
 | `index.html` | wasm/web/index.html | copied | 08b9fa4cfdde97813f6f5d0afb8fb1cd0c03363192aaf7ad633a1ca1a8b0f998 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
@@ -188,7 +188,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `shell/style.css` | wasm/shell at d88329b | copied | b615905318de6303b832fa1d56918ce72448d655a330d17332e538d49cb7e96e |
 | `shell/volumes.js` | wasm/shell at d88329b | copied | bdc670c45173fcb6ef96f3e61200f9dd20cd8af6752e8ae070f4efb3a3ef31de |
 | `shell/zip.js` | wasm/shell at d88329b | copied | de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc |
-| `slider-art.js` | wasm/web/slider-art.js | copied | 01255aeddd84b51ee185c91fb0f47a972de2d4c63d8d230d358554f4d0ac814e |
+| `slider-art.js` | wasm/web/slider-art.js | copied | d34086d73ced48d3dd63b3943815dd8f4330da94bb7375f86f14ed7498054820 |
 | `slider.png` | wasm/web/slider.png | copied | db2064b107e766a7e8eb564cf2eaec18bfea263be8d46f2efbd3bc72004ad7dd |
 | `tag-art.js` | wasm/web/tag-art.js | copied | d67c7e446dfeb639168674a8f86dd07313b29fddc3bbd92c5e6587b689172ae0 |
 | `tag-slices.png` | wasm/web/tag-slices.png | copied | a409dd8499ef660dc7d30d9c665b10e19322acc95c1dee73a2c17ad49a69319a |

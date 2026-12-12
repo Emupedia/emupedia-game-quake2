@@ -20,9 +20,11 @@ const canvas = $('canvas'), mount = $('shell-mount'), loader = $('loader'), stat
 const bitmap = createBitmapText(document);
 const setStatus = bitmap.attach(status);
 // the loading bar is the slider of the game's menus, once its pieces are here (until then, or if they cannot be, the progress element is the bar)
-let moveSlider = () => {};
-paintSlider(document, $('loader-slider')).then((set) => { moveSlider = set; loader.classList.add('slider-ready'); }).catch(() => {});
-const setProgress = (fraction) => { progress.value = fraction; moveSlider(fraction); };
+let slider = { set() {}, wait() {} };
+paintSlider(document, $('loader-slider')).then((bar) => { slider = bar; loader.classList.add('slider-ready'); }).catch(() => {});
+// a progress, or (nothing is known yet: before the first bytes, and while a file is checked) none: the progress element has no value then, and the knob of the slider sweeps
+const setProgress = (fraction) => { progress.value = fraction; slider.set(fraction); };
+const waitProgress = () => { progress.removeAttribute('value'); slider.wait(); };
 
 let M = null;                                              // the engine's module, once it is up
 let started = false;                                       // the engine has started its subsystems and runs its frames (Wasm_Ready): a console line typed before is lost
@@ -68,6 +70,30 @@ document.addEventListener('visibilitychange', () => {
 	if (hidden) engine.command('stopsound');
 	Promise.resolve(hidden ? output?.suspend?.() : output?.resume?.()).catch(() => {});
 });
+// The browser takes the picture's context away now and then (the graphics driver is reset, the page was long in the background, there are too many pages with a picture): the canvas is black from
+// then on and the engine goes on drawing into nothing. The page lets the browser give it back, and has the engine make its renderer again when it does.
+canvas.addEventListener('webglcontextlost', (event) => {
+	event.preventDefault();
+	console.warn('The browser took the picture of the game away (WebGL context lost).');
+});
+canvas.addEventListener('webglcontextrestored', () => {
+	console.warn('The browser gave the picture back: the renderer starts again.');
+	engine.command('vid_restart');
+});
+// and a game that is shown and draws no frame for a while is said so in the console, once, for whoever has to find out why (the frame counter is the engine's: Wasm_FrameCount)
+{
+	let last = -1, since = Date.now(), told = false;
+	setInterval(() => {
+		if (!M || !started || halted || document.visibilityState !== 'visible') { since = Date.now(); return; }
+		let frames = -1;
+		try { frames = M.ccall('Wasm_FrameCount', 'number', [], []); } catch { return; }
+		if (frames !== last) { last = frames; since = Date.now(); told = false; }
+		else if (!told && Date.now() - since > 5000) {
+			told = true;
+			console.warn(`The engine has not drawn a frame for ${Math.round((Date.now() - since) / 1000)} s, with the page shown (frame ${frames}).`);
+		}
+	}, 1000);
+}
 const keys = engineKeys({ engine, available: () => !!M && started });
 // Forget data and Import data: nothing the running engine would write is to reach the browser's storage from here on
 const halt = () => { halted = true; clearTimeout(saveTimer); };
@@ -122,6 +148,7 @@ function fail(message) {
 	mount.hidden = true;
 	loader.hidden = false;
 	progress.hidden = true;
+	slider.set(0);                                         // (a knob that sweeps stops)
 	setStatus(message, true);                              // (an error is in the green of the game's menus, which the style sheet makes red)
 	status.classList.add('error');
 	if (!direct) landing.show();                           // (the menu again, to try once more)
@@ -143,15 +170,20 @@ async function run() {
 	loader.hidden = false;
 	status.classList.remove('error');
 	if (typeof WebAssembly !== 'object' || typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
-	setProgress(0);
+	waitProgress();                                          // (nothing has come yet)
 	progress.hidden = false;
 	setStatus('Downloading the game files, once…', false);
-	let files;
+	let files, fraction = 0;
 	try {
 		files = await loadPaks((loaded, total) => {
-			setProgress(loaded / total);
+			fraction = loaded / total;
+			setProgress(fraction);
 			setStatus(`Downloading the game files, once… ${mb(loaded)} of ${mb(total)} MB`, false);
-		}, undefined, { cinematics: cinematicsBox.checked });
+		}, {
+			// a file that came is checked against its checksum, which takes a moment: the bar waits, and then goes on from where it was
+			onCheck: (file) => { waitProgress(); setStatus(`Checking ${file.name}…`, false); },
+			onChecked: () => setProgress(fraction)
+		}, { cinematics: cinematicsBox.checked });
 	} catch (error) {
 		return fail(`The game files could not be downloaded: ${error.message}`);
 	}

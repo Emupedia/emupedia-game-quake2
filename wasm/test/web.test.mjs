@@ -114,6 +114,19 @@ test('a file that came is checked against its SHA-256: pieces that do not make i
 	await loadPak(wrong, () => {}, { fetchFn: served(content), caches: undefined, subtle: null });
 });
 
+test('the page is told when a file is being checked (it takes a moment on a large one): once when it was downloaded, and not for one that was kept', async () => {
+	const checked = [], file = { ...split, sha256: sha256(content) }, caches = cacheStorage();
+	const hooks = { onCheck: (f) => checked.push(`check ${f.name}`), onChecked: (f) => checked.push(`checked ${f.name}`) };
+	await loadPak(file, () => {}, { fetchFn: served(content), caches, ...hooks });
+	assert.deepEqual(checked, ['check pak9.pak', 'checked pak9.pak']);
+	await loadPak(file, () => {}, { fetchFn: served(content), caches, ...hooks });
+	assert.equal(checked.length, 2, 'a kept file is not checked again');
+	await loadPak(file, () => {}, { fetchFn: served(content), caches: undefined, subtle: null, ...hooks });
+	assert.equal(checked.length, 2, 'nor is a file in a browser that cannot say');
+	await loadPak(split, () => {}, { fetchFn: served(content), caches: undefined, ...hooks });
+	assert.equal(checked.length, 2, 'nor one that has no checksum');
+});
+
 test('pieces whose lengths are not the file\'s are a mistake of the table, which says so', async () => {
 	await assert.rejects(loadPak({ ...split, bytes: 41 }, () => {}, { fetchFn: served(content), caches: undefined }), /pak9\.pak: its parts are 40 bytes and the file 41/);
 });

@@ -91,8 +91,9 @@ async function forgetPieces(pieces, caches) {
 /**
  * The bytes of one file, whole: its pieces, each from the browser's cache or downloaded, written one after the other into one array. A file that was downloaded (the cache has what was
  * checked when it came) is checked against its SHA-256 where it has one: pieces that do not make the file are an error that names it, and are not kept. Throws with the file's name.
+ * onCheck(file) is called before the check, which takes a moment on a large file, and onChecked(file) after it.
  */
-export async function loadPak(file, onBytes, { fetchFn = globalThis.fetch.bind(globalThis), caches = globalThis.caches, subtle } = {}) {
+export async function loadPak(file, onBytes, { fetchFn = globalThis.fetch.bind(globalThis), caches = globalThis.caches, subtle, onCheck, onChecked } = {}) {
 	const pieces = piecesOf(file);
 	if (sum(pieces) !== file.bytes) throw new Error(`${file.name}: its parts are ${sum(pieces)} bytes and the file ${file.bytes}`);
 	const bytes = new Uint8Array(file.bytes);
@@ -101,8 +102,10 @@ export async function loadPak(file, onBytes, { fetchFn = globalThis.fetch.bind(g
 		if (await loadPiece(piece, bytes.subarray(at, at + piece.bytes), onBytes, { fetchFn, caches })) downloaded = true;
 		at += piece.bytes;
 	}
-	if (downloaded && file.sha256) {
+	if (downloaded && file.sha256 && (subtle !== undefined ? subtle : globalThis.crypto?.subtle)) {
+		onCheck?.(file);
 		const found = await sha256Of(bytes, subtle);
+		onChecked?.(file);
 		if (found !== null && found !== file.sha256) {
 			await forgetPieces(pieces, caches);
 			throw new Error(`${file.name} is not the file it should be (its checksum is ${found.slice(0, 12)}…, not ${file.sha256.slice(0, 12)}…)`);
