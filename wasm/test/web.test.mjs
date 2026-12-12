@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadPak, loadPaks, PAKS, TOTAL_BYTES } from '../web/data.js';
+import { createHash } from 'node:crypto';
+import { CINEMATICS, CINEMATICS_BYTES, filesToLoad, loadPak, loadPaks, PAKS, piecesOf, TOTAL_BYTES } from '../web/data.js';
 import { forgetEverything, quake2Shell, SAVES_DB } from '../web/shell-config.js';
 
 // a response whose body arrives in parts, as a download does
@@ -64,14 +65,72 @@ test('a browser with no Cache Storage still gets the file', async () => {
 
 test('every file is loaded, in the order the engine reads them, and the progress counts all of them', async () => {
 	const order = [], last = [];
-	const files = await loadPaks((loaded, total) => last.push([loaded, total]), { fetchFn: async (url) => {
+	const pieces = new Map(PAKS.flatMap((p) => piecesOf(p)).map((p) => [p.url, p.bytes]));
+	const files = await loadPaks((loaded, total) => last.push([loaded, total]), { subtle: null, caches: undefined, fetchFn: async (url) => {
 		const name = url.split('/').pop();
 		order.push(name);
-		return download(new Uint8Array(PAKS.find((p) => p.name === name).bytes), { piece: 1 << 24 });
-	}, caches: undefined });
-	assert.deepEqual(order, ['pak0.pak', 'pak1.pak', 'pak2.pak', 'pak3.pak']);
-	assert.deepEqual([...files.keys()], order);
+		return download(new Uint8Array(pieces.get(name)), { piece: 1 << 24 });
+	} });
+	assert.deepEqual(order, ['pak0.pak.000', 'pak0.pak.001', 'pak2.pak', 'pak3.pak'], 'pak0.pak comes in its two parts, and the game\'s pak1 and pak2 are the game files\' pak2 and pak3');
+	assert.deepEqual([...files.keys()], ['pak0.pak', 'pak1.pak', 'pak2.pak']);
+	assert.deepEqual([...files.values()].map((b) => b.length), PAKS.map((p) => p.bytes));
 	assert.deepEqual(last.at(-1), [TOTAL_BYTES, TOTAL_BYTES]);
+});
+
+// a file of 40 bytes in two parts (of 25 and 15), as pak0.pak is in two
+const split = { name: 'pak9.pak', bytes: 40, parts: [{ url: 'pak9.pak.000', bytes: 25 }, { url: 'pak9.pak.001', bytes: 15 }] };
+const served = (content) => async (url) => download(url.endsWith('.000') ? content.slice(0, 25) : content.slice(25));
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+test('a file in parts is put together from them in order, into one array, with the progress as it arrives', async () => {
+	const seen = [], asked = [];
+	const bytes = await loadPak(split, (n) => seen.push(n), { fetchFn: async (url) => { asked.push(url.split('/').pop()); return served(content)(url); }, caches: cacheStorage() });
+	assert.deepEqual([...bytes], [...content]);
+	assert.deepEqual(asked, ['pak9.pak.000', 'pak9.pak.001']);
+	assert.equal(seen.reduce((a, b) => a + b, 0), 40);
+});
+
+test('each piece is kept by itself: the second one failing keeps the first, and the next try asks for the second only', async () => {
+	const caches = cacheStorage();
+	await assert.rejects(loadPak(split, () => {}, { fetchFn: async (url) => (url.endsWith('.000') ? served(content)(url) : download(content, { status: 503 })), caches }), /pak9\.pak\.001: the server answered 503/);
+	assert.deepEqual([...caches.kept.keys()], ['/emupedia-data-quake2/baseq2/pak9.pak.000']);
+	const asked = [];
+	const bytes = await loadPak(split, () => {}, { fetchFn: async (url) => { asked.push(url.split('/').pop()); return served(content)(url); }, caches });
+	assert.deepEqual(asked, ['pak9.pak.001']);
+	assert.deepEqual([...bytes], [...content]);
+	const again = [];
+	await loadPak(split, () => {}, { fetchFn: async (url) => { again.push(url); return served(content)(url); }, caches });
+	assert.deepEqual(again, [], 'and with both kept nothing is downloaded');
+});
+
+test('a file that came is checked against its SHA-256: pieces that do not make it are an error and are not kept, and a kept file is not checked again', async () => {
+	const right = { ...split, sha256: sha256(content) }, wrong = { ...split, sha256: sha256(content.slice().reverse()) };
+	const caches = cacheStorage();
+	await loadPak(right, () => {}, { fetchFn: served(content), caches });
+	const caches2 = cacheStorage();
+	await assert.rejects(loadPak(wrong, () => {}, { fetchFn: served(content), caches: caches2 }), /pak9\.pak is not the file it should be/);
+	assert.equal(caches2.kept.size, 0, 'what does not make the file is not kept, so that the next try downloads it again');
+	await loadPak(wrong, () => {}, { fetchFn: async () => { throw new Error('not asked'); }, caches });
+	await loadPak(wrong, () => {}, { fetchFn: served(content), caches: undefined, subtle: null });
+});
+
+test('pieces whose lengths are not the file\'s are a mistake of the table, which says so', async () => {
+	await assert.rejects(loadPak({ ...split, bytes: 41 }, () => {}, { fetchFn: served(content), caches: undefined }), /pak9\.pak: its parts are 40 bytes and the file 41/);
+});
+
+test('the table: the pieces make the files, and the names are the engine\'s', () => {
+	for (const file of [...PAKS, ...CINEMATICS]) {
+		const pieces = piecesOf(file);
+		assert.equal(pieces.reduce((n, p) => n + p.bytes, 0), file.bytes, file.name);
+		assert.match(file.sha256, /^[0-9a-f]{64}$/, file.name);
+	}
+	assert.deepEqual(PAKS.map((p) => p.name), ['pak0.pak', 'pak1.pak', 'pak2.pak']);
+	assert.equal(new Set([...PAKS, ...CINEMATICS].flatMap((f) => piecesOf(f).map((p) => p.url))).size, PAKS.length + CINEMATICS.length + 1, 'no url twice');
+	assert.deepEqual(CINEMATICS.map((c) => c.name).sort(), ['video/end.cin', 'video/eou1_.cin', 'video/eou2_.cin', 'video/eou3_.cin', 'video/eou4_.cin', 'video/eou5_.cin', 'video/eou6_.cin', 'video/eou7_.cin', 'video/eou8_.cin', 'video/idlog.cin', 'video/ntro.cin']);
+	assert.deepEqual(filesToLoad().map((f) => f.name), PAKS.map((p) => p.name));
+	assert.deepEqual(filesToLoad({ cinematics: true }).map((f) => f.name), [...PAKS, ...CINEMATICS].map((f) => f.name), 'the cinematics come after the PAKs');
+	assert.equal(TOTAL_BYTES, 197035539);
+	assert.equal(CINEMATICS_BYTES, 163694156);
 });
 
 test('the Music and Sound FX sliders read the engine\'s volumes and type them back', () => {

@@ -73,7 +73,7 @@ const draws = async (name, what) => {
 };
 
 try {
-	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
+	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
 	// The landing page: the entries in the look of the game's own menu, with the game to start and the others grayed with their reasons, and nothing downloaded or started until a choice is made
 	say('loading the landing page');
 	await chrome.navigate(landingUrl);
@@ -578,6 +578,33 @@ try {
 	await chrome.evaluate("window.__quake2.engine.command('gl3_colorlight 1')");
 	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
 	await sleep(2000);
+
+	// The cinematics (video/*.cin) are loaded with the PAKs when the box on the landing page is ticked: pak0.pak is put together from its two parts of the site, and every file is
+	// checked against its SHA-256 as it comes. Everything above runs with the box unticked (the check says so before the page loads)
+	say('the landing page with the cinematics ticked: all the files come, and the game plays one');
+	await chrome.evaluate("sessionStorage.setItem('cin', '1'); localStorage.setItem('quake2.cinematics', '1')");
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("!!document.querySelector('#landing .menu button.tagged')", 60000, 'the landing page');
+	const box = await json("({ checked: document.getElementById('cinematics').checked, note: document.getElementById('cinematics-size').textContent, visible: document.getElementById('cinematics').getBoundingClientRect().width > 0 })");
+	check(box.checked && box.visible && /^163\.7 MB more/.test(box.note), 'the box says what the cinematics come to, and is ticked as the player left it', JSON.stringify(box));
+	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))");
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, 'the engine with the cinematics');
+	await sleep(6000);
+	const files = await json("(() => { const FS = window.__quake2.module.FS, size = (p) => { try { return FS.stat(p).size; } catch { return null; } }; return { pak0: size('/baseq2/pak0.pak'), pak1: size('/baseq2/pak1.pak'), pak2: size('/baseq2/pak2.pak'), cut: size('/baseq2/pak3.pak'), ntro: size('/baseq2/video/ntro.cin'), idlog: size('/baseq2/video/idlog.cin'), count: FS.readdir('/baseq2/video').filter((n) => /\\.cin$/.test(n)).length }; })()");
+	check(files.pak0 === 183997730 && files.pak1 === 12992754 && files.pak2 === 45055 && files.cut === null, 'the game has the PAKs of the game (pak0.pak put together from its two parts, 183997730 bytes)', JSON.stringify(files));
+	check(files.count === 11 && files.ntro === 82836235 && files.idlog === 3159828, 'and the eleven cinematics in its video folder', JSON.stringify(files));
+	// the game plays its intro (idlog.cin, then ntro.cin) as it starts, as the game does, and a cinematic that is playing has its file open
+	check(await chrome.evaluate("window.__quake2.module.FS.streams.some((s) => s && /video\\/(idlog|ntro)\\.cin$/.test(s.path || ''))"), 'the game plays its intro as it starts');
+	await chrome.evaluate("window.__sawCin = false; window.__cinWatch = setInterval(() => { const FS = window.__quake2.module.FS; if (FS.streams.some((s) => s && /video\\/idlog\\.cin$/.test(s.path || ''))) window.__sawCin = true; }, 25)");
+	await chrome.evaluate("window.__quake2.engine.command('map idlog.cin')");
+	await sleep(5000);
+	check(await chrome.evaluate('window.__sawCin'), 'the game opens a cinematic and plays it (map idlog.cin)');
+	await chrome.evaluate("clearInterval(window.__cinWatch)");
+	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
+	await sleep(5000);
 
 	// the engine stops itself where it cannot go on (an assertion, a trap) and calls the module's onAbort: the page says so, with what the engine said, and not a stage with nothing moving on it.
 	// Here the engine is asked to say it as the page starts

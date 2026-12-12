@@ -3,12 +3,12 @@
 
 import { createCanvasShell } from './shell/canvas-shell.js';
 import { watchPixelRatio } from './shell/picture-size.js';
-import { loadPaks } from './data.js';
+import { CINEMATICS_BYTES, loadPaks } from './data.js';
 import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
 import { createSavedData } from './saved-data.js';
 import { quake2Shell } from './shell-config.js';
-import { ENTRIES } from './games.js';
+import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
 import { paintTags } from './tag-art.js';
 
@@ -83,6 +83,17 @@ const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, 
 // and the entries are made the dog tags of that menu (tag-art.js); until they are drawn, or if they cannot be, they are plain plates with the names on them
 paintTags(document, $('landing').querySelector('.menu')).catch(() => {});
 
+// the cinematics (the intro, the end of each unit and the end) are downloaded when the box on the landing page is ticked; it is ticked at first, except on a computer that says it has
+// less than 4 GB of memory (the files are all in memory while the game runs), and the page remembers what it was left as
+const cinematicsBox = $('cinematics');
+{
+	let saved = null;
+	try { saved = localStorage.getItem('quake2.cinematics'); } catch { /* no storage: the box starts as it would */ }
+	cinematicsBox.checked = saved !== null ? saved === '1' : !(navigator.deviceMemory && navigator.deviceMemory < 4);
+	$('cinematics-size').textContent = `${sizeLabel(CINEMATICS_BYTES)} more to download`;
+	cinematicsBox.addEventListener('change', () => { try { localStorage.setItem('quake2.cinematics', cinematicsBox.checked ? '1' : '0'); } catch { /* not kept */ } });
+}
+
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {
 	mount.hidden = true;
@@ -116,7 +127,7 @@ async function run() {
 		files = await loadPaks((loaded, total) => {
 			progress.value = loaded / total;
 			status.textContent = `Downloading the game files, once… ${mb(loaded)} of ${mb(total)} MB`;
-		});
+		}, undefined, { cinematics: cinematicsBox.checked });
 	} catch (error) {
 		return fail(`The game files could not be downloaded: ${error.message}`);
 	}
@@ -159,8 +170,11 @@ async function run() {
 			},
 			// the game files go into the engine's file system before it runs (canOwn: the file is the array, not a copy of it)
 			preRun: [(module) => {
-				module.FS.mkdirTree('/baseq2');
-				for (const [name, bytes] of files) module.FS.createDataFile('/baseq2', name, bytes, true, false, true);
+				for (const [name, bytes] of files) {                   // ('video/ntro.cin' goes into baseq2/video)
+					const slash = name.lastIndexOf('/'), folder = slash < 0 ? '/baseq2' : `/baseq2/${name.slice(0, slash)}`;
+					module.FS.mkdirTree(folder);
+					module.FS.createDataFile(folder, name.slice(slash + 1), bytes, true, false, true);
+				}
 				files.clear();
 			}],
 			exportFile,

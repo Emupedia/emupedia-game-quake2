@@ -57,6 +57,12 @@
 @keyframes cursor-turn { to { background-position-x: calc(var(--u) * -360); } }
 .landing .menu .note { color: #7d7771; text-shadow: 0 1px 0 #000; }
 
+/* the cinematics are downloaded too when this is ticked */
+.landing .extra { display: flex; align-items: center; gap: calc(var(--u) * 8); margin: calc(var(--u) * 20) 0 0; cursor: pointer; color: #a59f98; text-shadow: 0 1px 0 #000; }
+.landing .extra input { margin: 0; width: calc(var(--u) * 11); height: calc(var(--u) * 11); accent-color: #b8a07a; cursor: inherit; }
+.landing .extra .note { margin-left: calc(var(--u) * 6); }
+.landing.busy .extra { opacity: .55; pointer-events: none; }
+
 /* the loading line, over the landing page while the game files come */
 .landing ~ #loader:not([hidden]) { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; background: linear-gradient(transparent, #000d 55%); padding-top: 48px; }
 .landing ~ #loader .status { padding-top: 0; color: #b1b1b1; }
