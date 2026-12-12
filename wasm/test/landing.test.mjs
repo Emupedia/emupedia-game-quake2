@@ -47,25 +47,28 @@ function makeDocument() {
 const textOf = (node) => (typeof node === 'string' ? node : node.textContent + (node.children ?? []).map(textOf).join(''));
 
 test('every name has the first letter of it that is not another\'s as its hotkey', () => {
-	const keys = hotkeysOf(['Quake II', 'Ground Zero', 'The Reckoning', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
-	assert.deepEqual(keys.map((k) => k.key), ['q', 'g', 't', 'd', 'c', 'a']);
-	assert.deepEqual(keys.map((k) => k.at), [0, 0, 0, 0, 0, 1], 'Capture the Flag has C taken: its A is the next');
+	const keys = hotkeysOf(['Quake II', 'Mission Pack 1', 'Mission Pack 2', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
+	assert.deepEqual(keys.map((k) => k.key), ['q', 'm', 'i', 'd', 'c', 'a']);
+	assert.deepEqual(keys.map((k) => k.at), [0, 0, 1, 0, 0, 1], 'the second pack has M taken: its I is the next, and Capture the Flag has C taken: its A is');
 	assert.equal(hotkeysOf(['--', 'a'])[0], null, 'a name with no letter has none');
 });
 
 test('the entries: the game and its mission packs can be started, the multiplayer modes are grayed with their reasons, and nothing is named twice', () => {
 	assert.equal(ENTRIES[0].id, 'quake2');
 	assert.ok(!ENTRIES[0].disabled && ENTRIES[0].bytes === TOTAL_BYTES, 'the game is the one that starts, and has its download size');
-	assert.deepEqual(ENTRIES.slice(1).map((e) => e.name), ['Ground Zero', 'The Reckoning', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
+	assert.deepEqual(ENTRIES.slice(1).map((e) => e.name), ['Mission Pack 1', 'Mission Pack 2', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
+	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.id), ['xatrix', 'rogue'], 'in the order they came out: The Reckoning, then Ground Zero');
+	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.about), ['The Reckoning', 'Ground Zero'], 'the name of each is beside its tag');
 	assert.ok(ENTRIES.every((e) => e.title));
 	assert.ok(ENTRIES.slice(1, 3).every((e) => !e.disabled && e.bytes > TOTAL_BYTES), 'a mission pack is started like the game, and takes the game with it');
-	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.bytes), [gameBytes('rogue'), gameBytes('xatrix')]);
+	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.bytes), [gameBytes('xatrix'), gameBytes('rogue')]);
 	assert.ok(ENTRIES.slice(3).every((e) => e.disabled), 'each of the multiplayer modes says why it cannot start');
 	assert.equal(new Set(ENTRIES.map((e) => e.id)).size, ENTRIES.length);
 	assert.equal(new Set(ENTRIES.map((e) => e.name)).size, ENTRIES.length);
 	assert.ok(ENTRIES.every((e) => GROUPS[e.group]), 'each is in a group that has a name');
 	assert.equal(noteOf(ENTRIES[0]), `The full game (${sizeLabel(TOTAL_BYTES)})`);
-	assert.equal(noteOf(ENTRIES[1]), `Mission pack (${sizeLabel(gameBytes('rogue'))})`);
+	assert.equal(noteOf(ENTRIES[1]), `The Reckoning (${sizeLabel(gameBytes('xatrix'))})`);
+	assert.equal(noteOf(ENTRIES[2]), `Ground Zero (${sizeLabel(gameBytes('rogue'))})`);
 	assert.equal(noteOf(ENTRIES[3]), 'Multiplayer is coming later');
 });
 
@@ -105,7 +108,7 @@ test('the landing page lists the entries in their groups, starts the game on a c
 	let finish;
 	const landing = createLanding({ document, root, entries: ENTRIES, start: (id) => { started.push(id); return new Promise((resolve) => { finish = resolve; }); } });
 	const items = menu.children.map((li) => li.className === 'group' ? `[${li.textContent}]` : li.children[0].dataset.id);
-	assert.deepEqual(items, ['[The game]', 'quake2', '[Mission packs]', 'rogue', 'xatrix', '[Multiplayer]', 'deathmatch', 'coop', 'ctf']);
+	assert.deepEqual(items, ['[The game]', 'quake2', '[Mission packs]', 'xatrix', 'rogue', '[Multiplayer]', 'deathmatch', 'coop', 'ctf']);
 	const button = (id) => menu.querySelector(`button[data-id="${id}"]`);
 	assert.ok(['quake2', 'rogue', 'xatrix'].every((id) => !button(id).disabled) && ['deathmatch', 'coop', 'ctf'].every((id) => button(id).disabled));
 
@@ -130,6 +133,23 @@ test('the landing page lists the entries in their groups, starts the game on a c
 	assert.ok(root.hidden);
 	document.press({ key: 'q', preventDefault() {} });
 	assert.deepEqual(started, ['quake2'], 'with the landing page gone the hotkeys do nothing');
+});
+
+test('the page is told which entry is the chosen one: the game at first, then the one the pointer is on', () => {
+	const document = makeDocument();
+	const root = document.element('main');
+	const menu = document.element('ul');
+	menu.className = 'menu';
+	root.append(menu);
+	const told = [];
+	createLanding({ document, root, entries: ENTRIES, start: () => new Promise(() => {}), onSelect: (id) => told.push(id) });
+	assert.deepEqual(told, ['quake2'], 'once at first, as the menu is made');
+	const over = (id) => menu.dispatch('mouseover', { target: { closest: () => menu.querySelector(`button[data-id="${id}"]`) } });
+	over('rogue');
+	over('rogue');
+	over('ctf');
+	over('xatrix');
+	assert.deepEqual(told, ['quake2', 'rogue', 'xatrix'], 'when it changes, and not for the same one again or for an entry that cannot be chosen');
 });
 
 test('a mission pack is started by a click on its tag, with its own id', () => {

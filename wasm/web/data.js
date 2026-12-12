@@ -41,7 +41,7 @@ export const MUSIC = [
 ];
 
 // The music of the mission packs: the tracks 12 to 21, in the same folder. The engine takes the tracks of Ground Zero as the ones that follow those of the game (a map's CD track 2 to 11 is the file
-// 12 to 21: `getMappedGOGtrack` in src/client/sound/ogg.c), and The Reckoning's maps ask for a mix of them and of the game's. The page loads them when it starts a mission pack
+// 12 to 21: `getMappedGOGtrack` in src/client/sound/ogg.c), and The Reckoning's maps ask for a mix of them and of the game's (musicOf). The page loads them with the music, when a mission pack is chosen
 export const MUSIC_PACKS = [
 	{ name: 'music/track12.ogg', bytes: 4108392, sha256: '02baa174044b321fba4e659556099c85d9acdf3f19e2aef85b055cf2c3eb5f98' },
 	{ name: 'music/track13.ogg', bytes: 5434228, sha256: '6ca583b0908cbae89549405fc9d0d7c99bb3ee773ac7fa18e5ab25979a925168' },
@@ -70,10 +70,45 @@ export const CINEMATICS = [
 	{ name: 'video/ntro.cin', bytes: 82836235, sha256: '5d0d3cbccbc21542192af7ff573929a795385963740124e9301b1f64a9d89df3' }
 ];
 
+// The cinematics of the mission packs, from the video folder of each (their default.cfg and maps name them: the intro, the logo, and the end of each unit). A pack is played with the folder of the
+// game behind it, and its default.cfg names the logo of id (idlog.cin) as well: Ground Zero's folder has not got it, the game's has (The Reckoning's has its own copy of the same file)
+export const PACK_CINEMATICS = [
+	{ game: 'rogue', name: 'video/logo.cin', bytes: 3157924, sha256: '46e5e35c19fb7197e6654947a51a34b9791ccbf3c19938cf92f9b30cdf3f1463' },
+	{ game: 'rogue', name: 'video/rend.cin', bytes: 22580919, sha256: 'a9c1273698b885204515fda6012d506c9e464bcf402f06e81bb4340b582fbf9c' },
+	{ game: 'rogue', name: 'video/reu1_.cin', bytes: 13926931, sha256: '4bd1f0ba3077058a92452a121f66c53096c755562a934b1b70c91f6327e7e67a' },
+	{ game: 'rogue', name: 'video/reu2_.cin', bytes: 12118957, sha256: '2f8c5f6250f0ebcd324802c679f3a1263084d45848e307d9dcb9a002eff30a63' },
+	{ game: 'rogue', name: 'video/reu3_.cin', bytes: 12172697, sha256: '1745946f985c99d5083241e3040f7bf140bf7899dc4ebd2f3fda7a7502e1c807' },
+	{ game: 'rogue', name: 'video/reu4_.cin', bytes: 14809635, sha256: '96bbda35b8a4848927d2b7aef98a7394a35e5da3670654655501cdb74ae12596' },
+	{ game: 'rogue', name: 'video/rintro.cin', bytes: 38434032, sha256: 'eef48468f1b5add599e9592dbbafd6fe9f167a847e041ab3095198ca142ce98b' },
+	{ game: 'xatrix', name: 'video/idlog.cin', bytes: 3159828, sha256: 'd5177f538be17641ef97d5d0d9cb5deb80954447d430789858acc32c1c6c0c43' },
+	{ game: 'xatrix', name: 'video/logo.cin', bytes: 4704610, sha256: '8fee550d00fa096db73daf2afd4e9ee3b21686d2802eec449caa2beca4d5bdd0' },
+	{ game: 'xatrix', name: 'video/xin.cin', bytes: 13226649, sha256: '38fb86dc357149499368bfc04c26c7a8df34f22bf76551354f7c06aa43a935de' },
+	{ game: 'xatrix', name: 'video/xout.cin', bytes: 11194445, sha256: '0f75545e3cda716d8fd4e5ea096130f0c0c939a1baef7c22990a05fa1a22c5f4' },
+	{ game: 'xatrix', name: 'video/xu1.cin', bytes: 18476149, sha256: '732105821ff8cf4f8660416527c76a3b4cf7475d3761be3f321a4370fa380c79' },
+	{ game: 'xatrix', name: 'video/xu2.cin', bytes: 14513573, sha256: 'c09da7ff5ca6fe1b180ac08fd355e2a2d85fb794f0967d3a7e9ebf3847f2c684' },
+	{ game: 'xatrix', name: 'video/xu3.cin', bytes: 9192461, sha256: 'cd3468ed2b625dcf0f77fe870e51129d23c9e9de5bd6b860579572f677de7234' },
+	{ game: 'xatrix', name: 'video/xu4.cin', bytes: 14874670, sha256: 'c8fe12339d0e22e4177b2ffc42efdd0228fd1adf174f8ad5670d2f388f9fcd5e' }
+];
+
 const sum = (files) => files.reduce((total, file) => total + file.bytes, 0);
+
+/** The cinematics of a mission pack: the ones of its own folder, and the logo of id from the game's where its folder has not got one. */
+export const cinematicsOf = (game) => {
+	const own = PACK_CINEMATICS.filter((file) => file.game === game);
+	return [...CINEMATICS.filter((file) => file.name === 'video/idlog.cin' && !own.some((o) => o.name === file.name)), ...own];
+};
 export const MUSIC_BYTES = sum(MUSIC);
-export const TOTAL_BYTES = sum(PAKS) + MUSIC_BYTES;                    // the game: its PAKs and its music (the cinematics are more)
+export const TOTAL_BYTES = sum(PAKS);                                  // the game: its PAKs (the music and the cinematics are more, and the player can leave them out)
 export const CINEMATICS_BYTES = sum(CINEMATICS);
+
+/**
+ * The music a game plays. The game's own is the tracks 2 to 11. Ground Zero's maps ask for the same CD tracks and the engine takes them as the files 12 to 21 (`getMappedGOGtrack` in
+ * src/client/sound/ogg.c): it plays none of the game's. The Reckoning's maps ask for a mix of both.
+ */
+export const musicOf = (game = null) => (game === 'rogue' ? MUSIC_PACKS : game ? [...MUSIC, ...MUSIC_PACKS] : MUSIC);
+
+/** What the music adds to the download, for the game or for a mission pack: bytes. */
+export const musicBytes = (game = null) => sum(musicOf(game));
 
 const CACHE = 'emupedia-quake2-data';
 
@@ -164,21 +199,26 @@ export async function loadPak(file, onBytes, { fetchFn = globalThis.fetch.bind(g
 export const pathOf = (file) => `${file.game ?? 'baseq2'}/${file.name}`;
 
 /**
- * The files to load, in order: the PAKs and the music of the game, then those of the mission pack that is to be played (`game`: 'rogue' or 'xatrix'; a pack is played with the baseq2 folder behind
- * it, and has the music that follows the game's), then the cinematics when asked for.
+ * The files to load, in order: the PAKs of the game, the PAK of the mission pack that is to be played (`game`: 'rogue' or 'xatrix'; a pack is played with the baseq2 folder behind it), then the
+ * music when asked for (musicOf), then the cinematics when asked for: the game's, or those of the pack (cinematicsOf; the game's other cinematics are not played in a pack). The game plays
+ * without either: it finds no track, or skips a cinematic that is not there.
  */
-export const filesToLoad = ({ cinematics = false, game = null } = {}) => [
-	...PAKS, ...MUSIC,
-	...(game ? [...MUSIC_PACKS, ...EXTRA_GAMES.filter((file) => file.game === game)] : []),
-	...(cinematics ? CINEMATICS : [])
+export const filesToLoad = ({ cinematics = false, music = false, game = null } = {}) => [
+	...PAKS,
+	...(game ? EXTRA_GAMES.filter((file) => file.game === game) : []),
+	...(music ? musicOf(game) : []),
+	...(cinematics ? (game ? cinematicsOf(game) : CINEMATICS) : [])
 ];
 
-/** What it takes to download the game, or the mission pack with the game behind it, with no cinematics: bytes. */
+/** What it takes to download the game, or the mission pack with the game behind it, with no music and no cinematics: bytes. */
 export const gameBytes = (game = null) => sum(filesToLoad({ game }));
 
+/** What the cinematics add to that, for the game or for a mission pack: bytes. */
+export const cinematicsBytes = (game = null) => sum(game ? cinematicsOf(game) : CINEMATICS);
+
 /** Every file, in order: Map of its path in the engine's file system (as pathOf gives it) to its bytes. onProgress(loaded, total) counts bytes over all of them. */
-export async function loadPaks(onProgress, options, { cinematics = false, game = null } = {}) {
-	const list = filesToLoad({ cinematics, game }), total = sum(list);
+export async function loadPaks(onProgress, options, { cinematics = false, music = false, game = null } = {}) {
+	const list = filesToLoad({ cinematics, music, game }), total = sum(list);
 	const files = new Map();
 	let loaded = 0;
 	for (const file of list) {

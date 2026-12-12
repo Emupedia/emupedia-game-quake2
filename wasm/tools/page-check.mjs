@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { MUSIC } from '../web/data.js';
+import { cinematicsBytes, MUSIC, musicBytes } from '../web/data.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -80,11 +80,29 @@ try {
 	await chrome.navigate(landingUrl);
 	await chrome.waitFor("!!document.querySelector('#landing .menu button')", 60000, 'the landing page');
 	const listed = await json("[...document.querySelectorAll('#landing .menu li')].map((li) => li.className === 'group' ? { group: li.textContent } : { name: li.querySelector('.name').textContent, hot: li.querySelector('.hot')?.textContent, disabled: li.querySelector('button').disabled, note: li.querySelector('.note')?.textContent })");
-	check(JSON.stringify(listed.map((e) => e.group ?? e.name)) === JSON.stringify(['The game', 'Quake II', 'Mission packs', 'Ground Zero', 'The Reckoning', 'Multiplayer', 'Deathmatch', 'Cooperative', 'Capture the Flag']), 'the landing page lists the game, the mission packs and the multiplayer modes', listed.map((e) => e.group ?? e.name).join(', '));
+	check(JSON.stringify(listed.map((e) => e.group ?? e.name)) === JSON.stringify(['The game', 'Quake II', 'Mission packs', 'Mission Pack 1', 'Mission Pack 2', 'Multiplayer', 'Deathmatch', 'Cooperative', 'Capture the Flag']), 'the landing page lists the game, the mission packs (numbered, in the order they came out) and the multiplayer modes', listed.map((e) => e.group ?? e.name).join(', '));
 	const entries = listed.filter((e) => e.name);
 	check(entries.slice(0, 3).every((e) => !e.disabled) && entries.slice(3).every((e) => e.disabled && /coming later/.test(e.note)), 'Quake II and its two mission packs can be started, and the multiplayer modes say that they are coming', entries.map((e) => `${e.name}${e.disabled ? ' (grayed)' : ''}`).join(', '));
-	check(/^Mission pack \(\d{3}\.\d MB\)$/.test(entries[1].note) && /^Mission pack \(\d{3}\.\d MB\)$/.test(entries[2].note), 'a mission pack says what it takes to download, the game with it', `${entries[1].note}, ${entries[2].note}`);
-	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QGTDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
+	check(/^The Reckoning \(\d{3}\.\d MB\)$/.test(entries[1].note) && /^Ground Zero \(\d{3}\.\d MB\)$/.test(entries[2].note), 'a mission pack says its name and what it takes to download, the game with it', `${entries[1].note}, ${entries[2].note}`);
+	// the box of the cinematics says what they come to for the chosen entry: the game's, or the mission pack's own
+	const cinematicsNote = () => chrome.evaluate("document.getElementById('cinematics-size').textContent");
+	const pointAt = (id) => chrome.evaluate(`document.querySelector('#landing .menu button[data-id=${id}]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+	const wanted = (game) => `${(cinematicsBytes(game) / 1e6).toFixed(1)} MB more to download`;
+	const notes = [await cinematicsNote()];
+	await pointAt('xatrix'); notes.push(await cinematicsNote());
+	await pointAt('rogue'); notes.push(await cinematicsNote());
+	await pointAt('quake2'); notes.push(await cinematicsNote());
+	check(JSON.stringify(notes) === JSON.stringify([wanted(null), wanted('xatrix'), wanted('rogue'), wanted(null)]), 'the box says what the cinematics come to for the chosen entry: the game\'s, Mission Pack 1\'s (The Reckoning), Mission Pack 2\'s (Ground Zero)', notes.join(' | '));
+	// and the box of the music, which is ticked at first like the other, says what the music comes to: the game's tracks, Ground Zero's, and The Reckoning's (both)
+	const musicNote = () => chrome.evaluate("document.getElementById('music-size').textContent");
+	const wantedMusic = (game) => `${(musicBytes(game) / 1e6).toFixed(1)} MB more to download`;
+	const musicNotes = [await musicNote()];
+	await pointAt('xatrix'); musicNotes.push(await musicNote());
+	await pointAt('rogue'); musicNotes.push(await musicNote());
+	await pointAt('quake2'); musicNotes.push(await musicNote());
+	check(JSON.stringify(musicNotes) === JSON.stringify([wantedMusic(null), wantedMusic('xatrix'), wantedMusic('rogue'), wantedMusic(null)]), 'the Music box says what the music comes to for the chosen entry', musicNotes.join(' | '));
+	check(await chrome.evaluate("(() => { const m = document.getElementById('music'), c = document.getElementById('cinematics'); return m.checked && m.getBoundingClientRect().width > 0 && m.getBoundingClientRect().top < c.getBoundingClientRect().top; })()"), 'the Music box is there, ticked, above the Cinematics box');
+	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QMIDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
 		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
 		// in, with the game's ring turning beside it; and the plaque and the ring are pictures that came
 		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 30000, 'the tags drawn');
@@ -124,7 +142,7 @@ try {
 	const letters = (text) => text.replace(/…/g, '...').replace(/\s/g, '').length;
 	check(fonts.notes.length === 6 && fonts.notes.every(([text, count, white]) => count === letters(text) && white), 'every note is drawn with the game\'s white characters, one for each letter', JSON.stringify(fonts.notes.map((n) => n.slice(0, 2))));
 	check(fonts.groups.length === 3 && fonts.groups.every(([text, count, green]) => count === letters(text) && green), 'and every heading with its green ones', JSON.stringify(fonts.groups.map((n) => n.slice(0, 2))));
-	check(fonts.box.length === 2 && fonts.box[0][0] === 'Cinematics' && fonts.box[0][1] && !fonts.box[1][1], 'the box says Cinematics in green and what it comes to in white', JSON.stringify(fonts.box));
+	check(fonts.box.length === 4 && fonts.box[0][0] === 'Music' && fonts.box[2][0] === 'Cinematics' && fonts.box[0][1] && fonts.box[2][1] && !fonts.box[1][1] && !fonts.box[3][1], 'the boxes say Music and Cinematics in green and what each comes to in white', JSON.stringify(fonts.box));
 	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));
 	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end
 	await chrome.waitFor("document.getElementById('loader').classList.contains('slider-ready')", 30000, 'the slider drawn');
@@ -627,15 +645,16 @@ try {
 	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
 	await sleep(2000);
 
-	// The music (music/track02.ogg to track11.ogg, the CD tracks that the maps ask for, named as the rerelease names them) is loaded with the PAKs, the engine finds the tracks by those names, and a
-	// level plays the track it asks for: base1 asks for 9. This build starts with ogg_enable 0 (it had no music) and a game that was played keeps that in its config.cfg: the page switches the music
-	// on the first time that it starts the game with the music there (the note quake2.music), and never again, so that what the player does in the game's Sound menu stays
+	// The music (music/track02.ogg to track11.ogg, the CD tracks that the maps ask for, named as the rerelease names them) is loaded with the PAKs when its box is ticked (it is, at first), the engine
+	// finds the tracks by those names, and a level plays the track it asks for: base1 asks for 9. This build starts with ogg_enable 0 (it had no music) and a game that was played keeps that in its
+	// config.cfg: the page switches the music on the first time that it starts the game with the music there (the note quake2.oggon), and never again, so that what the player does in the game's
+	// Sound menu stays
 	say('the music');
 	const trackSizes = await json("(() => { const FS = window.__quake2.module.FS; return [2,3,4,5,6,7,8,9,10,11].map((n) => { try { return FS.stat('/baseq2/music/track' + String(n).padStart(2, '0') + '.ogg').size; } catch { return null; } }); })()");
 	check(JSON.stringify(trackSizes) === JSON.stringify(MUSIC.map((m) => m.bytes)), 'the ten tracks of the music are in the game\'s music folder, as the rerelease names them', trackSizes.join(','));
 	const cvarNow = (name) => chrome.evaluate(`window.__quake2.engine.cvar('${name}')`);
 	const typed = async (line, wait = 500) => { const from = chrome.logs.length; await chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`); await sleep(wait); return chrome.logs.slice(from).join('\n'); };
-	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.music')") === '1', 'the first start of a browser has the music on, and notes it', `ogg_enable ${await cvarNow('ogg_enable')}`);
+	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.oggon')") === '1', 'the first start of a browser has the music on, and notes it', `ogg_enable ${await cvarNow('ogg_enable')}`);
 	const trackList = await typed('ogg info');
 	check([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].every((n) => new RegExp(`- ${String(n).padStart(2, '0')} \\S*baseq2/music/track${String(n).padStart(2, '0')}\\.ogg`).test(trackList)) && /Total: 12 Ogg/.test(trackList), 'the engine finds the ten tracks by those names', trackList.replace(/\s+/g, ' ').slice(0, 160));
 	check(!chrome.logs.some((l) => /No Ogg Vorbis music/.test(l)), 'and does not say that it has none');
@@ -661,19 +680,34 @@ try {
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with the music left off');
 	await sleep(6000);
 	check(await cvarNow('ogg_enable') === 0, 'a start with the music left off in the Sound menu keeps it off', `ogg_enable ${await cvarNow('ogg_enable')}`);
-	await chrome.evaluate("localStorage.removeItem('quake2.music')");
+	await chrome.evaluate("localStorage.removeItem('quake2.oggon')");
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine of a game played before the music');
 	await sleep(6000);
-	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.music')") === '1', 'a game with ogg_enable 0 in its config and no note has the music switched on, and the note is made', `ogg_enable ${await cvarNow('ogg_enable')}`);
+	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.oggon')") === '1', 'a game with ogg_enable 0 in its config and no note has the music switched on, and the note is made', `ogg_enable ${await cvarNow('ogg_enable')}`);
 	await chrome.evaluate("window.__quake2.engine.command('map base1')");
 	await sleep(6000);
 	check(/Playing file 9/.test(await typed('ogg info')), 'and it plays');
+	// with the Music box left unticked (the page remembers it) no track is downloaded: the game runs with no music in its folder
+	say('the music left out');
+	await chrome.evaluate("localStorage.setItem('quake2.music', '0')");
+	const loggedBefore = chrome.logs.length;
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with no music');
+	await sleep(6000);
+	const bare = await json("(() => { const FS = window.__quake2.module.FS; return { folder: FS.analyzePath('/baseq2/music').exists, pak: FS.analyzePath('/baseq2/pak0.pak').exists && FS.stat('/baseq2/pak0.pak').size }; })()");
+	check(!bare.folder && bare.pak === 183997730, 'the Music box left unticked: no track is in the game\'s folder, and the PAKs are', JSON.stringify(bare));
+	await chrome.evaluate("window.__quake2.engine.command('map base1')");
+	await sleep(6000);
+	const quiet = chrome.logs.slice(loggedBefore).filter((l) => /Aborted|ERROR/.test(l));
+	check(!(await chrome.evaluate('document.body.innerText')).includes('Quake II stopped') && quiet.length === 0 && !/Playing file/.test(await typed('ogg info')), 'the game runs, and plays no music', quiet.slice(0, 2).join(' | '));
+	await chrome.evaluate("localStorage.setItem('quake2.music', '1')");
 
 	// The mission packs: the page loads the pack's own PAK (rogue/pak0.pak, xatrix/pak0.pak) and the music that follows the game's with the game, the engine opens the game code of the pack
 	// (game_rogue.wasm, game_xatrix.wasm: `+set game rogue`), a level of the pack runs with a track of its music, and a saved game goes into the folder of the pack (the page lists and exports it there)
-	for (const [pack, map, size] of [['rogue', 'rmine1', 109117652], ['xatrix', 'xswamp', 93310499]]) {
+	for (const [pack, map, size] of [['xatrix', 'xswamp', 93310499], ['rogue', 'rmine1', 109117652]]) {
 		say(`the mission pack ${pack}`);
 		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
 		await sleep(1000);
@@ -718,6 +752,21 @@ try {
 	await sleep(5000);
 	check(await chrome.evaluate('window.__sawCin'), 'the game opens a cinematic and plays it (map idlog.cin)');
 	await chrome.evaluate("clearInterval(window.__cinWatch)");
+	// the mission packs have cinematics of their own (the video folder of each; Ground Zero plays the logo of id from the game's): they come with the pack when the box is ticked, and the game's others do not
+	for (const [pack, play, own, shared] of [['xatrix', 'xin.cin', 8, false], ['rogue', 'logo.cin', 7, true]]) {
+		say(`the cinematics of the mission pack ${pack}`);
+		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
+		await sleep(1000);
+		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack} with its cinematics`);
+		await sleep(9000);
+		const videos = await json(`(() => { const FS = window.__quake2.module.FS, list = (d) => { try { return FS.readdir(d).filter((n) => /\\.cin$/.test(n)); } catch { return null; } }; return { own: list('/${pack}/video'), game: list('/baseq2/video') }; })()`);
+		check(videos.own?.length === own && (shared ? videos.game?.join() === 'idlog.cin' : !videos.game?.length), `${pack}: its ${own} cinematics are in its video folder${shared ? ', and the logo of id in the game\'s' : ', and none of the game\'s'}`, JSON.stringify(videos));
+		await chrome.evaluate(`window.__sawCin = false; window.__cinWatch = setInterval(() => { const FS = window.__quake2.module.FS; if (FS.streams.some((s) => s && /${pack}\\/video\\/${play.replace('.', '\\.')}$/.test(s.path || ''))) window.__sawCin = true; }, 25)`);
+		await chrome.evaluate(`window.__quake2.engine.command('map ${play}')`);
+		await sleep(5000);
+		check(await chrome.evaluate('window.__sawCin'), `${pack}: the game opens ${play} of the pack and plays it`);
+		await chrome.evaluate('clearInterval(window.__cinWatch)');
+	}
 	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
 	await chrome.navigate(pageUrl);
 	await sleep(1000);

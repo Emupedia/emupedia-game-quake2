@@ -5,9 +5,10 @@ import { groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from './l
 
 /**
  * root: the element of the landing page (it has the list, .menu). entries: as games.js has them. start(id): what choosing an entry does (a promise: the entries are grayed until it is over, and
- * whoever calls it says when the landing is to go with hide()). Returns { hide(), show(), busy(on) }.
+ * whoever calls it says when the landing is to go with hide()). onSelect(id): called when the chosen entry (the one that is pressed in, and that Enter starts) is another, and once at first. Returns
+ * { hide(), show(), busy(on) }.
  */
-export function createLanding({ document, root, entries, start }) {
+export function createLanding({ document, root, entries, start, onSelect = () => {} }) {
 	const menu = root.querySelector('.menu');
 	const hotkeys = hotkeysOf(entries.map((entry) => entry.name));
 	let group = null;
@@ -47,6 +48,7 @@ export function createLanding({ document, root, entries, start }) {
 		selected?.classList.toggle('sel', false);
 		selected = button;
 		button.classList.toggle('sel', true);
+		onSelect(button.dataset.id);
 	};
 	select(buttons().find(choosable));
 	const point = (event) => {

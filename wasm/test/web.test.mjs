@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { CINEMATICS, CINEMATICS_BYTES, DATA_BASE, DATA_ROOT, EXTRA_GAMES, filesToLoad, gameBytes, loadPak, loadPaks, MUSIC, MUSIC_BYTES, MUSIC_PACKS, PAKS, pathOf, piecesOf, TOTAL_BYTES } from '../web/data.js';
+import { CINEMATICS, CINEMATICS_BYTES, cinematicsBytes, cinematicsOf, DATA_ROOT, EXTRA_GAMES, filesToLoad, gameBytes, loadPak, loadPaks, MUSIC, MUSIC_BYTES, MUSIC_PACKS, musicBytes, musicOf, PACK_CINEMATICS, PAKS, pathOf, piecesOf, TOTAL_BYTES } from '../web/data.js';
 import { forgetEverything, quake2Shell, SAVES_DB } from '../web/shell-config.js';
 
 // a response whose body arrives in parts, as a download does
@@ -64,35 +64,45 @@ test('a browser with no Cache Storage still gets the file', async () => {
 	assert.equal(bytes.length, 40);
 });
 
-test('every file is loaded, in the order the engine reads them, and the progress counts all of them', async () => {
-	const order = [], last = [];
-	const pieces = new Map([...PAKS, ...MUSIC].flatMap((p) => piecesOf(p)).map((p) => [p.url, p.bytes]));
-	const files = await loadPaks((loaded, total) => last.push([loaded, total]), { subtle: null, caches: undefined, fetchFn: async (url) => {
-		const name = url.slice(DATA_BASE.length);
-		order.push(name);
-		return download(new Uint8Array(pieces.get(name)), { piece: 1 << 24 });
-	} });
-	const music = MUSIC.map((m) => m.name);
-	assert.deepEqual(order, ['pak0.pak.000', 'pak0.pak.001', 'pak1.pak', 'pak2.pak', ...music], 'pak0.pak comes in its two parts, pak1.pak and pak2.pak under the names of the game, and the music follows the PAKs');
-	assert.deepEqual([...files.keys()], ['baseq2/pak0.pak', 'baseq2/pak1.pak', 'baseq2/pak2.pak', ...music.map((name) => `baseq2/${name}`)], 'each file by its path in the engine\'s file system');
-	assert.deepEqual([...files.values()].map((b) => b.length), [...PAKS, ...MUSIC].map((p) => p.bytes));
-	assert.deepEqual(last.at(-1), [TOTAL_BYTES, TOTAL_BYTES]);
-});
-
-test('a mission pack is loaded with the game behind it, the music that follows the game\'s, and its own PAK from the folder of its game', async () => {
-	const asked = [];
-	const pieces = new Map([...PAKS, ...MUSIC, ...MUSIC_PACKS, ...EXTRA_GAMES].flatMap((f) => piecesOf(f).map((p) => [`${f.game ?? 'baseq2'}/${p.url}`, p.bytes])));
-	const files = await loadPaks(() => {}, { subtle: null, caches: undefined, fetchFn: async (url) => {
+// every file of the tables, by the path of its url (as the page asks for it), served with the right length
+const served_ = (asked) => {
+	const pieces = new Map([...PAKS, ...MUSIC, ...MUSIC_PACKS, ...CINEMATICS, ...PACK_CINEMATICS, ...EXTRA_GAMES].flatMap((f) => piecesOf(f).map((p) => [`${f.game ?? 'baseq2'}/${p.url}`, p.bytes])));
+	return { subtle: null, caches: undefined, fetchFn: async (url) => {
 		const path = url.slice(DATA_ROOT.length);
 		asked.push(path);
 		return download(new Uint8Array(pieces.get(path)), { piece: 1 << 24 });
-	} }, { game: 'rogue' });
-	assert.deepEqual(asked.slice(0, 6), ['baseq2/pak0.pak.000', 'baseq2/pak0.pak.001', 'baseq2/pak1.pak', 'baseq2/pak2.pak', 'baseq2/music/track02.ogg', 'baseq2/music/track03.ogg']);
-	assert.ok(asked.includes('rogue/pak0.pak.000') && asked.includes('rogue/pak0.pak.001') && !asked.some((p) => p.startsWith('xatrix/') || p.startsWith('ctf/')), 'the PAK of the pack, and no other pack\'s');
-	assert.ok(['baseq2/music/track12.ogg', 'baseq2/music/track21.ogg'].every((p) => asked.includes(p)), 'the music of the packs');
+	} };
+};
+
+test('the game\'s PAKs are loaded in the order the engine reads them, with nothing else unless asked, and the progress counts all of them', async () => {
+	const asked = [], last = [];
+	const files = await loadPaks((loaded, total) => last.push([loaded, total]), served_(asked));
+	assert.deepEqual(asked, ['baseq2/pak0.pak.000', 'baseq2/pak0.pak.001', 'baseq2/pak1.pak', 'baseq2/pak2.pak'], 'pak0.pak comes in its two parts, pak1.pak and pak2.pak under the names of the game, and no music and no cinematics');
+	assert.deepEqual([...files.keys()], ['baseq2/pak0.pak', 'baseq2/pak1.pak', 'baseq2/pak2.pak'], 'each file by its path in the engine\'s file system');
+	assert.deepEqual([...files.values()].map((b) => b.length), PAKS.map((p) => p.bytes));
+	assert.deepEqual(last.at(-1), [TOTAL_BYTES, TOTAL_BYTES]);
+});
+
+test('the music follows the PAKs when it is asked for, and the progress counts it', async () => {
+	const asked = [], last = [];
+	const files = await loadPaks((loaded, total) => last.push([loaded, total]), served_(asked), { music: true });
+	assert.deepEqual(asked, ['baseq2/pak0.pak.000', 'baseq2/pak0.pak.001', 'baseq2/pak1.pak', 'baseq2/pak2.pak', ...MUSIC.map((m) => `baseq2/${m.name}`)]);
+	assert.deepEqual([...files.keys()].slice(3), MUSIC.map((m) => `baseq2/${m.name}`));
+	assert.deepEqual(last.at(-1), [TOTAL_BYTES + MUSIC_BYTES, TOTAL_BYTES + MUSIC_BYTES]);
+});
+
+test('a mission pack is loaded with the game behind it and its own PAK from the folder of its game, and the music that it plays when asked', async () => {
+	const asked = [];
+	const files = await loadPaks(() => {}, served_(asked), { game: 'rogue' });
+	assert.deepEqual(asked, ['baseq2/pak0.pak.000', 'baseq2/pak0.pak.001', 'baseq2/pak1.pak', 'baseq2/pak2.pak', 'rogue/pak0.pak.000', 'rogue/pak0.pak.001'], 'the PAK of the pack, and no other pack\'s, and no music unless asked');
 	assert.equal(files.get('rogue/pak0.pak').length, 109117652, 'whole, under the name of its folder: the baseq2 one is another file');
 	assert.equal(files.get('baseq2/pak0.pak').length, 183997730);
-	assert.equal(files.size, PAKS.length + MUSIC.length + MUSIC_PACKS.length + 1);
+	const withMusic = [];
+	await loadPaks(() => {}, served_(withMusic), { game: 'rogue', music: true });
+	assert.deepEqual(withMusic.slice(6), MUSIC_PACKS.map((m) => `baseq2/${m.name}`), 'Ground Zero plays the tracks 12 to 21 and none of the game\'s');
+	const reckoning = [];
+	await loadPaks(() => {}, served_(reckoning), { game: 'xatrix', music: true });
+	assert.deepEqual(reckoning.slice(5), [...MUSIC, ...MUSIC_PACKS].map((m) => `baseq2/${m.name}`), 'The Reckoning plays a mix of both');
 });
 
 // a file of 40 bytes in two parts (of 25 and 15), as pak0.pak is in two
@@ -150,18 +160,20 @@ test('pieces whose lengths are not the file\'s are a mistake of the table, which
 });
 
 test('the table: the pieces make the files, and the names are the engine\'s', () => {
-	for (const file of [...PAKS, ...MUSIC, ...MUSIC_PACKS, ...CINEMATICS]) {
+	for (const file of [...PAKS, ...MUSIC, ...MUSIC_PACKS, ...CINEMATICS, ...PACK_CINEMATICS]) {
 		const pieces = piecesOf(file);
 		assert.equal(pieces.reduce((n, p) => n + p.bytes, 0), file.bytes, file.name);
 		assert.match(file.sha256, /^[0-9a-f]{64}$/, file.name);
 	}
 	assert.deepEqual(PAKS.map((p) => p.name), ['pak0.pak', 'pak1.pak', 'pak2.pak']);
-	assert.equal(new Set([...PAKS, ...MUSIC, ...MUSIC_PACKS, ...CINEMATICS, ...EXTRA_GAMES].flatMap((f) => piecesOf(f).map((p) => `${f.game ?? 'baseq2'}/${p.url}`))).size, PAKS.length + MUSIC.length + MUSIC_PACKS.length + CINEMATICS.length + EXTRA_GAMES.length + 2, 'no url twice (pak0.pak of the game and of Ground Zero are in two parts each)');
+	assert.equal(new Set([...PAKS, ...MUSIC, ...MUSIC_PACKS, ...CINEMATICS, ...PACK_CINEMATICS, ...EXTRA_GAMES].flatMap((f) => piecesOf(f).map((p) => `${f.game ?? 'baseq2'}/${p.url}`))).size, PAKS.length + MUSIC.length + MUSIC_PACKS.length + CINEMATICS.length + PACK_CINEMATICS.length + EXTRA_GAMES.length + 2, 'no url twice (pak0.pak of the game and of Ground Zero are in two parts each)');
 	assert.deepEqual(CINEMATICS.map((c) => c.name).sort(), ['video/end.cin', 'video/eou1_.cin', 'video/eou2_.cin', 'video/eou3_.cin', 'video/eou4_.cin', 'video/eou5_.cin', 'video/eou6_.cin', 'video/eou7_.cin', 'video/eou8_.cin', 'video/idlog.cin', 'video/ntro.cin']);
-	assert.deepEqual(filesToLoad().map((f) => f.name), [...PAKS, ...MUSIC].map((p) => p.name), 'the PAKs and the music, without the cinematics');
-	assert.deepEqual(filesToLoad({ cinematics: true }).map((f) => f.name), [...PAKS, ...MUSIC, ...CINEMATICS].map((f) => f.name), 'the cinematics come last');
-	assert.equal(TOTAL_BYTES, 197035539 + 46926326);
+	assert.deepEqual(filesToLoad().map((f) => f.name), PAKS.map((p) => p.name), 'the PAKs, and nothing more unless it is asked for');
+	assert.deepEqual(filesToLoad({ music: true }).map((f) => f.name), [...PAKS, ...MUSIC].map((p) => p.name), 'the music follows the PAKs');
+	assert.deepEqual(filesToLoad({ cinematics: true, music: true }).map((f) => f.name), [...PAKS, ...MUSIC, ...CINEMATICS].map((f) => f.name), 'the cinematics come last');
+	assert.equal(TOTAL_BYTES, 197035539);
 	assert.equal(MUSIC_BYTES, 46926326);
+	assert.equal(musicBytes(), MUSIC_BYTES);
 	assert.equal(CINEMATICS_BYTES, 163694156);
 });
 
@@ -174,10 +186,31 @@ test('the PAKs of the game have the names and folders that the game has, and the
 		assert.equal(piecesOf(file).reduce((n, p) => n + p.bytes, 0), file.bytes, file.game);
 	}
 	assert.ok(!filesToLoad({ cinematics: true }).some((f) => f.game), 'the game alone loads no file of another game');
-	assert.deepEqual(filesToLoad({ game: 'xatrix' }).map(pathOf), [...PAKS, ...MUSIC, ...MUSIC_PACKS, EXTRA_GAMES[1]].map(pathOf), 'a mission pack: the game, the music that follows its, and its own PAK');
-	assert.equal(gameBytes('rogue'), TOTAL_BYTES + sumOf(MUSIC_PACKS) + EXTRA_GAMES[0].bytes);
-	assert.equal(gameBytes('xatrix'), TOTAL_BYTES + sumOf(MUSIC_PACKS) + EXTRA_GAMES[1].bytes);
+	assert.deepEqual(filesToLoad({ game: 'xatrix' }).map(pathOf), [...PAKS, EXTRA_GAMES[1]].map(pathOf), 'a mission pack: the game, and its own PAK');
+	assert.equal(gameBytes('rogue'), TOTAL_BYTES + EXTRA_GAMES[0].bytes);
+	assert.equal(gameBytes('xatrix'), TOTAL_BYTES + EXTRA_GAMES[1].bytes);
 	assert.equal(gameBytes(), TOTAL_BYTES);
+});
+
+test('the music is the tracks that a game plays: the game\'s 2 to 11, Ground Zero\'s 12 to 21 only, and The Reckoning\'s both', () => {
+	const tracks = (game) => musicOf(game).map((m) => Number(/track(\d\d)/.exec(m.name)[1]));
+	assert.deepEqual(tracks(null), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+	assert.deepEqual(tracks('rogue'), [12, 13, 14, 15, 16, 17, 18, 19, 20, 21], 'Ground Zero\'s map with the CD track 2 is the file 12 (getMappedGOGtrack), and track18.ogg is the one that tells the engine that they are there');
+	assert.deepEqual(tracks('xatrix'), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+	assert.equal(musicBytes('rogue'), sumOf(MUSIC_PACKS));
+	assert.equal(musicBytes('xatrix'), MUSIC_BYTES + sumOf(MUSIC_PACKS));
+});
+
+test('the cinematics of a mission pack are its own, and the logo of id where its folder has none; the game\'s others are not played in a pack', () => {
+	const names = (game) => filesToLoad({ cinematics: true, game }).map(pathOf).filter((p) => p.includes('/video/'));
+	assert.deepEqual(names('rogue'), ['baseq2/video/idlog.cin', ...['logo', 'rend', 'reu1_', 'reu2_', 'reu3_', 'reu4_', 'rintro'].map((n) => `rogue/video/${n}.cin`)], 'Ground Zero\'s default.cfg names idlog.cin and its folder has not got it');
+	assert.deepEqual(names('xatrix'), ['idlog', 'logo', 'xin', 'xout', 'xu1', 'xu2', 'xu3', 'xu4'].map((n) => `xatrix/video/${n}.cin`), 'The Reckoning has its own idlog.cin: the game\'s is not loaded as well');
+	assert.equal(names(null).length, CINEMATICS.length);
+	assert.deepEqual(filesToLoad({ game: 'rogue' }).map(pathOf), filesToLoad({ cinematics: false, game: 'rogue' }).map(pathOf), 'and none when the box is not ticked');
+	assert.equal(cinematicsBytes(), CINEMATICS_BYTES);
+	assert.equal(cinematicsBytes('rogue'), cinematicsOf('rogue').reduce((n, f) => n + f.bytes, 0));
+	assert.equal(cinematicsBytes('rogue') + gameBytes('rogue'), filesToLoad({ cinematics: true, game: 'rogue' }).reduce((n, f) => n + f.bytes, 0));
+	assert.ok(PACK_CINEMATICS.every((f) => f.game === 'rogue' || f.game === 'xatrix') && PACK_CINEMATICS.every((f) => /^video\/[a-z0-9_]+\.cin$/.test(f.name)));
 });
 
 test('a file of a mission pack is fetched from the folder of its game, and kept under that url', async () => {

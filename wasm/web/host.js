@@ -3,7 +3,7 @@
 
 import { createCanvasShell } from './shell/canvas-shell.js';
 import { watchPixelRatio } from './shell/picture-size.js';
-import { CINEMATICS_BYTES, loadPaks } from './data.js';
+import { cinematicsBytes, loadPaks, musicBytes } from './data.js';
 import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
 import { createSavedData } from './saved-data.js';
@@ -124,25 +124,45 @@ const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2
 
 const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', keys, data, halt }), mount });
 
-// the landing page: the entries in the look of the game's own menu; choosing the game starts it (run), and the other entries are grayed with their reasons (games.js)
-const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: (id) => run(id) });
+// The mission pack that runs, or null for the game itself: the entry that was chosen on the landing page, or the one that the address names (?+set&game&rogue)
+const PACKS = ['rogue', 'xatrix'];
+const packOf = (id) => {
+	if (PACKS.includes(id)) return id;
+	const at = query.indexOf('game');
+	return at >= 0 && PACKS.includes(query[at + 1]) ? query[at + 1] : null;
+};
+
+// the boxes of the music and of the cinematics say what each comes to for the entry that is chosen: the game's, or a mission pack's own (and the logo of id for its cinematics)
+let chosenEntry = ENTRIES[0].id, setMusicNote = () => {}, setCinematicsNote = () => {};
+const showExtraSizes = () => {
+	const pack = packOf(chosenEntry);
+	setMusicNote(`${sizeLabel(musicBytes(pack))} more to download`);
+	setCinematicsNote(`${sizeLabel(cinematicsBytes(pack))} more to download`);
+};
+
+// the landing page: the entries in the look of the game's own menu; choosing the game or a mission pack starts it (run), and the other entries are grayed with their reasons (games.js)
+const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: (id) => run(id), onSelect: (id) => { chosenEntry = id; showExtraSizes(); } });
 // and the entries are made the dog tags of that menu (tag-art.js); until they are drawn, or if they cannot be, they are plain plates with the names on them
 paintTags(document, $('landing').querySelector('.menu')).catch(() => {});
 
-// the cinematics (the intro, the end of each unit and the end) are downloaded when the box on the landing page is ticked; it is ticked at first, except on a computer that says it has
-// less than 4 GB of memory (the files are all in memory while the game runs), and the page remembers what it was left as
-const cinematicsBox = $('cinematics');
-{
+// the music (the CD tracks: 47 MB more, and the mission packs' 52) and the cinematics (the intro, the end of each unit and the end) are downloaded when their boxes on the landing page
+// are ticked; each is ticked at first, except on a computer that says it has less than 4 GB of memory (the files are all in memory while the game runs), and the page remembers what each was left as
+const boxOf = (id, key) => {
+	const box = $(id);
 	let saved = null;
-	try { saved = localStorage.getItem('quake2.cinematics'); } catch { /* no storage: the box starts as it would */ }
-	cinematicsBox.checked = saved !== null ? saved === '1' : !(navigator.deviceMemory && navigator.deviceMemory < 4);
-	$('cinematics-size').textContent = `${sizeLabel(CINEMATICS_BYTES)} more to download`;
-	cinematicsBox.addEventListener('change', () => { try { localStorage.setItem('quake2.cinematics', cinematicsBox.checked ? '1' : '0'); } catch { /* not kept */ } });
-}
+	try { saved = localStorage.getItem(key); } catch { /* no storage: the box starts as it would */ }
+	box.checked = saved !== null ? saved === '1' : !(navigator.deviceMemory && navigator.deviceMemory < 4);
+	box.addEventListener('change', () => { try { localStorage.setItem(key, box.checked ? '1' : '0'); } catch { /* not kept */ } });
+	return box;
+};
+const musicBox = boxOf('music', 'quake2.music'), cinematicsBox = boxOf('cinematics', 'quake2.cinematics');
 
 // the headings and the notes of the landing page, and the words of the box, in the font of the game: the labels in the green of its menus, the rest as white as the values in them
-for (const element of $('landing').querySelectorAll('.menu .group, .extra > span')) bitmap.attach(element, { green: !element.classList.contains('note') });
+for (const element of $('landing').querySelectorAll('.menu .group, .extra > span:not(.note)')) bitmap.attach(element, { green: true });
 for (const element of $('landing').querySelectorAll('.menu .note')) bitmap.attach(element);
+setMusicNote = bitmap.attach($('music-size'));                    // (white; these change with the chosen entry)
+setCinematicsNote = bitmap.attach($('cinematics-size'));
+showExtraSizes();
 bitmap.load().catch(() => {});
 
 const mb = (bytes) => Math.round(bytes / 1048576);
@@ -168,14 +188,6 @@ function exportFile(path) {
 	}
 }
 
-// The mission pack that runs, or null for the game itself: the entry that was chosen on the landing page, or the one that the address names (?+set&game&rogue)
-const PACKS = ['rogue', 'xatrix'];
-const packOf = (id) => {
-	if (PACKS.includes(id)) return id;
-	const at = query.indexOf('game');
-	return at >= 0 && PACKS.includes(query[at + 1]) ? query[at + 1] : null;
-};
-
 async function run(id = null) {
 	const pack = packOf(id);
 	currentGame = pack ?? 'baseq2';
@@ -195,7 +207,7 @@ async function run(id = null) {
 			// a file that came is checked against its checksum, which takes a moment: the bar waits, and then goes on from where it was
 			onCheck: (file) => { waitProgress(); setStatus(`Checking ${file.name}…`, false); },
 			onChecked: () => setProgress(fraction)
-		}, { cinematics: cinematicsBox.checked, game: pack });
+		}, { cinematics: cinematicsBox.checked, music: musicBox.checked, game: pack });
 	} catch (error) {
 		return fail(`The game files could not be downloaded: ${error.message}`);
 	}
@@ -209,12 +221,12 @@ async function run(id = null) {
 	// the engine starts at the size of the window (the Scale and Aspect ratio the player left are asked for once it is up), so that the size at Full needs no restart
 	const frame = shell.el.frame;
 	const box = () => [frame.clientWidth, frame.clientHeight];
-	// This build of the engine starts with its music off (ogg_enable 0, as it had none to play), and a game that was played keeps that in its config.cfg. The music is there now, so the first time
-	// that a browser starts the game with it the music is switched on, and never again: what the player does in the Sound menu of the game stays. (Forget data lets it be switched on again, as the
-	// settings it deletes were the ones that had it off. A browser that cannot keep the note switches it on at every start.)
+	// This build of the engine starts with its music off (ogg_enable 0, as it had none to play), and a game that was played keeps that in its config.cfg. When the music is loaded (its box is ticked),
+	// the first time that a browser starts the game with it the music is switched on, and never again: what the player does in the Sound menu of the game stays. (Forget data lets it be switched on
+	// again, as the settings it deletes were the ones that had it off. A browser that cannot keep the note switches it on at every start.)
 	let musicNoted = false;
-	try { musicNoted = localStorage.getItem('quake2.music') !== null; } catch { /* no storage: the note cannot be kept */ }
-	const musicOn = !musicNoted && !query.includes('ogg_enable');
+	try { musicNoted = localStorage.getItem('quake2.oggon') !== null; } catch { /* no storage: the note cannot be kept */ }
+	const musicOn = musicBox.checked && !musicNoted && !query.includes('ogg_enable');
 	const sizeOwn = query.includes('r_mode');
 	const start = sizeOwn ? null : size.starts(frame.clientWidth || 1366, frame.clientHeight || 768);
 	const args = [
@@ -272,7 +284,7 @@ async function run(id = null) {
 		if (startError) throw new Error(`The engine stopped while it was starting: ${startError.message ?? startError}. The console has what it said before that.`);
 		if (!ready()) throw new Error('The engine did not finish starting.');
 		started = true;
-		if (musicOn) { try { localStorage.setItem('quake2.music', '1'); } catch { /* not kept: it is switched on again next time */ } }
+		if (musicOn) { try { localStorage.setItem('quake2.oggon', '1'); } catch { /* not kept: it is switched on again next time */ } }
 		// A game with no key bound at all cannot be played, and nobody wants that: the settings it kept (or that were imported) have none, and the engine keeps them as they are. It starts with the
 		// keys it has when it is new, the ones Reset the keys gives, and writes them down
 		if (!Object.keys(engine.bindings()).length) {

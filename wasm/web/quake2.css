@@ -79,8 +79,9 @@
 @keyframes cursor-turn { to { background-position-x: calc(var(--u) * -360); } }
 .landing .menu .note { color: #7d7771; text-shadow: 0 1px 0 #000; }
 
-/* the cinematics are downloaded too when this is ticked */
+/* the music and the cinematics are downloaded too when their boxes are ticked */
 .landing .extra { display: flex; align-items: center; gap: calc(var(--u) * 8); margin: calc(var(--u) * 20) 0 0; cursor: pointer; color: #a59f98; text-shadow: 0 1px 0 #000; }
+.landing .extra + .extra { margin-top: calc(var(--u) * 8); }
 .landing .extra input { margin: 0; width: calc(var(--u) * 11); height: calc(var(--u) * 11); accent-color: #b8a07a; cursor: inherit; }
 .landing .extra .note { margin-left: calc(var(--u) * 6); }
 .landing.busy .extra { opacity: .55; pointer-events: none; }
