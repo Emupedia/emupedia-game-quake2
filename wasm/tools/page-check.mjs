@@ -410,6 +410,17 @@ try {
 	check(Math.abs(read - 0.35) < 0.01, 'a console line reaches the engine and the cvar reads back', `ogg_volume ${read}`);
 	check(await chrome.evaluate("Number.isNaN(window.__quake2.engine.cvar('no_such_cvar'))"), 'a cvar that is not there reads as NaN');
 
+	// A page that is hidden gets no frames, so its next one comes late: minutes, or hours for a page that was left. The engine took the time since its last frame as an int of microseconds, which holds 35 minutes;
+	// a longer time came out negative and the game stood still, drawing nothing, for as long again. The engine reads the browser's clock, which is moved on here by 50 minutes: the frames go on (the engine
+	// takes a frame as a quarter of a second at the most, src/common/frame.c)
+	say('the clock of the browser jumps by 50 minutes, as it does for a page that was hidden');
+	await chrome.evaluate("window.__skew = 0; { const real = performance.now.bind(performance); performance.now = () => real() + window.__skew; }");
+	const beforeJump = await framesNow();
+	await chrome.evaluate('window.__skew += 3000 * 1000');
+	let goesOn = true;
+	try { await running(60, 20000); } catch { goesOn = false; }
+	check(goesOn && await framesNow() > beforeJump + 60, 'after the clock has jumped by 50 minutes (a page that was hidden for that long) the engine goes on drawing', `${beforeJump} frames before, ${await framesNow()} after`);
+
 	// Scale: 0.5x is half the window each way, and the labels of the list say so
 	say('Scale 0.5x: the engine restarts its renderer');
 	await choose('picturesize', '2');

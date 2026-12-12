@@ -176,6 +176,11 @@ Qcommon_Buildstring(void)
 #endif
 }
 
+#ifdef __EMSCRIPTEN__
+/* the longest time, in microseconds, that a frame of the main loop is taken to have lasted */
+#define WASM_MAX_FRAME_USEC 250000
+#endif
+
 static void
 Qcommon_Mainloop_Iteration(void)
 {
@@ -220,7 +225,24 @@ Qcommon_Mainloop_Iteration(void)
 		// Save global time for network- und input code.
 		curtime = (int)(newtime / 1000ll);
 
-		Qcommon_Frame(newtime - oldtime);
+		long long delta = newtime - oldtime;
+
+#ifdef __EMSCRIPTEN__
+		/* A page that is hidden gets no frames (the browser stops the ones
+		   this loop is made of), and a computer that sleeps gets none
+		   either: the frame that comes after is minutes or hours late. The
+		   game has not run in that time and has nothing to catch up with,
+		   and what Qcommon_Frame takes is an int of microseconds, which
+		   holds 35 minutes: a longer time came out negative, and the game
+		   stood still for as long again, with no picture drawn. A frame is
+		   at most a quarter of a second, as the client's own is. */
+		if (delta > WASM_MAX_FRAME_USEC)
+		{
+			delta = WASM_MAX_FRAME_USEC;
+		}
+#endif
+
+		Qcommon_Frame((int)delta);
 		oldtime = newtime;
 }
 
