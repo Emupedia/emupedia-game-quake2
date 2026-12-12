@@ -4,7 +4,7 @@
 // the cinematics, the mission packs): that is run on this computer on the same files, and what a deploy can break is only that the files are not the ones pushed, that the page does not come up, or that
 // the game does not start from the site.
 //
-//   node wasm/tools/live-check.mjs [--from=HEAD~1] [--url=https://emupedia.net/emupedia-game-quake2/] [--minutes=8] [--port=9441] [--no-game]
+//   node wasm/tools/live-check.mjs [--from=HEAD~1] [--url=https://emupedia.net/emupedia-game-quake2/] [--minutes=12] [--port=9441] [--no-game]
 //
 // 1. the files of docs/ that changed from --from (default the commit before HEAD) to HEAD, added or modified, are fetched the way a browser fetches them (the plain address: no query to get round a
 //    cache, as a deploy that has finished is not yet what every edge of the CDN hands out) and compared with docs/, again every 10 seconds for up to --minutes until they are all the same;
@@ -25,7 +25,7 @@ const root = path.resolve(here, '..', '..');
 const option = (name, fallback) => process.argv.slice(2).find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const from = option('from', 'HEAD~1');
 const site = option('url', 'https://emupedia.net/emupedia-game-quake2/').replace(/\/?$/, '/');
-const minutes = Number(option('minutes', 8));
+const minutes = Number(option('minutes', 12));
 const port = Number(option('port', 9441));
 const startGame = !process.argv.includes('--no-game');
 

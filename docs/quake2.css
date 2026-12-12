@@ -35,8 +35,8 @@
 /* --u: one pixel of the game's pictures, as large as the window lets it be (the widest tag, with the plaque, is about 400 of them) */
 .landing { position: fixed; inset: 0; z-index: 5; overflow: auto; display: grid; place-items: center; padding: calc(var(--u) * 24); background: #0b0806; color: #8e8882;
 	font: 400 calc(var(--u) * 8.5)/1.35 ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; }
-/* the picture of a level, dimmed by half as the game dims what is behind its menu */
-.landing .scene { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, #0006 100%), linear-gradient(#0005, #0005), url("landing-bg.jpg") center / cover no-repeat; animation: scene-in 700ms ease-out both; }
+/* the picture behind the menu (background.avif: the logo of the game, in green, on dark stone; made by tools/make-background.mjs), with a vignette; the colour is what shows until it has come */
+.landing .scene { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, #0006 100%), url("background.avif") center / cover no-repeat #07110a; animation: scene-in 700ms ease-out both; }
 @keyframes scene-in { from { opacity: 0; } to { opacity: 1; } }
 .landing .board { position: relative; display: flex; align-items: flex-start; gap: calc(var(--u) * 30); max-width: 100%; animation: board-in 500ms 100ms ease-out both; }
 @keyframes board-in { from { opacity: 0; } to { opacity: 1; } }
