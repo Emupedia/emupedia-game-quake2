@@ -197,11 +197,18 @@ async function run() {
 	// the engine starts at the size of the window (the Scale and Aspect ratio the player left are asked for once it is up), so that the size at Full needs no restart
 	const frame = shell.el.frame;
 	const box = () => [frame.clientWidth, frame.clientHeight];
+	// This build of the engine starts with its music off (ogg_enable 0, as it had none to play), and a game that was played keeps that in its config.cfg. The music is there now, so the first time
+	// that a browser starts the game with it the music is switched on, and never again: what the player does in the Sound menu of the game stays. (Forget data lets it be switched on again, as the
+	// settings it deletes were the ones that had it off. A browser that cannot keep the note switches it on at every start.)
+	let musicNoted = false;
+	try { musicNoted = localStorage.getItem('quake2.music') !== null; } catch { /* no storage: the note cannot be kept */ }
+	const musicOn = !musicNoted && !query.includes('ogg_enable');
 	const sizeOwn = query.includes('r_mode');
 	const start = sizeOwn ? null : size.starts(frame.clientWidth || 1366, frame.clientHeight || 768);
 	const args = [
 		...(query.includes('vid_renderer') ? [] : ['+set', 'vid_renderer', renderer]),
 		...(start ? ['+set', 'r_mode', '-1', '+set', 'r_customwidth', String(start[0]), '+set', 'r_customheight', String(start[1])] : []),
+		...(musicOn ? ['+set', 'ogg_enable', '1'] : []),
 		...query
 	];
 	let aborted = false, startError = null;
@@ -252,6 +259,7 @@ async function run() {
 		if (startError) throw new Error(`The engine stopped while it was starting: ${startError.message ?? startError}. The console has what it said before that.`);
 		if (!ready()) throw new Error('The engine did not finish starting.');
 		started = true;
+		if (musicOn) { try { localStorage.setItem('quake2.music', '1'); } catch { /* not kept: it is switched on again next time */ } }
 		// A game with no key bound at all cannot be played, and nobody wants that: the settings it kept (or that were imported) have none, and the engine keeps them as they are. It starts with the
 		// keys it has when it is new, the ones Reset the keys gives, and writes them down
 		if (!Object.keys(engine.bindings()).length) {

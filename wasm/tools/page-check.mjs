@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MUSIC } from '../web/data.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -356,19 +357,27 @@ try {
 	await chrome.evaluate("window.__quake2.engine.command('menu_video')");
 	await sleep(1200);
 	check(await fullItem() === 0, 'the Video screen of the game says no fullscreen while the page is not', `item ${await fullItem()}`);
-	await chrome.evaluate("document.getElementById('b-full').click()", { userGesture: true });          // (the real button of the bar: the page is fullscreen)
-	await sleep(1500);
-	check(await fullItem() === 1 && await chrome.evaluate('!!document.fullscreenElement'), 'and yes when the page goes fullscreen with the screen open', `item ${await fullItem()}`);
-	await chrome.evaluate("document.getElementById('b-full').click()", { userGesture: true });
-	await sleep(1500);
-	check(await fullItem() === 0 && !(await chrome.evaluate('!!document.fullscreenElement')), 'and no again when it comes back', `item ${await fullItem()}`);
-	// the item the other way: the game's Apply asks the page, through the module's setFullscreen (host.js), which presses the bar's button when the page is not as asked
-	await chrome.evaluate("window.__quake2.module.setFullscreen(true)", { userGesture: true });
-	await sleep(1500);
-	check(await chrome.evaluate('!!document.fullscreenElement') && await fullItem() === 1, 'and the game\'s Apply makes the page fullscreen', `item ${await fullItem()}`);
-	await chrome.evaluate("window.__quake2.module.setFullscreen(false)", { userGesture: true });
-	await sleep(1500);
-	check(!(await chrome.evaluate('!!document.fullscreenElement')) && await fullItem() === 0, 'and takes it out of fullscreen', `item ${await fullItem()}`);
+	// Some Chromes refuse fullscreen to every page (the headless one here did on 2026-12-12: a bare page was refused too, with "not granted", where it had been given before): the steps that need a
+	// page that really goes fullscreen cannot say anything there, and are not run, which is said
+	const grantsFullscreen = await chrome.evaluate("document.documentElement.requestFullscreen().then(() => document.exitFullscreen().then(() => true, () => true), () => false)", { userGesture: true });
+	if (!grantsFullscreen) {
+		say('NOT RUN: this Chrome gives no page fullscreen (it refuses a bare page as well), so the four steps of the Fullscreen item that need a fullscreen page are left out');
+	} else {
+		await sleep(800);
+		await chrome.evaluate("document.getElementById('b-full').click()", { userGesture: true });          // (the real button of the bar: the page is fullscreen)
+		await sleep(1500);
+		check(await fullItem() === 1 && await chrome.evaluate('!!document.fullscreenElement'), 'and yes when the page goes fullscreen with the screen open', `item ${await fullItem()}`);
+		await chrome.evaluate("document.getElementById('b-full').click()", { userGesture: true });
+		await sleep(1500);
+		check(await fullItem() === 0 && !(await chrome.evaluate('!!document.fullscreenElement')), 'and no again when it comes back', `item ${await fullItem()}`);
+		// the item the other way: the game's Apply asks the page, through the module's setFullscreen (host.js), which presses the bar's button when the page is not as asked
+		await chrome.evaluate("window.__quake2.module.setFullscreen(true)", { userGesture: true });
+		await sleep(1500);
+		check(await chrome.evaluate('!!document.fullscreenElement') && await fullItem() === 1, 'and the game\'s Apply makes the page fullscreen', `item ${await fullItem()}`);
+		await chrome.evaluate("window.__quake2.module.setFullscreen(false)", { userGesture: true });
+		await sleep(1500);
+		check(!(await chrome.evaluate('!!document.fullscreenElement')) && await fullItem() === 0, 'and takes it out of fullscreen', `item ${await fullItem()}`);
+	}
 	await chrome.evaluate("window.__quake2.engine.command('menu_video')");     // (the same menu again closes it)
 	await sleep(500);
 
@@ -616,6 +625,50 @@ try {
 	await chrome.evaluate("window.__quake2.engine.command('gl3_colorlight 1')");
 	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
 	await sleep(2000);
+
+	// The music (music/track02.ogg to track11.ogg, the CD tracks that the maps ask for, named as the rerelease names them) is loaded with the PAKs, the engine finds the tracks by those names, and a
+	// level plays the track it asks for: base1 asks for 9. This build starts with ogg_enable 0 (it had no music) and a game that was played keeps that in its config.cfg: the page switches the music
+	// on the first time that it starts the game with the music there (the note quake2.music), and never again, so that what the player does in the game's Sound menu stays
+	say('the music');
+	const trackSizes = await json("(() => { const FS = window.__quake2.module.FS; return [2,3,4,5,6,7,8,9,10,11].map((n) => { try { return FS.stat('/baseq2/music/track' + String(n).padStart(2, '0') + '.ogg').size; } catch { return null; } }); })()");
+	check(JSON.stringify(trackSizes) === JSON.stringify(MUSIC.map((m) => m.bytes)), 'the ten tracks of the music are in the game\'s music folder, as the rerelease names them', trackSizes.join(','));
+	const cvarNow = (name) => chrome.evaluate(`window.__quake2.engine.cvar('${name}')`);
+	const typed = async (line, wait = 500) => { const from = chrome.logs.length; await chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`); await sleep(wait); return chrome.logs.slice(from).join('\n'); };
+	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.music')") === '1', 'the first start of a browser has the music on, and notes it', `ogg_enable ${await cvarNow('ogg_enable')}`);
+	const trackList = await typed('ogg info');
+	check([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].every((n) => new RegExp(`- ${String(n).padStart(2, '0')} \\S*baseq2/music/track${String(n).padStart(2, '0')}\\.ogg`).test(trackList)) && /Total: 12 Ogg/.test(trackList), 'the engine finds the ten tracks by those names', trackList.replace(/\s+/g, ' ').slice(0, 160));
+	check(!chrome.logs.some((l) => /No Ogg Vorbis music/.test(l)), 'and does not say that it has none');
+	await chrome.evaluate("window.__quake2.engine.command('map base1')");
+	await sleep(7000);
+	const playing = await typed('ogg info');
+	const samplesOf = (text) => Number(/Playing file \d+ \([^)]*\) at (\d+) samples/.exec(text)?.[1]);
+	check(/Playing file 9 \([^)]*baseq2\/music\/track09\.ogg\)/.test(playing), 'base1 asks for the CD track 9 and the game plays music/track09.ogg', playing.split('\n').filter((l) => /State/.test(l)).join(' | '));
+	await sleep(3000);
+	const later = await typed('ogg info');
+	check(samplesOf(later) > samplesOf(playing), 'and the music goes on', `${samplesOf(playing)} -> ${samplesOf(later)} samples`);
+	for (const [map, track] of [['jail1', 6], ['space', 11], ['base3', 2]]) {
+		await chrome.evaluate(`window.__quake2.engine.command('map ${map}')`);
+		await sleep(5000);
+		check(new RegExp(`Playing file ${track} \\([^)]*track${String(track).padStart(2, '0')}\\.ogg\\)`).test(await typed('ogg info')), `${map} plays the CD track ${track}`);
+	}
+	// music off in the Sound menu is kept: a start with the note does not switch it on again; a game with no note (one played before the music was there, which has ogg_enable 0 in its config) has it switched on
+	await chrome.evaluate("window.__quake2.engine.command('ogg_enable 0')");
+	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
+	await sleep(2500);
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with the music left off');
+	await sleep(6000);
+	check(await cvarNow('ogg_enable') === 0, 'a start with the music left off in the Sound menu keeps it off', `ogg_enable ${await cvarNow('ogg_enable')}`);
+	await chrome.evaluate("localStorage.removeItem('quake2.music')");
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine of a game played before the music');
+	await sleep(6000);
+	check(await cvarNow('ogg_enable') === 1 && await chrome.evaluate("localStorage.getItem('quake2.music')") === '1', 'a game with ogg_enable 0 in its config and no note has the music switched on, and the note is made', `ogg_enable ${await cvarNow('ogg_enable')}`);
+	await chrome.evaluate("window.__quake2.engine.command('map base1')");
+	await sleep(6000);
+	check(/Playing file 9/.test(await typed('ogg info')), 'and it plays');
 
 	// The cinematics (video/*.cin) are loaded with the PAKs when the box on the landing page is ticked: pak0.pak is put together from its two parts of the site, and every file is
 	// checked against its SHA-256 as it comes. Everything above runs with the box unticked (the check says so before the page loads)

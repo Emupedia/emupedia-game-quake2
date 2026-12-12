@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { CINEMATICS, CINEMATICS_BYTES, filesToLoad, loadPak, loadPaks, PAKS, piecesOf, TOTAL_BYTES } from '../web/data.js';
+import { CINEMATICS, CINEMATICS_BYTES, DATA_BASE, DATA_ROOT, EXTRA_GAMES, filesToLoad, loadPak, loadPaks, MUSIC, MUSIC_BYTES, PAKS, piecesOf, TOTAL_BYTES } from '../web/data.js';
 import { forgetEverything, quake2Shell, SAVES_DB } from '../web/shell-config.js';
 
 // a response whose body arrives in parts, as a download does
@@ -65,15 +65,16 @@ test('a browser with no Cache Storage still gets the file', async () => {
 
 test('every file is loaded, in the order the engine reads them, and the progress counts all of them', async () => {
 	const order = [], last = [];
-	const pieces = new Map(PAKS.flatMap((p) => piecesOf(p)).map((p) => [p.url, p.bytes]));
+	const pieces = new Map([...PAKS, ...MUSIC].flatMap((p) => piecesOf(p)).map((p) => [p.url, p.bytes]));
 	const files = await loadPaks((loaded, total) => last.push([loaded, total]), { subtle: null, caches: undefined, fetchFn: async (url) => {
-		const name = url.split('/').pop();
+		const name = url.slice(DATA_BASE.length);
 		order.push(name);
 		return download(new Uint8Array(pieces.get(name)), { piece: 1 << 24 });
 	} });
-	assert.deepEqual(order, ['pak0.pak.000', 'pak0.pak.001', 'pak2.pak', 'pak3.pak'], 'pak0.pak comes in its two parts, and the game\'s pak1 and pak2 are the game files\' pak2 and pak3');
-	assert.deepEqual([...files.keys()], ['pak0.pak', 'pak1.pak', 'pak2.pak']);
-	assert.deepEqual([...files.values()].map((b) => b.length), PAKS.map((p) => p.bytes));
+	const music = MUSIC.map((m) => m.name);
+	assert.deepEqual(order, ['pak0.pak.000', 'pak0.pak.001', 'pak1.pak', 'pak2.pak', ...music], 'pak0.pak comes in its two parts, pak1.pak and pak2.pak under the names of the game, and the music follows the PAKs');
+	assert.deepEqual([...files.keys()], ['pak0.pak', 'pak1.pak', 'pak2.pak', ...music]);
+	assert.deepEqual([...files.values()].map((b) => b.length), [...PAKS, ...MUSIC].map((p) => p.bytes));
 	assert.deepEqual(last.at(-1), [TOTAL_BYTES, TOTAL_BYTES]);
 });
 
@@ -132,18 +133,48 @@ test('pieces whose lengths are not the file\'s are a mistake of the table, which
 });
 
 test('the table: the pieces make the files, and the names are the engine\'s', () => {
-	for (const file of [...PAKS, ...CINEMATICS]) {
+	for (const file of [...PAKS, ...MUSIC, ...CINEMATICS]) {
 		const pieces = piecesOf(file);
 		assert.equal(pieces.reduce((n, p) => n + p.bytes, 0), file.bytes, file.name);
 		assert.match(file.sha256, /^[0-9a-f]{64}$/, file.name);
 	}
 	assert.deepEqual(PAKS.map((p) => p.name), ['pak0.pak', 'pak1.pak', 'pak2.pak']);
-	assert.equal(new Set([...PAKS, ...CINEMATICS].flatMap((f) => piecesOf(f).map((p) => p.url))).size, PAKS.length + CINEMATICS.length + 1, 'no url twice');
+	assert.equal(new Set([...PAKS, ...MUSIC, ...CINEMATICS].flatMap((f) => piecesOf(f).map((p) => p.url))).size, PAKS.length + MUSIC.length + CINEMATICS.length + 1, 'no url twice');
 	assert.deepEqual(CINEMATICS.map((c) => c.name).sort(), ['video/end.cin', 'video/eou1_.cin', 'video/eou2_.cin', 'video/eou3_.cin', 'video/eou4_.cin', 'video/eou5_.cin', 'video/eou6_.cin', 'video/eou7_.cin', 'video/eou8_.cin', 'video/idlog.cin', 'video/ntro.cin']);
-	assert.deepEqual(filesToLoad().map((f) => f.name), PAKS.map((p) => p.name));
-	assert.deepEqual(filesToLoad({ cinematics: true }).map((f) => f.name), [...PAKS, ...CINEMATICS].map((f) => f.name), 'the cinematics come after the PAKs');
-	assert.equal(TOTAL_BYTES, 197035539);
+	assert.deepEqual(filesToLoad().map((f) => f.name), [...PAKS, ...MUSIC].map((p) => p.name), 'the PAKs and the music, without the cinematics');
+	assert.deepEqual(filesToLoad({ cinematics: true }).map((f) => f.name), [...PAKS, ...MUSIC, ...CINEMATICS].map((f) => f.name), 'the cinematics come last');
+	assert.equal(TOTAL_BYTES, 197035539 + 46926326);
+	assert.equal(MUSIC_BYTES, 46926326);
 	assert.equal(CINEMATICS_BYTES, 163694156);
+});
+
+test('the PAKs of the game have the names and folders that the game has, and the mission packs and Capture the Flag have a folder of their own', () => {
+	assert.deepEqual(PAKS.map((p) => p.name), ['pak0.pak', 'pak1.pak', 'pak2.pak']);
+	assert.ok(PAKS.every((p) => !p.url), 'no file of the game is under another name than the game\'s');
+	assert.deepEqual(EXTRA_GAMES.map((f) => `${f.game}/${f.name}`), ['rogue/pak0.pak', 'xatrix/pak0.pak', 'ctf/pak0.pak']);
+	for (const file of EXTRA_GAMES) {
+		assert.match(file.sha256, /^[0-9a-f]{64}$/, file.game);
+		assert.equal(piecesOf(file).reduce((n, p) => n + p.bytes, 0), file.bytes, file.game);
+	}
+	assert.ok(!filesToLoad({ cinematics: true }).some((f) => f.game), 'the page does not load them yet');
+});
+
+test('a file of a mission pack is fetched from the folder of its game, and kept under that url', async () => {
+	const asked = [], caches = cacheStorage();
+	const pack = { game: 'rogue', name: 'pak9.pak', bytes: 40 };
+	const bytes = await loadPak(pack, () => {}, { fetchFn: async (url) => { asked.push(url); return download(content); }, caches });
+	assert.deepEqual([...bytes], [...content]);
+	assert.deepEqual(asked, [`${DATA_ROOT}rogue/pak9.pak`]);
+	assert.deepEqual([...caches.kept.keys()], [`${DATA_ROOT}rogue/pak9.pak`]);
+	await assert.rejects(loadPak({ ...pack, sha256: 'a'.repeat(64) }, () => {}, { fetchFn: async () => download(content), caches: cacheStorage(), subtle: globalThis.crypto.subtle }), /pak9\.pak is not the file it should be/);
+});
+
+test('the music is the tracks that the maps ask for, named as the engine looks for them in baseq2/music', () => {
+	// every map has a CD track from 2 to 11 in its worldspawn ("sounds"), and the engine's OGG_InitTrackList takes the tracks of the rerelease as music/trackNN.ogg, in lower case (a
+	// file system that tells the cases apart does not find Track02.ogg or 02.ogg for it), and knows that they are there when track08.ogg is
+	assert.deepEqual(MUSIC.map((m) => m.name), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `music/track${String(n).padStart(2, '0')}.ogg`));
+	assert.ok(MUSIC.some((m) => m.name === 'music/track08.ogg'));
+	assert.ok(MUSIC.every((m) => !m.parts && !m.url), 'each is a file of its own, at the url of its name');
 });
 
 test('the Music and Sound FX sliders read the engine\'s volumes and type them back', () => {
