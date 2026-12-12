@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { controlRows, SENSITIVITY } from '../web/control-rows.js';
+import { controlRows, SENSITIVITY, VIEW_SIZE } from '../web/control-rows.js';
 import { quake2Shell } from '../web/shell-config.js';
 
 // an engine with cvars, that says what was typed into it and how often it was told to keep its config
@@ -144,10 +144,27 @@ test('Color intensity and Overbrights are rows of Video on the cvars of the game
 	assert.ok(rows.every((r) => r.help), 'each says what it does');
 });
 
-test('the Video rows are for WebGL 2 only (the software renderer has neither cvar), and have icons', () => {
+test('the colour rows of Video are for WebGL 2 only (the software renderer has neither cvar), View size is for both, and all have icons', () => {
 	const call = (renderer) => { const d = []; quake2Shell({ canvas: {}, renderer, engine: { command() {}, cvar: () => NaN } }).bar.menu.video?.(d, { render() {} }); return d; };
-	assert.deepEqual(call('WebGL 2').map((r) => r.label), ['Color intensity', 'Overbrights']);
-	assert.deepEqual(call('Software'), []);
+	assert.deepEqual(call('WebGL 2').map((r) => r.label), ['View size', 'Color intensity', 'Overbrights']);
+	assert.deepEqual(call('Software').map((r) => r.label), ['View size']);
 	const icons = quake2Shell({ canvas: {}, engine: { command() {}, cvar: () => NaN } }).bar.menu.icons;
-	assert.ok(icons['Color intensity'] && icons.Overbrights, 'both have an icon of the shell\'s table');
+	assert.ok(icons['View size'] && icons['Color intensity'] && icons.Overbrights, 'each has an icon of the shell\'s table');
+});
+
+test('View size is the game\'s viewsize, from 40 to 100 percent in steps of 10 as its sizeup and sizedown keys have it, and has the engine keep it', () => {
+	const e = make({ viewsize: 70 });
+	const [row] = e.rows.view([], e.ui);
+	assert.equal(row.label, 'View size');
+	assert.equal(row.kind, 'range');
+	assert.deepEqual([row.min, row.max, row.step, row.dflt], [VIEW_SIZE.min, VIEW_SIZE.max, VIEW_SIZE.step, VIEW_SIZE.dflt]);
+	assert.deepEqual([VIEW_SIZE.min, VIEW_SIZE.max, VIEW_SIZE.step, VIEW_SIZE.dflt], [40, 100, 10, 100], 'the limits the engine bounds it to (SCR_CalcVrect) and its start');
+	assert.equal(row.get(), 70);
+	assert.equal(row.fmt(70), '70%');
+	row.set(50);
+	assert.deepEqual(e.typed, ['viewsize 50']);
+	assert.equal(e.state.saved, 1);
+	const before = make();
+	assert.equal(before.rows.view([], before.ui)[0].get(), 100, 'before the engine is up: all of the picture, as the game starts');
+	assert.ok(row.help.includes('sizeup'), 'and says what the keys of the game do');
 });

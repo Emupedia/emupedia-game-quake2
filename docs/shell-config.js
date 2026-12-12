@@ -119,12 +119,13 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, 
 					[ABOUT_LABEL]: 'quake',
 					Music: 'note', 'Sound FX': 'sparkles',
 					'Mouse sensitivity': 'gauge', 'Reverse mouse': 'vmove', 'Free look': 'eye', 'Mouse filter': 'effects',
-					'Always run': 'ffwd', 'Color intensity': 'brush', Overbrights: 'layers',
+					'Always run': 'ffwd', 'View size': 'expand', 'Color intensity': 'brush', Overbrights: 'layers',
 					'Yaw speed': 'gauge', 'Pitch speed': 'gauge', 'Invert pitch': 'vmove', 'Forward sensitivity': 'gauge', 'Side sensitivity': 'gauge', 'Dead zone': 'contrast', Response: 'bolt', Rumble: 'hand'
 				},
 				howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore },
-				// Video: after the shell's rows, the two sliders of the game's Video screen that it has no row for, with the WebGL 2 renderer (the other has neither cvar)
-				video: (d, ui) => (renderer === 'WebGL 2' ? rows.video(d, ui) : d),
+				// Video: after the shell's rows, the size of the 3D view (every renderer has it) and the two sliders of the game's Video screen that it has no row for, with the WebGL 2 renderer (the other has
+				// neither cvar)
+				video: (d, ui) => { rows.view(d); return renderer === 'WebGL 2' ? rows.video(d, ui) : d; },
 				// Mouse controls, Keyboard controls and Gamepad controls start with the game's own settings of these (control-rows.js), on the cvars that the game's own screens write
 				mouse: { rows: rows.mouse },
 				keyboard: { rows: rows.keyboard },

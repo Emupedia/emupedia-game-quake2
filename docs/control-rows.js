@@ -10,6 +10,8 @@ const PITCH = 0.022;                                                      // (m_
 export const BRIGHTNESS = { min: 0.1, max: 2, dflt: 1.6 };
 export const INTENSITY = { min: 0.1, max: 5, step: 0.1, dflt: 2 };
 export const OVERBRIGHTS = { min: 0.1, max: 5, step: 0.1, dflt: 1.3 };
+// how much of the picture the 3D view takes (viewsize, src/client/cl_screen.c): the game's sizeup and sizedown keys move it by 10 between 40 and 100, and the engine holds it there
+export const VIEW_SIZE = { min: 40, max: 100, step: 10, dflt: 100 };
 
 /** The Brightness of the game bar as the game's own (the `light` of the shell's picture): 0 to 100 on the way from the lowest vid_gamma to the highest. */
 export function brightnessLight({ cvar, command, save }) {
@@ -25,6 +27,7 @@ export function brightnessLight({ cvar, command, save }) {
 }
 
 const HELP = {
+	view: 'How much of the picture the 3D view takes. Smaller leaves a border of the game\'s own tiles round it (the status bar stays) and draws fewer pixels, so it runs faster on a slow computer. The game\'s sizeup and sizedown keys ([ and ] in the game\'s own keys) do the same, 10 at a time.',
 	intensity: 'How strong the colors of the textures are, as in the Video options of the game\'s own menu (it goes with the brightness). This page starts at 2, the game itself at 1.5.',
 	overbrights: 'How much brighter the lit parts of a level are than the unlit: the multiplier of the lightmaps, as in the Video options of the game\'s own menu. 1.3 is the game\'s own.',
 	sensitivity: 'How far the view turns for each movement of the mouse. The game itself starts at 3, this page at 6; a double-click on the slider goes back to that.',
@@ -60,6 +63,12 @@ export function controlRows({ cvar, command, save }) {
 	});
 
 	return {
+		// Video: the size of the 3D view, which every renderer has
+		view: (d) => {
+			d.push({ ...range({ label: 'View size', name: 'viewsize', ...VIEW_SIZE, help: HELP.view }), fmt: (v) => `${Math.round(v)}%` });
+			return d;
+		},
+
 		// Video: the two sliders of the game's Video screen that the game bar has no row for (its Brightness is the game's own, brightnessLight): WebGL 2 only, the other renderer has neither cvar
 		video: (d) => {
 			d.push(range({ label: 'Color intensity', name: 'gl3_intensity', ...INTENSITY, digits: 1, help: HELP.intensity }));

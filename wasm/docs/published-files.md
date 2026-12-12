@@ -9,7 +9,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `background.avif` | wasm/web/background.avif | copied | 79d38bc1011db18627bef614ac8910822677a39bc03d5e1829575ef94c0c387b |
 | `bitmap-text.js` | wasm/web/bitmap-text.js | copied | 9b1f13f6389ed61fdfec54d03ccbdb450f6012913cab77237ec1269c38b8a1dc |
 | `conchars.png` | wasm/web/conchars.png | copied | 3474fcb8eaf71d449d4370d050efcae60e00dc8f0e818e37fd8c4afd0461fd36 |
-| `control-rows.js` | wasm/web/control-rows.js | copied | 91fed0da62f4c9685a66586ada8b2717b0960d489cbe598d6883928103ab309c |
+| `control-rows.js` | wasm/web/control-rows.js | copied | d2345f54d6f0c9f1cbbf7679d49296066d0c50b08b21978a7d06c7fbf3f32d78 |
 | `cursor.png` | wasm/web/cursor.png | copied | 7c209e8d871dca2e54496677c8d754de8ddb8ab511e4f1c284be97264a123fe0 |
 | `data.js` | wasm/web/data.js | copied | a13349c8c7557dcb1a576a52fed12d6216cb5c53ebbe3cd4530584a35f6d98e7 |
 | `draw-size.js` | wasm/web/draw-size.js | copied | 8491a0b804d2310ed00d566d8b8ad46cff3564e60b012c24586117d713680a19 |
@@ -35,7 +35,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `quake2/ref_gles3.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | c50587466cba4c693d2777385e988fd55227c18e07f36ef7b9a2c3eded3f24fa |
 | `quake2/ref_soft.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 81a965898169565625ec34776db209a29b7bd0d31c3938ffa1cafd61f2acdc62 |
 | `saved-data.js` | wasm/web/saved-data.js | copied | 9b714a258e02f993bf15efbc97262976987e0e3ed7f0a95cb838d376478f9a91 |
-| `shell-config.js` | wasm/web/shell-config.js | copied | d681f1f9e4faebf6a10dfd38aff60bf5c39fd2a03b702c8a0922c37e6343c9c5 |
+| `shell-config.js` | wasm/web/shell-config.js | copied | 7fe54ac5d2011666e0f9408ae268dea241efef836b09461c22fcf957e120c9a6 |
 | `shell/aspect.js` | wasm/shell at d88329b | copied | 478f1d5d5b67f5e8225e26d830858709630f1344c036808f8898e377993e765a |
 | `shell/bar.js` | wasm/shell at d88329b | copied | 61e74089a107e9a5a3c0cc710219e0a0305824c8e8dfba88340d080fd16e0aa0 |
 | `shell/canvas-shell.js` | wasm/shell at d88329b | copied | 36a79869d93fbd9fb064dca90bb9a862b3e916442f9eb08748a7563b3cff5580 |

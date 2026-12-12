@@ -789,6 +789,19 @@ try {
 	await typeIn('gl3_intensity 2');
 	await typeIn('gl3_overbrightbits 1.3');
 	await until(async () => (await rowOf('Overbrights'))?.text === '1.3' && (await rowOf('Color intensity'))?.text === '2.0');
+	// View size is the game's viewsize (what its sizeup and sizedown keys move, from 40 to 100): the row shows what the engine has when the panel is drawn (the panel watches the brightness only), and the slider sets it
+	check(videoLabels.includes('View size'), 'Video has View size', videoLabels.join(', '));
+	await typeIn('viewsize 60');
+	await toRoot();
+	await clickRow('Video');
+	await settle();
+	const sized = await rowOf('View size');
+	check(sized?.text === '60%' && sized?.value === 60, 'View size shows the game\'s viewsize when the panel is drawn (the game\'s own keys move it)', JSON.stringify(sized));
+	await chrome.evaluate("(() => { const row = [...document.querySelectorAll('#bar-panel .prange')].find((e) => e.querySelector('.rl')?.textContent.trim() === 'View size'); const input = row.querySelector('input'); input.value = '80'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+	await until(async () => (await chrome.evaluate("window.__quake2.engine.cvar('viewsize')")) === 80);
+	const viewsize = await chrome.evaluate("window.__quake2.engine.cvar('viewsize')");
+	check(viewsize === 80, 'and its slider sets the game\'s viewsize', `viewsize ${viewsize}`);
+	await typeIn('viewsize 100');
 	await look('7b-video');
 
 	// the icon of the game: the outline of its logo (the shell's table of icons has it, and shell-config.js names it), on the Game row and on the About Quake II row
