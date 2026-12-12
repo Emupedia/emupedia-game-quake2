@@ -16,6 +16,7 @@ const ABOUT = `<section class="about-block" data-about="game">
   <p>The engine is free software (GNU General Public License); Quake II, its name and its files are id Software's.</p>
 </section>`;
 
+const ABOUT_LABEL = 'About Quake II';
 const GAMEPAD_HELP = "How a gamepad steers the game, as the game's own Joystick screen has it: how fast the sticks look, how far they have to move, and how they answer.";
 const GAME_HELP = 'The saved games and settings: export them to a ZIP file, bring them back in another browser, or forget them.';
 const SAVED_HELP = 'The games saved in this browser, exporting and importing them together with the keys and settings, and deleting everything the browser keeps: the saved games, the keys and the settings. The game files you downloaded stay.';
@@ -107,9 +108,11 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, 
 		canvas,
 		stage: { label: 'Quake II', about: ABOUT },
 		bar: {
-			about: { label: 'About Quake II', help: 'The game: what it is, who made it, and what this page runs.' },
+			about: { label: ABOUT_LABEL, help: 'The game: what it is, who made it, and what this page runs.' },
 			texts: { askLeave: ASK_LEAVE },
 			menu: {
+				// the rows that have an icon of the shell's table (shell/web/bar.js, ICON) by the game's choice: its About row has the ring and the II of its logo, and the Game row takes it too
+				icons: { [ABOUT_LABEL]: 'quake' },
 				howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore },
 				// Mouse controls, Keyboard controls and Gamepad controls start with the game's own settings of these (control-rows.js), on the cvars that the game's own screens write
 				mouse: { rows: rows.mouse },

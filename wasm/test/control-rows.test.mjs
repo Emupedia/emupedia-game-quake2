@@ -99,3 +99,8 @@ test('the game bar is given the three lists', () => {
 	for (const list of ['mouse', 'keyboard', 'gamepad']) assert.equal(typeof options.bar.menu[list].rows, 'function', list);
 	assert.match(options.bar.menu.gamepad.help, /Joystick/);
 });
+
+test('the About row names the shell\'s icon of Quake II, which the Game row takes as well', () => {
+	const options = quake2Shell({ canvas: {}, engine: { command() {}, cvar: () => NaN } });
+	assert.equal(options.bar.menu.icons[options.bar.about.label], 'quake', 'the key is the label of the About row, or the shell finds no icon for it');
+});

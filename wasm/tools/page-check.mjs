@@ -203,6 +203,17 @@ try {
 		await goBack();                                                     // (to Controls)
 	}
 
+	// the icon of the game: the outline of its logo (the shell's table of icons has it, and shell-config.js names it), on the Game row and on the About Quake II row
+	const logo = /^  quake: '<path[^>]* d="([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'docs', 'shell', 'bar.js'), 'utf8'))?.[1];
+	const iconOf = (label) => chrome.evaluate(`(() => { const row = [...document.querySelectorAll('#bar-panel .prow')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})); return row?.querySelector('.ico svg path')?.getAttribute('d') ?? null; })()`);
+	await toRoot();
+	check(!!logo && await iconOf('Game') === logo, 'the Game row has the outline of the game\'s logo', logo ? '' : 'the shell has no such icon');
+	await look('7-panel');
+	await clickRow('About');
+	await sleep(400);
+	check(!!logo && await iconOf('About Quake II') === logo, 'and so has the About Quake II row');
+	await look('8-about');
+
 	// Saved Data: start a game, save it, and the game bar lists it, exports it and imports it back
 	await toRoot();
 	check(await clickRow('Game'), 'the settings panel has a Game section');
