@@ -28,8 +28,12 @@ if (!only && !skip && !process.argv.includes('--serial')) {
 	const { spawn } = await import('node:child_process');
 	const self = fileURLToPath(import.meta.url), given = process.argv.slice(2), began = Date.now();
 	const without = (name) => given.filter((a) => !a.startsWith(`--${name}=`));
+	const times = {}, clock = (date = new Date()) => date.toTimeString().slice(0, 8);
+	console.log(`${clock()} the check starts (two parts at once; every line has the time of day it was printed and, at its end, the seconds since its part began and how long the step took)`);
 	const start = (name, args, onLine) => new Promise((resolve) => {
 		const child = spawn(process.execPath, [self, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+		const from = Date.now();
+		times[name] = { from, to: from };
 		let rest = '';
 		const take = (chunk) => {
 			rest += chunk;
@@ -39,7 +43,7 @@ if (!only && !skip && !process.argv.includes('--serial')) {
 		};
 		child.stdout.on('data', take);
 		child.stderr.on('data', take);
-		child.on('exit', (code) => { if (rest) console.log(`[${name}] ${rest}`); resolve(code ?? 1); });
+		child.on('exit', (code) => { times[name].to = Date.now(); if (rest) console.log(`[${name}] ${rest}`); resolve(code ?? 1); });
 	});
 	let startPacks = () => {};
 	const packsLater = new Promise((resolve) => { startPacks = resolve; });
@@ -47,7 +51,8 @@ if (!only && !skip && !process.argv.includes('--serial')) {
 	const packs = packsLater.then(() => start('packs', [...without('port'), ...without('shots'), `--port=${port + 1}`, '--only=packs']));
 	const codes = await Promise.all([rest, packs]);
 	const seconds = Math.round((Date.now() - began) / 1000);
-	console.log(codes.every((c) => c === 0) ? `ALL OK (both parts) in ${seconds} s` : `FAILED: main exit ${codes[0]}, packs exit ${codes[1]} (${seconds} s)`);
+	const spans = Object.entries(times).map(([name, { from, to }]) => `${name} ${Math.round((to - from) / 1000)} s (${clock(new Date(from))} to ${clock(new Date(to))})`).join(', ');
+	console.log(`${clock()} ${codes.every((c) => c === 0) ? `ALL OK (both parts) in ${seconds} s` : `FAILED: main exit ${codes[0]}, packs exit ${codes[1]} (${seconds} s)`}: ${spans}; the run takes as long as the longer part`);
 	process.exit(codes.every((c) => c === 0) ? 0 : 1);
 }
 if (!live && !fs.existsSync(path.join(data, 'baseq2', 'pak0.pak.000'))) {
@@ -56,7 +61,9 @@ if (!live && !fs.existsSync(path.join(data, 'baseq2', 'pak0.pak.000'))) {
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
 
-const { launchChrome, sleep } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'tools', 'lib', 'chrome.mjs')).href);
+const { launchChrome, sleep: nap } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'tools', 'lib', 'chrome.mjs')).href);
+let slept = 0, naps = 0;                                              // (the fixed sleeps are counted, so that the end of the run can say how much of it was waiting for nothing in particular)
+const sleep = (ms) => { slept += ms; naps++; return nap(ms); };
 const { createServer, SITE } = await import(pathToFileURL(path.join(root, 'wasm', 'serve.mjs')).href);
 const { fitBox } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'web', 'aspect.js')).href);
 
@@ -70,14 +77,19 @@ const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--en
 let bad = 0;
 const started = Date.now();
 const stamp = () => `${Math.round((Date.now() - started) / 1000)} s`;
+const clock = (date = new Date()) => date.toTimeString().slice(0, 8);
 let lastLine = 'the start', lastAt = Date.now();
-const say = (text) => { lastLine = text; lastAt = Date.now(); console.log(`     ... ${text} [${stamp()}]`); };          // (a step that takes a while says so, so that a run in the background can be seen to move)
-const check = (ok, what, more = '') => { if (!ok) bad++; lastLine = what; lastAt = Date.now(); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''} [${stamp()}]`); };
+// Every line says when it was printed (the time of day), and ends with the seconds since the start of the part and how long the step took (the seconds since the line before it: the step is what came
+// between the two), so that a slow run can be read off its own output; the slowest steps are listed at the end of each part
+const steps = [];
+const line = (mark, text) => { const now = Date.now(), took = (now - lastAt) / 1000; lastLine = text; lastAt = now; steps.push([text, took]); console.log(`${clock()} ${mark} ${text} [${stamp()}, +${took.toFixed(1)} s]`); };
+const say = (text) => line('   ...', text);          // (a step that takes a while says so, so that a run in the background can be seen to move)
+const check = (ok, what, more = '') => { if (!ok) bad++; line(ok ? 'ok  ' : 'FAIL', `${what}${more ? ` (${more})` : ''}`); };
 // A run that waits for a page that has stopped answering must not wait for ever, and must show that it is waiting: a line every 30 s while nothing else is printed, and a limit (the whole check takes
 // 6 to 8 minutes: 25 is a stall) after which the check stops itself, with the last thing it did
 const heartbeat = setInterval(() => {
 	const quiet = Math.round((Date.now() - lastAt) / 1000);
-	if (quiet >= 30) console.log(`     ... still waiting, ${quiet} s since: ${lastLine.slice(0, 90)} [${stamp()}]`);
+	if (quiet >= 30) console.log(`${clock()}    ... still waiting, ${quiet} s since: ${lastLine.slice(0, 90)} [${stamp()}]`);
 }, 30000).unref();
 setTimeout(() => {
 	console.log(`WATCHDOG: the check ran over 25 minutes and is stopped; the last thing it did: ${lastLine.slice(0, 120)} [${stamp()}]`);
@@ -1056,5 +1068,9 @@ try {
 	await chrome.close();
 	site?.close();
 }
+const total = (Date.now() - started) / 1000;
+console.log(`${clock()} this part: ${total.toFixed(1)} s from ${clock(new Date(started))} to now, ${steps.length} steps; ${(slept / 1000).toFixed(1)} s of it in ${naps} fixed sleeps (sleep()), the rest in waits for the page and the engine and in what the checks do`);
+console.log('the slowest steps of this part (seconds the step took; it is what came between this line and the one before it in the output):');
+for (const [text, took] of [...steps].sort((a, b) => b[1] - a[1]).slice(0, 10)) console.log(`  ${took.toFixed(1).padStart(5)} s  ${text.slice(0, 120)}`);
 console.log(bad ? `${bad} FAILED` : 'ALL OK');
 process.exit(bad ? 1 : 0);

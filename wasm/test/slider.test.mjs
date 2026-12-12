@@ -1,6 +1,6 @@
 // The loading bar made of the game's slider: where the knob is for a progress, what is drawn, the light in the groove, and the sweep of a wait.
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

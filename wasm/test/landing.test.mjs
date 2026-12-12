@@ -1,6 +1,6 @@
 // The landing page: its entries (games.js), the hotkeys and tags of its menu (landing-menu.js), and what choosing does (landing.js), with a small stand-in for the document.
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

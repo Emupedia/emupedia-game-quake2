@@ -1,6 +1,6 @@
 // The size the engine draws at: when it is asked for, and when it is not (a restart of its renderer is a moment of black).
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

@@ -1,6 +1,6 @@
 // The page's text in the game's font: which character of the picture each letter is, what the font has not got, and the elements that are made of it.
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

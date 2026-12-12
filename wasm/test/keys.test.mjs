@@ -1,6 +1,6 @@
 // The keys: the engine's names for the browser's keys, the provider the game bar's Redefine keys is drawn from, and the movement clusters of How to play.
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

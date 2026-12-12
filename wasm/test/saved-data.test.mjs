@@ -1,6 +1,6 @@
 // Saved Data: the games the engine has saved and its settings, as the game bar lists, exports and imports them. A file system of memory stands in for the engine's.
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

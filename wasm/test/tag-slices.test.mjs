@@ -2,7 +2,7 @@
 // the middle alike, is made whole (web/tag-art.js, with the shares and the size of blotch that the tool measured on the game's five tags, web/tag-plate.js): the plate of a tag that is cut from a
 // picture repeats every few pixels, and a middle that is made beside caps that are cut has a seam with them.
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

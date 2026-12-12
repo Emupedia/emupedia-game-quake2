@@ -1,6 +1,6 @@
 // The page's own code, with no browser and no game files: the download of a game file and the cache of it, the volumes the shell gets, and what Forget data deletes.
 //
-//   node --test wasm/test/*.test.mjs
+//   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

@@ -35,9 +35,9 @@ The Emscripten SDK (`EMSDK`: the folder `emsdk` installed into) and GNU make (`M
 git submodule update --init
 EMSDK=<emsdk folder> [MAKE=<make>] node wasm/build.mjs     # release/quake2.js and the modules beside it
 node wasm/pack-web.mjs                                       # docs/
-node --test "wasm/test/*.test.mjs"
+node wasm/test/run.mjs                                       # the unit tests (about 2.5 s): each line has the time of day the test ended and how long it took, and the end has the files and the slowest tests
 CHROME=<chrome> node wasm/tools/page-check.mjs --data=<folder>   # about 3.5 minutes (two parts at once); every line has the time of day, the seconds since its part began and how long the step took, and each part ends with its slowest steps and how much of it was fixed sleeps
-CHROME=<chrome> node wasm/tools/page-check.mjs --url=https://emupedia.net/emupedia-game-quake2/   # the same check on the published site (about 90 s; the first visit downloads the game files)
+node wasm/tools/live-check.mjs [--from=HEAD~1] [--url=https://emupedia.net/emupedia-game-quake2/]   # after a deploy, about 20 s: the files of docs/ that the commit changed are served as they are (it waits for the CDN), the landing page loads, the game starts and draws, and the console has no error
 ```
 
 The site was built with emsdk 6.0.12. The upstream build (`emmake make GL4ES_PATH=...`, the standalone `index.html` of `wasm/shell.html`) still works as the README of the repository says.
