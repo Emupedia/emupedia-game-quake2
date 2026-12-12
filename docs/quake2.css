@@ -99,6 +99,8 @@
 /* the music and the cinematics are downloaded too when their boxes are ticked */
 .landing .extra { display: flex; align-items: center; gap: calc(var(--u) * 8); margin: calc(var(--u) * 20) 0 0; cursor: pointer; color: #a59f98; text-shadow: 0 1px 0 #000; }
 .landing .extra + .extra { margin-top: calc(var(--u) * 8); }
+.landing .extra[hidden] { display: none; }
+.landing .extra[hidden] + .extra { margin-top: calc(var(--u) * 20); }
 .landing .extra input { margin: 0; width: calc(var(--u) * 11); height: calc(var(--u) * 11); accent-color: #b8a07a; cursor: inherit; }
 /* the box is a square of 12 pictures (slider-art.js, drawBox), half as high again as a character of the font, a whole number of the screen's pixels to a picture one, with the frame of the loading bar's
    groove round a well that is dark when it is not ticked and lit in ember when it is. The browser's box stays under it (it is what the label ticks, and what the keyboard reaches) and is only not seen;

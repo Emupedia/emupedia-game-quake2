@@ -152,7 +152,7 @@ for (const picture of $('landing').querySelectorAll('.plaque img')) {
 	if (picture.complete && picture.naturalWidth > 0) shown(); else picture.addEventListener('load', shown, { once: true });
 }
 
-// the music (the CD tracks: 47 MB more, and the mission packs' 52) and the cinematics (the intro, the end of each unit and the end) are downloaded when their boxes on the landing page
+// the music (the CD tracks; its box is not shown, but is there and works as it did) and the cinematics (the intro, the end of each unit and the end) are downloaded when their boxes on the landing page
 // are ticked; each is ticked at first, except on a computer that says it has less than 4 GB of memory (the files are all in memory while the game runs), and the page remembers what each was left as
 const boxOf = (id, key) => {
 	const box = $(id);

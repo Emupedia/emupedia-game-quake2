@@ -69,3 +69,12 @@ test('an entry that cannot be chosen is dimmed and a little translucent, the cho
 	assert.ok(brightness >= 0.6 && brightness < 1, `and darker: ${brightness}`);
 	assert.ok(!/button\.sel( \.tag-art(\.pressed)?)? \{[^}]*opacity/.test(css), 'the chosen one, and its tag, are as they were');
 });
+
+test('the Music box is not shown but is there, so the music is loaded as it was; the Cinematics box is shown', () => {
+	assert.match(html, /<label class="extra" id="music-extra" hidden><input type="checkbox" id="music">/, 'its label is hidden, its checkbox and its note are in the page');
+	assert.match(html, /<label class="extra"><input type="checkbox" id="cinematics">/, 'the box of the cinematics is not');
+	assert.ok(css.includes('.landing .extra[hidden] { display: none; }'), 'a hidden box takes no room (the style sheet gives labels a display that would show it)');
+	assert.ok(css.includes('.landing .extra[hidden] + .extra { margin-top: calc(var(--u) * 20); }'), 'and the box after it keeps the distance from the menu that the first box has');
+	const host = fs.readFileSync(`${web}host.js`, 'utf8');
+	assert.ok(host.includes("boxOf('music', 'quake2.music')") && host.includes('music: musicBox.checked'), 'the page still reads the box (and what the player left in it) when it loads the game files');
+});

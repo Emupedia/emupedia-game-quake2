@@ -18,15 +18,15 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 11cf255c9e14caf70dc0933e587bfcf00c06fea5afb4a49f2d15a5ddb42d2598 |
-| `host.js` | wasm/web/host.js | copied | b89e7a44cdf6632e8b1b8328e2c063873f5481590f776a620e4b950083a2f459 |
+| `host.js` | wasm/web/host.js | copied | 270d3ee39e21ee165e7307182a64cf1a51755887e26d3d794c586e7ecd96acd2 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
-| `index.html` | wasm/web/index.html | copied | 06b95ade13c95029f540ce98cc02c02db76632713994a4408a2b5684102ff5c6 |
+| `index.html` | wasm/web/index.html | copied | a40b3535263b00ca9f646ba8c75931fa9f6e0a9057af0d04eaefb7a0adbe5cb1 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
 | `landing-menu.js` | wasm/web/landing-menu.js | copied | fb3f6a6113611284748e220ac58423b9687f35ccbabd523f59a79229726b22e3 |
 | `landing.js` | wasm/web/landing.js | copied | b0068b61b01482bcecb0394fc4925547de3765206a31f15ba40389948231be0c |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | f213e14c6e4366d20a0d16d08b50797ddfc9795fbcabb0ca84dc6d78fde86182 |
-| `quake2.css` | wasm/web/quake2.css | copied | 547a2d78b07958aa91c92abcbb615b888ad57d612e8d7dfe71cafa287a2bd6b1 |
+| `quake2.css` | wasm/web/quake2.css | copied | 5ea258e824100de4da105a5fe4a14ec7c1fa03a76b39e7930783f8e192c43fed |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/game_rogue.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 33f50a8f49f6025eaa800d5a21214d62045d2e06cb733d5f01f3711f2c5d6874 |
 | `quake2/game_xatrix.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f24925d02aec04092e8080c4636ba03e19fc30d49403ac64b2ad60751ce0f2db |

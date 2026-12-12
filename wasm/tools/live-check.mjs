@@ -89,7 +89,8 @@ try {
 		boxes: [...document.querySelectorAll('#landing .extra canvas.box-art')].map((c) => [c.width, c.height, Math.round(c.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height)])
 	})`));
 	check(page.title === 'Quake II' && page.entries.length === 6 && page.entries.filter(([, disabled]) => !disabled).length === 3, 'the landing page is Quake II, with its three entries to start and three that are coming', `${page.title}; ${page.entries.map(([n, d]) => n + (d ? ' (grayed)' : '')).join(', ')}`);
-	check(page.boxes.length === 2 && page.boxes.every(([w, h, rw, rh]) => w === 12 && h === 12 && rw === rh), 'the tags and the two boxes are drawn, the boxes square', JSON.stringify(page.boxes));
+	const shown = page.boxes.filter(([, , rw]) => rw > 0);
+	check(page.boxes.length === 2 && shown.length === 1 && shown.every(([w, h, rw, rh]) => w === 12 && h === 12 && rw === rh), 'the tags and the box of the cinematics are drawn, the box square (the box of the music is not shown)', JSON.stringify(page.boxes));
 	if (startGame) {
 		say('starting Quake II from the site (no music, no cinematics): the PAK files come, are checked, and the engine starts');
 		await chrome.evaluate("localStorage.setItem('quake2.music', '0'); localStorage.setItem('quake2.cinematics', '0')");

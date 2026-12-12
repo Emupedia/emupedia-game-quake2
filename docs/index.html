@@ -28,7 +28,9 @@
       <div class="plaque" aria-hidden="true"><span class="slot"><img src="plaque.png" alt="" width="38" height="166"></span><span class="slot id"><img class="id" src="idlogo.png" alt="" width="36" height="42"></span></div>
       <nav aria-label="Quake II">
         <ul class="menu"></ul>
-        <label class="extra"><input type="checkbox" id="music"> <span>Music</span> <span class="note" id="music-size"></span></label>
+        <!-- the Music box is not shown (the music is a little against the game's download), but it is there and it works as it did: ticked at first, kept as the player left it (quake2.music), and the page
+             loads the tracks with the game when it is ticked; the Cinematics box, which is the large one, stays -->
+        <label class="extra" id="music-extra" hidden><input type="checkbox" id="music"> <span>Music</span> <span class="note" id="music-size"></span></label>
         <label class="extra"><input type="checkbox" id="cinematics"> <span>Cinematics</span> <span class="note" id="cinematics-size"></span></label>
       </nav>
     </div>

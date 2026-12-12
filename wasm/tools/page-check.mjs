@@ -235,7 +235,7 @@ try {
 	await pointAt('rogue'); notes.push(await cinematicsNote());
 	await pointAt('quake2'); notes.push(await cinematicsNote());
 	check(JSON.stringify(notes) === JSON.stringify([wanted(null), wanted('xatrix'), wanted('rogue'), wanted(null)]), 'the box says what the cinematics come to for the chosen entry: the game\'s, Mission Pack 1\'s (The Reckoning), Mission Pack 2\'s (Ground Zero)', notes.join(' | '));
-	// and the box of the music, which is ticked at first like the other, says what the music comes to: the game's tracks, Ground Zero's, and The Reckoning's (both)
+	// and the box of the music (not shown, ticked at first like the other) still says what the music comes to: the game's tracks, Ground Zero's, and The Reckoning's (both)
 	const musicNote = () => chrome.evaluate("document.getElementById('music-size').textContent");
 	const wantedMusic = (game) => `${(musicBytes(game) / 1e6).toFixed(1)} MB more to download`;
 	const musicNotes = [await musicNote()];
@@ -243,12 +243,12 @@ try {
 	await pointAt('rogue'); musicNotes.push(await musicNote());
 	await pointAt('quake2'); musicNotes.push(await musicNote());
 	check(JSON.stringify(musicNotes) === JSON.stringify([wantedMusic(null), wantedMusic('xatrix'), wantedMusic('rogue'), wantedMusic(null)]), 'the Music box says what the music comes to for the chosen entry', musicNotes.join(' | '));
-	check(await chrome.evaluate("(() => { const m = document.getElementById('music'), c = document.getElementById('cinematics'); return m.checked && m.getBoundingClientRect().width > 0 && m.getBoundingClientRect().top < c.getBoundingClientRect().top; })()"), 'the Music box is there, ticked, above the Cinematics box');
+	check(await chrome.evaluate("(() => { const m = document.getElementById('music'), label = m.closest('label'); return m.checked && label.hidden && getComputedStyle(label).display === 'none' && m.getBoundingClientRect().width === 0 && document.getElementById('cinematics').getBoundingClientRect().width > 0; })()"), 'the Music box is not shown (the music is a little against the game, and is loaded as it was), and is ticked as it was; the Cinematics box is shown');
 	// the boxes are drawn in the loading bar's colours (slider-art.js, drawBox): a square with the bar's frame round a well that is dark when the box is not ticked and lit in ember when it is, larger
 	// than a character of the font; the browser's own box stays under it, not seen, and a click on the drawn box ticks it
 	await chrome.waitFor("document.querySelectorAll('#landing .extra canvas.box-art').length === 2", 30000, 'the boxes drawn');
 	const boxLook = JSON.parse(await chrome.evaluate(`(() => {
-		const boxes = ['music', 'cinematics'].map((id) => document.getElementById(id));
+		const boxes = ['cinematics'].map((id) => document.getElementById(id));
 		const look = (box) => {
 			const canvas = box.parentElement.querySelector('canvas.box-art');
 			if (!canvas) return null;
@@ -264,9 +264,9 @@ try {
 		out.was = was;
 		return JSON.stringify(out);
 	})()`));
-	const [musicBox, cinemaBox] = boxLook.before;
-	check(musicBox && cinemaBox && [musicBox, cinemaBox].every((s) => s.w === 12 && s.h === 12 && s.square && Number.isInteger(s.scale) && s.scale >= 2 && s.tall === s.scale && s.bigger && s.seen === '0'), 'the boxes are squares, a whole number of screen pixels to a picture one, half as high again as a character of the font, and the browser\'s own boxes are not seen', JSON.stringify(boxLook.before));
-	check([musicBox, cinemaBox].every((s) => (s.checked ? s.mode === 'lit' && s.lit : s.mode === 'dark' && !s.lit) && s.edgeDark), 'a ticked box has its well lit in ember, one that is not has it dark, and the frame of both is dark', JSON.stringify(boxLook.before));
+	const [cinemaBox] = boxLook.before;
+	check(cinemaBox && [cinemaBox].every((s) => s.w === 12 && s.h === 12 && s.square && Number.isInteger(s.scale) && s.scale >= 2 && s.tall === s.scale && s.bigger && s.seen === '0'), 'the box is a square, a whole number of screen pixels to a picture one, half as high again as a character of the font, and the browser\'s own box is not seen', JSON.stringify(boxLook.before));
+	check([cinemaBox].every((s) => (s.checked ? s.mode === 'lit' && s.lit : s.mode === 'dark' && !s.lit) && s.edgeDark), 'a ticked box has its well lit in ember, one that is not has it dark, and the frame of both is dark', JSON.stringify(boxLook.before));
 	check(boxLook.clicked && boxLook.clicked.checked === !boxLook.was && boxLook.clicked.lit === boxLook.clicked.checked && boxLook.clicked.mode === (boxLook.clicked.checked ? 'lit' : 'dark') && boxLook.restored.checked === boxLook.was && boxLook.restored.lit === boxLook.was, 'a click on a drawn box ticks or unticks its checkbox and lights or darkens the well, and another click puts it back', JSON.stringify([boxLook.clicked, boxLook.restored]));
 	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QTGDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
 		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
