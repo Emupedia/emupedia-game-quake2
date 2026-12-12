@@ -32,6 +32,8 @@
   <section id="loader" class="panel loading" hidden>
     <p id="loader-status" class="status" role="status">Loading Quake II…</p>
     <progress id="loader-progress" max="1" hidden></progress>
+    <!-- the same progress as the slider of the game's menus (slider-art.js draws it; the progress above stays for a screen reader, and is the bar if the slider cannot be drawn) -->
+    <canvas id="loader-slider" aria-hidden="true" width="304" height="8"></canvas>
   </section>
   <!-- where the shell puts its stage (the game's canvas, the game bar, the settings panel) once the game starts; the canvas is moved into it -->
   <div id="shell-mount" hidden><canvas id="canvas"></canvas></div>

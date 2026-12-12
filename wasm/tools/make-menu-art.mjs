@@ -7,6 +7,8 @@
 //   plaque.png       the tall plaque with the ring and the name of the game (m_main_plaque, 38 x 166)
 //   cursor.png       the ring that turns beside the chosen entry: its fifteen pictures (m_cursor0 to m_cursor14, 22 x 29) side by side, each with a column of nothing on both sides so that
 //                    the picture is not mixed with its neighbours when it is shown larger
+//   slider.png       the four pieces of the slider of the game's menus (Slider_Draw in menu.c), characters 128 to 131 of its font picture (pics/conchars.pcx, 8 x 8 each): the left end, the groove,
+//                    the right end and the knob, side by side (32 x 8); slider-art.js makes the loading bar of them
 //
 //   node wasm/tools/make-menu-art.mjs <baseq2 folder with the PAKs> [out folder]
 
@@ -84,6 +86,16 @@ export function tagSlices(tag) {
 	return fromColumns(tag, [...Array(LEFT).keys(), ...Array.from({ length: FILLER }, (_, i) => LEFT + i), ...Array.from({ length: RIGHT }, (_, i) => tag.width - RIGHT + i)]);
 }
 
+/** The characters of a font picture of 16 by 16 characters, from `first` on, side by side (the pieces of the slider are the characters 128 to 131 of conchars.pcx, 8 pixels square). */
+export function characters({ width, height, rgba }, first, count, size = 8) {
+	const out = Buffer.alloc(count * size * size * 4);
+	for (let n = 0; n < count; n++) {
+		const at = first + n, left = (at % 16) * size, top = Math.floor(at / 16) * size;
+		for (let y = 0; y < size; y++) rgba.copy(out, (y * count * size + n * size) * 4, ((top + y) * width + left) * 4, ((top + y) * width + left + size) * 4);
+	}
+	return { width: count * size, height: size, rgba: out };
+}
+
 /** The pictures of the cursor side by side, each with CURSOR_GUTTER columns clear on both sides. */
 export function cursorSheet(frames) {
 	const { width, height } = frames[0], cell = width + 2 * CURSOR_GUTTER;
@@ -113,5 +125,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 	};
 	write('tag-slices.png', tagSlices(picture('m_main_multiplayer')));
 	write('plaque.png', picture('m_main_plaque'));
+	write('slider.png', characters(picture('conchars'), 128, 4));
 	write('cursor.png', cursorSheet(Array.from({ length: CURSOR_FRAMES }, (_, n) => picture(`m_cursor${n}`))));
 }

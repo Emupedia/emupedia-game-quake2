@@ -7,6 +7,11 @@
 #loader .status { margin: 0; padding: 24px var(--gutter, 16px) 12px; }
 #loader progress { display: block; width: min(420px, 80%); height: 6px; margin: 0 auto 24px; accent-color: var(--accent, #e8b04a); }
 #loader progress[hidden] { display: none; }
+/* the bar is the slider of the game's menus (slider-art.js): its pieces are 8 pictures high, shown larger without smoothing, as the game shows its font; the progress element stays for a screen reader */
+:root { --u: clamp(.8px, min(.17vh, .2vw), 2.4px); }
+#loader-slider { display: none; }
+#loader.slider-ready progress { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+#loader.slider-ready progress:not([hidden]) ~ #loader-slider { display: block; width: calc(304 * var(--u)); max-width: 90%; height: auto; aspect-ratio: 304 / 8; margin: 0 auto calc(var(--u) * 18); image-rendering: pixelated; filter: drop-shadow(0 calc(var(--u) * 1.5) calc(var(--u) * 3) #000a); }
 
 /* ---- the landing page ---- */
 /* the lettering of the tags is Courier New Bold, as the game's artists set it (tag-art.js draws it); a computer without it gets Courier Prime (fonts/CourierPrime-OFL.txt), a free face like it */
@@ -14,7 +19,7 @@
 .direct #landing { display: none; }
 #landing[hidden] { display: none; }
 /* --u: one pixel of the game's pictures, as large as the window lets it be (the widest tag, with the plaque, is about 400 of them) */
-.landing { --u: clamp(.8px, min(.17vh, .2vw), 2.4px); position: fixed; inset: 0; z-index: 5; overflow: auto; display: grid; place-items: center; padding: calc(var(--u) * 24); background: #0b0806; color: #8e8882;
+.landing { position: fixed; inset: 0; z-index: 5; overflow: auto; display: grid; place-items: center; padding: calc(var(--u) * 24); background: #0b0806; color: #8e8882;
 	font: 400 calc(var(--u) * 8.5)/1.35 ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; }
 /* the picture of a level, dimmed by half as the game dims what is behind its menu */
 .landing .scene { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, #0007 100%), linear-gradient(#0007, #0007), url("landing-bg.jpg") center / cover no-repeat; animation: scene-in 700ms ease-out both; }
@@ -64,13 +69,14 @@
 .landing.busy .extra { opacity: .55; pointer-events: none; }
 
 /* the loading line, over the landing page while the game files come */
-.landing ~ #loader:not([hidden]) { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; background: linear-gradient(transparent, #000d 55%); padding-top: 48px; }
+.landing ~ #loader:not([hidden]) { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; width: auto; justify-self: stretch; margin: 0; border: 0; border-radius: 0; background: linear-gradient(transparent, #000d 55%); padding: 48px 0 calc(var(--u) * 10); }
 .landing ~ #loader .status { padding-top: 0; color: #b1b1b1; }
 .landing ~ #loader .status.error { color: #ff8a73; }
 
 /* in a narrow window the plaque goes, the tags are as large as the window lets them be, and the notes are under them */
 @media (max-width: 640px) {
-	.landing { --u: calc((100vw - 56px) / 310); place-items: start center; }
+	:root { --u: calc((100vw - 56px) / 310); }
+	.landing { place-items: start center; }
 	.landing .plaque { display: none; }
 	.landing .menu { padding-top: 0; }
 	.landing .menu li { display: block; }

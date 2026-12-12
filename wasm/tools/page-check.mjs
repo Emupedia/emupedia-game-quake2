@@ -102,9 +102,19 @@ try {
 	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))");                  // (a grayed entry's hotkey does nothing)
 	await sleep(700);
 	check(await chrome.evaluate("document.getElementById('loader').hidden && !window.__quake2.module"), 'the hotkey of a grayed entry starts nothing');
+	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end
+	await chrome.waitFor("document.getElementById('loader').classList.contains('slider-ready')", 30000, 'the slider drawn');
+	const slider = await json("(() => { const c = document.getElementById('loader-slider'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) lit++; return { w: c.width, h: c.height, lit, knob: c.dataset.knob }; })()");
+	check(slider.w === 304 && slider.h === 8 && slider.lit > 250 && slider.knob === '8', 'the loading bar is drawn: the two ends and the groove of the game\'s slider, the knob at the start', JSON.stringify(slider));
+	// and it follows the download: the knob is looked at while the files come
+	await chrome.evaluate("window.__knobs = []; window.__bar = null; setInterval(() => { const c = document.getElementById('loader-slider'); if (document.getElementById('loader').hidden) return; window.__knobs.push(+c.dataset.knob); const s = getComputedStyle(c), r = c.getBoundingClientRect(), p = document.getElementById('loader-progress').getBoundingClientRect(); window.__bar ??= { display: s.display, rendering: s.imageRendering, ratio: +(r.width / r.height).toFixed(2), progressWidth: Math.round(p.width) }; }, 15)");
 	say('choosing Quake II: it takes the game files and starts the engine');
 	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))");                  // (the hotkey of Quake II)
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine');
+	const followed = await json('({ knobs: window.__knobs, bar: window.__bar })');
+	const steps = new Set(followed.knobs);
+	check(followed.bar && followed.bar.display === 'block' && followed.bar.rendering === 'pixelated' && Math.abs(followed.bar.ratio - 38) < 0.3 && followed.bar.progressWidth <= 1, 'the bar is shown, larger and without smoothing, in place of the plain progress element', JSON.stringify(followed.bar));
+	check(steps.size >= 4 && followed.knobs.every((k, i) => i === 0 || k >= followed.knobs[i - 1]) && Math.max(...followed.knobs) >= 8 + 35 * 8 * 0.9, 'the knob goes along the groove as the files come, and reaches the end', `${steps.size} places, from ${Math.min(...followed.knobs)} to ${Math.max(...followed.knobs)} of ${8 + 35 * 8}`);
 	check(await chrome.evaluate("document.getElementById('landing').hidden === true"), 'the landing page goes when the game starts');
 	check(await chrome.evaluate("document.getElementById('loader').hidden === true && document.querySelector('#shell-mount').hidden === false"), 'the loading line goes and the shell shows its stage');
 	await sleep(10000);

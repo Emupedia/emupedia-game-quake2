@@ -11,9 +11,14 @@ import { quake2Shell } from './shell-config.js';
 import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
 import { paintTags } from './tag-art.js';
+import { paintSlider } from './slider-art.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas'), mount = $('shell-mount'), loader = $('loader'), status = $('loader-status'), progress = $('loader-progress');
+// the loading bar is the slider of the game's menus, once its pieces are here (until then, or if they cannot be, the progress element is the bar)
+let moveSlider = () => {};
+paintSlider(document, $('loader-slider')).then((set) => { moveSlider = set; loader.classList.add('slider-ready'); }).catch(() => {});
+const setProgress = (fraction) => { progress.value = fraction; moveSlider(fraction); };
 
 let M = null;                                              // the engine's module, once it is up
 let started = false;                                       // the engine has started its subsystems and runs its frames (Wasm_Ready): a console line typed before is lost
@@ -120,12 +125,13 @@ async function run() {
 	loader.hidden = false;
 	status.classList.remove('error');
 	if (typeof WebAssembly !== 'object' || typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
+	setProgress(0);
 	progress.hidden = false;
 	status.textContent = 'Downloading the game files, once…';
 	let files;
 	try {
 		files = await loadPaks((loaded, total) => {
-			progress.value = loaded / total;
+			setProgress(loaded / total);
 			status.textContent = `Downloading the game files, once… ${mb(loaded)} of ${mb(total)} MB`;
 		}, undefined, { cinematics: cinematicsBox.checked });
 	} catch (error) {
