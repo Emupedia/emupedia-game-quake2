@@ -18,7 +18,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 11cf255c9e14caf70dc0933e587bfcf00c06fea5afb4a49f2d15a5ddb42d2598 |
-| `host.js` | wasm/web/host.js | copied | 96db6fe89dddd192d87b434dcc08ed482a9a20035e412e83758e32bc7111201a |
+| `host.js` | wasm/web/host.js | copied | c4b5dfa77c6a678b451c886fee55560fce95f870c7d26e3e02f0a2a6833c3fb6 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
 | `index.html` | wasm/web/index.html | copied | a40b3535263b00ca9f646ba8c75931fa9f6e0a9057af0d04eaefb7a0adbe5cb1 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
@@ -26,7 +26,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `landing.js` | wasm/web/landing.js | copied | b0068b61b01482bcecb0394fc4925547de3765206a31f15ba40389948231be0c |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | f213e14c6e4366d20a0d16d08b50797ddfc9795fbcabb0ca84dc6d78fde86182 |
-| `quake2.css` | wasm/web/quake2.css | copied | 147fca36aa41b9f6781002c15dcd7e6d74d635d1e6051b672600bc07de395ace |
+| `quake2.css` | wasm/web/quake2.css | copied | 32f4a68be31bb5d8fa624ea1dfafd1d0daf117bb438023b98a86a65fa175e118 |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/game_rogue.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 33f50a8f49f6025eaa800d5a21214d62045d2e06cb733d5f01f3711f2c5d6874 |
 | `quake2/game_xatrix.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f24925d02aec04092e8080c4636ba03e19fc30d49403ac64b2ad60751ce0f2db |
@@ -192,17 +192,6 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `shell/zip.js` | wasm/shell at d88329b | copied | de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc |
 | `slider-art.js` | wasm/web/slider-art.js | copied | 9305493b8cb88f3f7d4abc300269e0dd43029f0e59518c2762c4d9efbf70869f |
 | `slider.png` | wasm/web/slider.png | copied | db2064b107e766a7e8eb564cf2eaec18bfea263be8d46f2efbd3bc72004ad7dd |
-| `tag-art.js` | wasm/web/tag-art.js | copied | 47cafc425896aaa8284b1860681a532303fd7e2d76dec60341b7e489031480ed |
-| `tag-widths.js` | wasm/web/tag-widths.js | copied | 3855c23b0344c446b87074398605539d12642703f9f96b73dceec231e3b64566 |
-| `tags/capture-the-flag-pressed.png` | wasm/web/tags/capture-the-flag-pressed.png | copied | 1b305815c216c04e82f63bc11629e8b5c192448f41333c5a97954cf673070b4b |
-| `tags/capture-the-flag.png` | wasm/web/tags/capture-the-flag.png | copied | 88a6dceeae48231c671a3f6fd46d5c1aaa49aecf28655e37ef71549bde089d8c |
-| `tags/cooperative-pressed.png` | wasm/web/tags/cooperative-pressed.png | copied | 0de91f224729ac2523ddf9ad432e2bb7ec0e0398128907c75a9d41b65626121a |
-| `tags/cooperative.png` | wasm/web/tags/cooperative.png | copied | 70143b44d2b5b8eafff69e467a439876fb3aaa4ab770ccaa22b5329ce4b7143f |
-| `tags/deathmatch-pressed.png` | wasm/web/tags/deathmatch-pressed.png | copied | 278324bd779f284da358ef3cbc253ef04708c1d91d8104a0bd09105b956bcaa3 |
-| `tags/deathmatch.png` | wasm/web/tags/deathmatch.png | copied | 956fe58ed8dd2c7aba371d48917fd1ef67cb1efadb41609d013012cda59d3d68 |
-| `tags/ground-zero-pressed.png` | wasm/web/tags/ground-zero-pressed.png | copied | 40058b8e23661adbab81b6db0e3816085430a0000f3217a05482837c3e710461 |
-| `tags/ground-zero.png` | wasm/web/tags/ground-zero.png | copied | 788d352bdeb9a0b7e7cf35cf60e7099c09b7837cab20cca00fbba680ec3be668 |
-| `tags/quake-ii-pressed.png` | wasm/web/tags/quake-ii-pressed.png | copied | cc9ef655bd4835f5da0c3f2b36cc20a5fc29d4c49a8c054a0d4a90ef8540f383 |
-| `tags/quake-ii.png` | wasm/web/tags/quake-ii.png | copied | ede85220c71b5df9dfeccb26f09ff68245a85a853a1b8edd7ac1d2b98f3f60d1 |
-| `tags/the-reckoning-pressed.png` | wasm/web/tags/the-reckoning-pressed.png | copied | 2e9d438eb28c4f3d66bdb874e98613eed1f8ed02bf6b0c3b29df9cff8b91f27f |
-| `tags/the-reckoning.png` | wasm/web/tags/the-reckoning.png | copied | 81f13f678e8e8eccdbdf85433232424d2ae1780e81414dee6617d89e40ca1d2d |
+| `tag-art.js` | wasm/web/tag-art.js | copied | 57b36d94196a229c4f48da020e0ccbc168d8c939b5ae77c3ebc7097c613b7d1d |
+| `tag-sheet.js` | wasm/web/tag-sheet.js | copied | 0b3b7dc30738278857d5f79c888e36de607e639da43666e75caf811af4d68340 |
+| `tag-sheet.png` | wasm/web/tag-sheet.png | copied | 4ceefcf2547cb03688551826a74ff56dcbef7a71341fe85ffce14390c768fdac |

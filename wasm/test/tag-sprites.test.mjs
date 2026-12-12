@@ -1,7 +1,8 @@
-// The pictures of the landing page's tags (web/tags/*.png, made by tools/make-tags.mjs with tools/tags/tag-maker.mjs): that there is a pair for every entry and no other, that they are what they
-// should be (32 high, as wide as web/tag-widths.js says, in the 25 colours of the game's tags and nothing else), that the maker still makes them from what is in the repository, and the looks that the
-// game's own pictures have and that the page check used to measure on the tags it drew: no pattern that comes back along a plate, no seam between the ends and the middle, lights that go up towards
-// white and shadows down to near black, the plate darker under a raised letter. None of it needs a browser, PhotoCraft or the game files.
+// The pictures of the landing page's tags (web/tag-sheet.png, the sprite sheet that tools/make-tags.mjs makes with tools/tags/tag-maker.mjs, and web/tag-sheet.js, which says where each tag is in it): that
+// there is a raised and a pressed tag for every entry and no other, that they are what they should be (32 high, as wide as the table says, in the 25 colours of the game's tags and nothing else), that the
+// maker still makes them from what is in the repository, and the looks that the game's own pictures have and that the page check used to measure on the tags it drew: no pattern that comes back along a
+// plate, no seam between the ends and the middle, lights that go up towards white and shadows down to near black, the plate darker under a raised letter. None of it needs a browser, PhotoCraft or the game
+// files. (How the sheet is laid out, and its gutters, is test/tag-sheet.test.mjs.)
 //
 //   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
@@ -11,28 +12,28 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decodePng } from '../tools/make-menu-art.mjs';
-import { fileOf } from '../tools/make-tags.mjs';
+import { buildSheet, cutFromSheet, sheetModule } from '../tools/tags/sheet.mjs';
 import { keepMask, loadKit, makeTag, maskOf, WIDE, widthOf } from '../tools/tags/tag-maker.mjs';
 import { makeTexture, seedOf } from '../tools/tags/texture.mjs';
 import { ENTRIES } from '../web/games.js';
-import { tagFile } from '../web/tag-art.js';
-import { TAG_WIDTHS } from '../web/tag-widths.js';
+import { TAG_SHEET } from '../web/tag-sheet.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), web = path.join(here, '..', 'web'), tools = path.join(here, '..', 'tools');
 const kit = loadKit(), names = ENTRIES.map((entry) => entry.name.toUpperCase());
-const picture = (name, pressed) => decodePng(fs.readFileSync(path.join(web, 'tags', `${tagFile(name)}${pressed ? '-pressed' : ''}.png`)));
+const sheet = decodePng(fs.readFileSync(path.join(web, TAG_SHEET.file)));
+/** The picture of a tag, raised or pressed, cut out of the sheet by the table: { width, height, rgba }. */
+const picture = (name, pressed) => ({ width: TAG_SHEET.tags[name].width, height: 32, rgba: cutFromSheet(sheet, TAG_SHEET, name, pressed) });
 
-test('every entry has a pair of pictures, as wide as web/tag-widths.js says and 32 high, and there are no others', () => {
-	assert.deepEqual(Object.keys(TAG_WIDTHS), names);
-	const expected = names.flatMap((name) => [`${tagFile(name)}.png`, `${tagFile(name)}-pressed.png`]).sort();
-	assert.deepEqual(fs.readdirSync(path.join(web, 'tags')).sort(), expected, 'one raised and one pressed picture for each name, and nothing left over');
-	for (const name of names) {
-		assert.equal(fileOf(name), tagFile(name), 'the tool and the page name the pictures alike');
-		for (const pressed of [false, true]) {
-			const { width, height } = picture(name, pressed);
-			assert.deepEqual([width, height], [TAG_WIDTHS[name], 32], `${name}${pressed ? ' pressed' : ''}`);
-		}
+test('the sheet has a raised and a pressed tag for every entry, in the order of the menu, as wide as the table says and 32 high, and nothing else is in it', () => {
+	assert.deepEqual(Object.keys(TAG_SHEET.tags), names);
+	assert.deepEqual([sheet.width, sheet.height], [TAG_SHEET.width, TAG_SHEET.height], 'the sheet is the size that the table says');
+	assert.ok(!fs.existsSync(path.join(web, 'tags')) && !fs.existsSync(path.join(web, 'tag-widths.js')), 'and the separate pictures are gone');
+	const used = new Uint8Array(sheet.width * sheet.height);
+	for (const [name, { width, y, pressedY }] of Object.entries(TAG_SHEET.tags)) for (const top of [y, pressedY]) {
+		assert.ok(top >= TAG_SHEET.gutter && top + 32 + TAG_SHEET.gutter <= sheet.height && width + 2 * TAG_SHEET.gutter <= sheet.width, `${name} is inside the sheet`);
+		for (let row = top - TAG_SHEET.gutter; row < top + 32 + TAG_SHEET.gutter; row++) for (let x = 0; x < width + 2 * TAG_SHEET.gutter; x++) { assert.equal(used[row * sheet.width + x], 0, `${name}: nothing else is where it is, gutters included`); used[row * sheet.width + x] = 1; }
 	}
+	for (let i = 0; i < used.length; i++) if (!used[i]) assert.equal(sheet.rgba[i * 4 + 3], 0, `the sheet is clear outside the tags (pixel ${i % sheet.width}, ${Math.floor(i / sheet.width)})`);
 });
 
 test('the pictures are in the 25 colours of the game\'s tags, edges and clear corners only (no half-clear pixel)', () => {
@@ -51,11 +52,11 @@ test('the pictures are in the 25 colours of the game\'s tags, edges and clear co
 	}
 });
 
-test('the maker makes the pictures that are in web/tags from what is in the repository (the coverage, the networks, the game\'s caps), a pixel for pixel', () => {
-	for (const name of names) {
-		const made = makeTag(kit, name, maskOf(kit, name));
-		assert.equal(made.width, TAG_WIDTHS[name], `${name}: the width`);
-		for (const [state, rgba] of [['raised', made.raised], ['pressed', made.pressed]]) {
+test('the maker makes the sheet that is in web from what is in the repository (the coverage, the networks, the game\'s caps), a pixel for pixel, and the table that says where each tag is', () => {
+	const made = names.map((name) => ({ name, ...makeTag(kit, name, maskOf(kit, name)) }));
+	for (const { name, width, raised, pressed } of made) {
+		assert.equal(width, TAG_SHEET.tags[name].width, `${name}: the width`);
+		for (const [state, rgba] of [['raised', raised], ['pressed', pressed]]) {
 			const kept = picture(name, state === 'pressed').rgba;
 			let different = 0;
 			for (let i = 0; i < kept.length; i++) if (kept[i] !== rgba[i]) different++;
@@ -63,6 +64,9 @@ test('the maker makes the pictures that are in web/tags from what is in the repo
 			assert.ok(different <= kept.length * 0.002, `${name} ${state}: ${different} of ${kept.length} bytes differ from what the maker makes`);
 		}
 	}
+	const { table } = buildSheet(made);
+	assert.deepEqual(table, { file: TAG_SHEET.file, ...TAG_SHEET }, 'the table is the one that the sheet has');
+	assert.equal(sheetModule(table), fs.readFileSync(path.join(web, 'tag-sheet.js'), 'utf8'), 'and web/tag-sheet.js is what it says');
 });
 
 test('the maker makes the same tag every time, a different plate for each name, and a plate that is a plate where there is no lettering', () => {

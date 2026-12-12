@@ -8,8 +8,8 @@ import { gameBytes, TOTAL_BYTES } from '../web/data.js';
 import { ENTRIES, GROUPS, noteOf, sizeLabel } from '../web/games.js';
 import { createLanding } from '../web/landing.js';
 import { afterQuit, groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from '../web/landing-menu.js';
-import { LETTERING, TAG_HEIGHT, tagFile, tagWidth } from '../web/tag-art.js';
-import { TAG_WIDTHS } from '../web/tag-widths.js';
+import { LETTERING, TAG_HEIGHT, tagIn, tagWidth } from '../web/tag-art.js';
+import { TAG_SHEET } from '../web/tag-sheet.js';
 
 // the few things of the DOM the menu uses: elements with children, a class, dataset, attributes and listeners
 function makeDocument() {
@@ -210,19 +210,20 @@ test('the game is the chosen entry at first, the pointer and the keys move the c
 	assert.deepEqual(chosen(), ['c'], 'and while the game comes the choice stays');
 });
 
-test('a tag is as wide as its pictures are; a name that has none is as wide as the rule says', () => {
-	assert.deepEqual(Object.keys(TAG_WIDTHS), ENTRIES.map((entry) => entry.name.toUpperCase()), 'every entry has a width, in the order of the menu');
-	for (const [name, width] of Object.entries(TAG_WIDTHS)) assert.equal(tagWidth(name), width, name);
+test('a tag is as wide as its picture in the sheet is; a name that has none is as wide as the rule says', () => {
+	assert.deepEqual(Object.keys(TAG_SHEET.tags), ENTRIES.map((entry) => entry.name.toUpperCase()), 'every entry has a tag in the sheet, in the order of the menu');
+	for (const [name, { width }] of Object.entries(TAG_SHEET.tags)) assert.equal(tagWidth(name), width, name);
 	assert.equal(tagWidth('MISSION PACK 1'), Math.ceil(LETTERING.x + 14 * LETTERING.step + LETTERING.tail), 'the rule is the first letter, a step for each character and the tail');
 	assert.ok(tagWidth('CAPTURE THE FLAG') > tagWidth('GROUND ZERO') && tagWidth('GROUND ZERO') > tagWidth('QUAKE II'), 'a longer name is a wider tag');
 	assert.ok(TAG_HEIGHT === 32 && LETTERING.x + LETTERING.step < tagWidth('A'), 'even the shortest name has room for a letter');
 	assert.equal(tagWidth('constructor'), Math.ceil(LETTERING.x + 11 * LETTERING.step + LETTERING.tail), 'a name is looked up as a name, not as a property of an object');
 });
 
-test('the pictures of a tag are named after its name', () => {
-	assert.equal(tagFile('QUAKE II'), 'quake-ii');
-	assert.equal(tagFile('CAPTURE THE FLAG'), 'capture-the-flag');
-	assert.equal(tagFile(' Ground  Zero! '), 'ground-zero');
+test('a tag is looked up in the sheet by its name, in capitals, and a name that is not one has none', () => {
+	assert.deepEqual(tagIn('QUAKE II'), TAG_SHEET.tags['QUAKE II']);
+	assert.equal(tagIn('Quake II'), undefined, 'the name has to be in capitals, as the page makes it');
+	assert.equal(tagIn('constructor'), undefined, 'and is a name, not a property of an object');
+	assert.equal(tagIn('MISSION PACK 1'), undefined);
 });
 
 test('after a Quit that ended well from a game the landing page started the page goes back to the landing page; from a page opened with arguments, or after a failure, it says the game ended', () => {

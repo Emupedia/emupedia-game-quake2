@@ -81,14 +81,16 @@
 .landing.busy .menu button:disabled { cursor: progress; }
 .landing .menu button:focus-visible { outline: none; }
 
-/* the tag as tag-art.js shows it: two pictures of its own size (tags/<name>.png), one over the other, the second (pressed in) shown for the chosen entry, smoothed as the game smooths its pictures when
-   they are shown larger; the pictures take no part in what the pointer does; the name stays for a screen reader */
+/* the tag as tag-art.js shows it, from the sprite sheet tag-sheet.png (every tag raised and pressed in, one under the other, a gutter of a pixel round each): the sheet is shown at the size of the button's own
+   pictures (--u a picture's pixel, --sheet-w and --sheet-h the sheet's size in them) and moved so that the tag is in the button: --tag-x pictures left (the gutter) and --tag-y down for the tag, --tag-yp for
+   the one pressed in, which is the chosen entry's; smoothed as the game smooths its pictures when they are shown larger. It is a layer of the button that takes no part in what the pointer does,
+   and the name stays for a screen reader */
 .landing .menu button.tagged { border-radius: 0; overflow: visible; background: none; box-shadow: none; text-shadow: none; font-size: 0; color: transparent; }
 .landing .menu button.tagged .name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.landing .menu .tag-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; filter: var(--lit); pointer-events: none; user-select: none; -webkit-user-drag: none; }
-.landing .menu .tag-art.pressed { visibility: hidden; }
-.landing .menu button.sel .tag-art.pressed { visibility: visible; }
-.landing .menu button:active:not(:disabled) .tag-art { filter: var(--lit) brightness(.88); }
+.landing .menu button.tagged::before { content: ""; position: absolute; inset: 0; pointer-events: none; filter: var(--lit);
+	background: url("tag-sheet.png") calc(var(--u) * var(--tag-x) * -1) calc(var(--u) * var(--tag-y) * -1) / calc(var(--u) * var(--sheet-w)) calc(var(--u) * var(--sheet-h)) no-repeat; }
+.landing .menu button.tagged.sel::before { background-position-y: calc(var(--u) * var(--tag-yp) * -1); }
+.landing .menu button.tagged:active:not(:disabled)::before { filter: var(--lit) brightness(.88); }
 /* an entry that cannot be chosen is dimmed and a little translucent (the stone and the logo show through its tag); while the game comes all the others are, and the chosen one stays as it is */
 .landing .menu button:disabled:not(.sel) { filter: brightness(.75); opacity: .7; }
 

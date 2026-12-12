@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cinematicsBytes, MUSIC, musicBytes } from '../web/data.js';
-import { tagFile } from '../web/tag-art.js';
+import { TAG_SHEET } from '../web/tag-sheet.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -270,21 +270,31 @@ try {
 	check([cinemaBox].every((s) => (s.checked ? s.mode === 'lit' && s.lit : s.mode === 'dark' && !s.lit) && s.edgeDark), 'a ticked box has its well lit in ember, one that is not has it dark, and the frame of both is dark', JSON.stringify(boxLook.before));
 	check(boxLook.clicked && boxLook.clicked.checked === !boxLook.was && boxLook.clicked.lit === boxLook.clicked.checked && boxLook.clicked.mode === (boxLook.clicked.checked ? 'lit' : 'dark') && boxLook.restored.checked === boxLook.was && boxLook.restored.lit === boxLook.was, 'a click on a drawn box ticks or unticks its checkbox and lights or darkens the well, and another click puts it back', JSON.stringify([boxLook.clicked, boxLook.restored]));
 	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QTGDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
-		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
-		// in, with the game's ring turning beside it; and the plaque and the ring are pictures that came
+		// the entries are the dog tags of the game's menu (tag-art.js), from the one sprite sheet (tag-sheet.png): each button shows its tag, raised or, for the chosen one, pressed in, as large as the game's own
+		// picture is (32 high), in the proportions of the button, the sheet moved behind it by the table's numbers; the first is the chosen one, with the game's ring turning beside it
 		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 30000, 'the tags there');
-		const tags = await json(`[...document.querySelectorAll('#landing .menu button.tagged')].map((b) => {
-			const [raised, pressed] = [...b.querySelectorAll('img.tag-art')], box = b.getBoundingClientRect(), bright = (img) => { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 110) n++; return n; };
-			return { name: b.querySelector('.name').textContent, sources: [raised.getAttribute('src'), pressed.getAttribute('src')], sizes: [[raised.naturalWidth, raised.naturalHeight], [pressed.naturalWidth, pressed.naturalHeight]], ratio: (box.width / box.height) / (raised.naturalWidth / raised.naturalHeight), lit: [bright(raised), bright(pressed)], sel: b.classList.contains('sel'), shown: getComputedStyle(pressed).visibility, ours: [raised, pressed].every((img) => img.complete && img.getAttribute('aria-hidden') === 'true' && getComputedStyle(img).pointerEvents === 'none') };
-		})`);
-		check(tags.every((t) => t.sources.join() === [`tags/${tagFile(t.name.toUpperCase())}.png`, `tags/${tagFile(t.name.toUpperCase())}-pressed.png`].join() && t.ours), 'each tag is the pair of pictures that is named after it, hidden from a screen reader (the name stays), and they take no part in what the pointer does', JSON.stringify(tags.map((t) => [t.name, ...t.sources])));
-		check(tags.every((t) => t.sizes[0].join() === t.sizes[1].join() && t.sizes[0][1] === 32 && t.sizes[0][0] >= 90 && Math.abs(t.ratio - 1) < 0.02), 'every tag is two pictures of the size of the game\'s own, shown in their proportions', JSON.stringify(tags.map((t) => [t.name, t.sizes[0].join('x'), +t.ratio.toFixed(3)])));
+		const tagLook = JSON.parse(await chrome.evaluate(`(async () => {
+			const sheet = ${JSON.stringify(TAG_SHEET)}, image = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = sheet.file; });
+			const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+			const g = canvas.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0);
+			const bright = (y, w) => { const d = g.getImageData(sheet.gutter, y, w, 32).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 110) n++; return n; };
+			const tags = [...document.querySelectorAll('#landing .menu button.tagged')].map((b) => {
+				const name = b.querySelector('.name').textContent, t = sheet.tags[name.toUpperCase()], box = b.getBoundingClientRect(), u = box.height / 32, layer = getComputedStyle(b, '::before'), sel = b.classList.contains('sel');
+				const [x, y] = layer.backgroundPosition.split(' ').map(parseFloat), [w, h] = layer.backgroundSize.split(' ').map(parseFloat);
+				return { name, sel, ratio: (box.width / box.height) / (t.width / 32), at: [x / u, y / u], want: [-sheet.gutter, -(sel ? t.pressedY : t.y)], size: [w / u, h / u], image: layer.backgroundImage, repeat: layer.backgroundRepeat, rendering: layer.imageRendering, events: layer.pointerEvents, lit: [bright(t.y, t.width), bright(t.pressedY, t.width)] };
+			});
+			return JSON.stringify({ size: [image.naturalWidth, image.naturalHeight], tags });
+		})()`)), tags = tagLook.tags;
+		check(tagLook.size.join('x') === `${TAG_SHEET.width}x${TAG_SHEET.height}` && tags.every((t) => /tag-sheet\.png/.test(t.image) && t.repeat === 'no-repeat' && t.rendering === 'auto' && t.events === 'none'), 'the tags are one sprite sheet, shown smoothed, and a layer of the button that takes no part in what the pointer does', JSON.stringify([tagLook.size, tags[0].image, tags[0].repeat, tags[0].rendering, tags[0].events]));
+		const near = (a, b) => Math.abs(a - b) <= 0.0005 * Math.max(1, Math.abs(b));       // (the button's height is laid out in 64ths of a pixel, so the picture's pixel measured from it is off by about a fiftieth of a thousandth)
+		check(tags.every((t) => near(t.at[0], t.want[0]) && near(t.at[1], t.want[1]) && near(t.size[0], TAG_SHEET.width) && near(t.size[1], TAG_SHEET.height)), 'each button has the sheet behind it at the size of the game\'s own pictures and moved to its tag (the pressed one for the chosen entry)', JSON.stringify(tags.map((t) => [t.name, t.at, t.want, t.size])));
+		check(tags.every((t) => Math.abs(t.ratio - 1) < 0.02), 'every tag is shown in its proportions', JSON.stringify(tags.map((t) => [t.name, +t.ratio.toFixed(3)])));
 		check(tags.every((t) => t.lit[0] > 20 && t.lit[1] > 20), 'the names are cut into the plates, lit along their edges', JSON.stringify(tags.map((t) => [t.name, ...t.lit])));
-		check(tags.map((t) => t.sel).join() === 'true,false,false,false,false,false' && tags[0].shown === 'visible' && tags.slice(1).every((t) => t.shown === 'hidden'), 'the game is the chosen entry, pressed in', JSON.stringify(tags.map((t) => [t.sel, t.shown])));
+		check(tags.map((t) => t.sel).join() === 'true,false,false,false,false,false', 'the game is the chosen entry, pressed in', JSON.stringify(tags.map((t) => [t.name, t.sel])));
 		const art = await json("({ plaque: (() => { const i = document.querySelector('#landing .plaque img'); return [i.naturalWidth, i.naturalHeight]; })(), cursor: getComputedStyle(document.querySelector('#landing .menu li:has(button.sel)'), '::before').animationName, cursorOthers: [...document.querySelectorAll('#landing .menu li:not(:has(button.sel))')].every((li) => getComputedStyle(li, '::before').opacity === '0') })");
 		check(art.plaque.join('x') === '38x166' && art.cursor === 'cursor-turn' && art.cursorOthers, 'the plaque is there and the ring turns beside the chosen entry only', JSON.stringify(art));
 		// as in the game's menu: the plaque starts 13 pictures above the first tag, the logo of id is 5 under it, and the pictures are as light as the game shows them (its gamma, #q2-gamma)
-		const layout = await json("(() => { const p = document.querySelector('#landing .plaque img:not(.id)').getBoundingClientRect(), id = document.querySelector('#landing .plaque img.id'), i = id.getBoundingClientRect(), t = document.querySelector('#landing .menu button[data-id=quake2]'), u = p.height / 166; return { above: +((t.getBoundingClientRect().top - p.top) / u).toFixed(1), gap: +((i.top - p.bottom) / u).toFixed(1), id: [id.naturalWidth, id.naturalHeight], lit: getComputedStyle(t.querySelector('img.tag-art')).filter, defined: !!document.getElementById('q2-gamma') }; })()");
+		const layout = await json("(() => { const p = document.querySelector('#landing .plaque img:not(.id)').getBoundingClientRect(), id = document.querySelector('#landing .plaque img.id'), i = id.getBoundingClientRect(), t = document.querySelector('#landing .menu button[data-id=quake2]'), u = p.height / 166; return { above: +((t.getBoundingClientRect().top - p.top) / u).toFixed(1), gap: +((i.top - p.bottom) / u).toFixed(1), id: [id.naturalWidth, id.naturalHeight], lit: getComputedStyle(t, '::before').filter, defined: !!document.getElementById('q2-gamma') }; })()");
 		check(Math.abs(layout.above - 13) <= 1.5 && Math.abs(layout.gap - 5) <= 1 && layout.id.join('x') === '36x42', 'the plaque starts 13 pictures above the first tag and the logo of id is 5 under it, as in the game\'s menu', JSON.stringify(layout));
 		check(layout.defined && /q2-gamma/.test(layout.lit), 'the pictures of the menu are as light as the game shows them', layout.lit);
 		await chrome.evaluate("document.querySelector('#landing .menu button[data-id=ctf]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))");
@@ -323,7 +333,7 @@ try {
 	})()`;
 	const withPictures = JSON.parse(await chrome.evaluate(shapeOfLanding));
 	await chrome.send('Network.enable');
-	await chrome.send('Network.setBlockedURLs', { urls: ['*/tags/*', '*conchars.png', '*slider.png', '*cursor.png', '*plaque.png', '*idlogo.png'] });
+	await chrome.send('Network.setBlockedURLs', { urls: ['*tag-sheet.png', '*conchars.png', '*slider.png', '*cursor.png', '*plaque.png', '*idlogo.png'] });
 	await chrome.navigate(landingUrl);
 	await chrome.waitFor("document.querySelectorAll('#landing .menu button.plate').length === 6 && document.querySelectorAll('#landing .menu .note .bm i').length > 20", 60000, 'the landing page without its pictures');
 	await chrome.waitFor("[...document.querySelectorAll('#landing .plaque img')].every((i) => i.complete)", 30000, 'the blocked pictures to have failed');
