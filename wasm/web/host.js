@@ -10,7 +10,7 @@ import { createSavedData } from './saved-data.js';
 import { quake2Shell } from './shell-config.js';
 import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
-import { paintTags } from './tag-art.js';
+import { paintTags, sizeTags } from './tag-art.js';
 import { paintBoxes, paintSlider } from './slider-art.js';
 import { createBitmapText } from './bitmap-text.js';
 
@@ -142,8 +142,14 @@ const showExtraSizes = () => {
 
 // the landing page: the entries in the look of the game's own menu; choosing the game or a mission pack starts it (run), and the other entries are grayed with their reasons (games.js)
 const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: (id) => run(id), onSelect: (id) => { chosenEntry = id; showExtraSizes(); } });
-// and the entries are made the dog tags of that menu (tag-art.js); until they are drawn, or if they cannot be, they are plain plates with the names on them
+// and the entries are made the dog tags of that menu (tag-art.js); until they are drawn, or if they cannot be, they are plates of the tags' own size and colour with the names set as the tags set
+// them (sizeTags), and the pictures beside them (the plaque, the logo of id) have their places kept and are shown when they have come
+sizeTags($('landing').querySelector('.menu'));
 paintTags(document, $('landing').querySelector('.menu')).catch(() => {});
+for (const picture of $('landing').querySelectorAll('.plaque img')) {
+	const shown = () => picture.classList.add('ready');
+	if (picture.complete && picture.naturalWidth > 0) shown(); else picture.addEventListener('load', shown, { once: true });
+}
 
 // the music (the CD tracks: 47 MB more, and the mission packs' 52) and the cinematics (the intro, the end of each unit and the end) are downloaded when their boxes on the landing page
 // are ticked; each is ticked at first, except on a computer that says it has less than 4 GB of memory (the files are all in memory while the game runs), and the page remembers what each was left as

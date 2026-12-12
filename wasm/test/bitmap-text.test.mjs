@@ -19,7 +19,8 @@ function makeDocument({ imageFails = false } = {}) {
 		};
 		return node;
 	};
-	return { createElement: make };
+	const marks = new Set();
+	return { createElement: make, documentElement: { classList: { add: (name) => marks.add(name), contains: (name) => marks.has(name) } } };
 }
 
 test('a letter is the character of the game\'s font that has its code: white in the top half of the picture, green in the bottom half', () => {
@@ -53,18 +54,22 @@ test('an element gets its text for a screen reader, and a box of characters for 
 	assert.equal(element.textContent, 'Go on', 'the page\'s text is what it was');
 });
 
-test('until the font has loaded the text is plain, and after it every attached element is drawn, and a change is drawn at once', async () => {
+test('the boxes of the characters are made as soon as an element is attached, each with its letter (shown as text until the font has loaded), and the document says when it has', async () => {
 	const document = makeDocument();
 	const bitmap = createBitmapText(document);
 	const a = document.createElement('span');
 	a.textContent = 'one';
 	const set = bitmap.attach(a);
-	assert.equal(a.children.length, 0, 'plain before the font');
+	assert.equal(a.children.length, 2, 'drawn at once, before the font');
+	assert.deepEqual(a.children[1].children[0].children.map((g) => g.attributes['data-c']), ['o', 'n', 'e'], 'each box has its letter, for the style sheet to show until the picture is there');
+	assert.equal(a.children[1].attributes['data-tone'], 'white');
+	assert.equal(document.documentElement.classList.contains('bitmap-ready'), false, 'and the document does not say the font is there');
 	await bitmap.load();
-	assert.equal(a.children.length, 2, 'drawn after it');
+	assert.equal(document.documentElement.classList.contains('bitmap-ready'), true, 'until the font has loaded');
 	set('two words', true);
 	assert.equal(a.children[0].textContent, 'two words');
 	assert.equal(a.children[1].children.length, 2);
+	assert.equal(a.children[1].attributes['data-tone'], 'green', 'the green set is the tone of the letters that stand in for it');
 	assert.equal(a.children[1].children[0].children[0].style.values['--y'], 15, 't is 116: its row is 7, and 8 more in the green half');
 	const b = document.createElement('span');
 	b.textContent = 'later';
@@ -72,14 +77,29 @@ test('until the font has loaded the text is plain, and after it every attached e
 	assert.equal(b.children.length, 2, 'an element attached after the font is there is drawn at once');
 });
 
-test('a font that does not load leaves the texts as they are', async () => {
+test('a font that does not load leaves the characters as letters: the same boxes, the document not marked', async () => {
 	const document = makeDocument({ imageFails: true });
 	const bitmap = createBitmapText(document);
 	const a = document.createElement('span');
-	a.textContent = 'plain';
+	a.textContent = 'plain text';
 	const set = bitmap.attach(a);
-	await assert.rejects(bitmap.load(), /conchars\.png did not load/);
+	await assert.rejects(bitmap.load(), /conchars.png did not load/);
 	set('still plain');
-	assert.equal(a.textContent, 'still plain');
-	assert.equal(a.children.length, 0);
+	assert.equal(a.textContent, 'still plain', 'the words are still the text of the page');
+	assert.deepEqual(a.children[1].children.map((w) => w.children.map((g) => g.attributes['data-c']).join('')), ['still', 'plain'], 'and every letter has its box');
+	assert.equal(document.documentElement.classList.contains('bitmap-ready'), false);
+});
+
+test('the words have the same boxes, so are as wide and wrap in the same places, before the font, after it and without it', async () => {
+	const shape = async (document, loads) => {
+		const bitmap = createBitmapText(document), e = document.createElement('p');
+		e.textContent = 'x';
+		bitmap.attach(e)('Mission Pack 1 (290.3 MB)');
+		const before = e.children[1].children.map((w) => w.children.length);
+		await bitmap.load().catch(() => {});
+		return [before, e.children[1].children.map((w) => w.children.length)];
+	};
+	const want = [7, 4, 1, 6, 3];
+	assert.deepEqual(await shape(makeDocument()), [want, want]);
+	assert.deepEqual(await shape(makeDocument({ imageFails: true })), [want, want]);
 });

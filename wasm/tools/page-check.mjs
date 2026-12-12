@@ -309,6 +309,29 @@ try {
 	check(fonts.notes.length === 6 && fonts.notes.every(([text, count, white]) => count === letters(text) && white), 'every note is drawn with the game\'s white characters, one for each letter', JSON.stringify(fonts.notes.map((n) => n.slice(0, 2))));
 	check(fonts.groups.length === 3 && fonts.groups.every(([text, count, green]) => count === letters(text) && green), 'and every heading with its green ones', JSON.stringify(fonts.groups.map((n) => n.slice(0, 2))));
 	check(await chrome.evaluate("[...document.querySelectorAll('#landing .menu li.group')].every((g) => { const s = getComputedStyle(g); return s.borderBottomStyle === 'none' || parseFloat(s.borderBottomWidth) === 0 || s.borderBottomColor === 'rgba(0, 0, 0, 0)'; })"), 'no line is drawn under a heading (the game\'s menus have none)');
+	// the page before its pictures have come (what a slow connection shows first, and all there is if they never do): the same boxes, at the same places, as after (nothing moves when they come), the
+	// tags as plates of their own width, the words as letters in the boxes of the font, the plaque and the logo of id as plates in their slots; with the pictures of the skin blocked and the page loaded again
+	const shapeOfLanding = `(() => {
+		const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 10) / 10); };
+		const out = { board: r(document.querySelector('#landing .board')) };
+		document.querySelectorAll('#landing .plaque img').forEach((el, i) => { out['plaque picture ' + i] = r(el); });
+		document.querySelectorAll('#landing .menu > li').forEach((li, i) => { const b = li.querySelector('button'); out['entry ' + i] = r(b ?? li.querySelector('.bm') ?? li); const n = li.querySelector('.note'); if (n) out['entry ' + i + ' note'] = r(n.querySelector('.bm') ?? n); });
+		document.querySelectorAll('#landing .extra').forEach((el, i) => { out['box ' + i] = r(el.querySelector('canvas')); out['box ' + i + ' label'] = r(el.querySelector('span .bm') ?? el.querySelector('span')); out['box ' + i + ' note'] = r(el.querySelector('.note .bm') ?? el.querySelector('.note')); });
+		return JSON.stringify(out);
+	})()`;
+	const withPictures = JSON.parse(await chrome.evaluate(shapeOfLanding));
+	await chrome.send('Network.enable');
+	await chrome.send('Network.setBlockedURLs', { urls: ['*tag-slices.png', '*conchars.png', '*slider.png', '*cursor.png', '*plaque.png', '*idlogo.png'] });
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("document.querySelectorAll('#landing .menu button.plate').length === 6 && document.querySelectorAll('#landing .menu .note .bm i').length > 20", 60000, 'the landing page without its pictures');
+	await chrome.waitFor("[...document.querySelectorAll('#landing .plaque img')].every((i) => i.complete)", 30000, 'the blocked pictures to have failed');
+	const without = await json(`({ shape: ${shapeOfLanding}, tagged: document.querySelectorAll('#landing .menu button.tagged').length, ready: document.documentElement.classList.contains('bitmap-ready'), glyph: getComputedStyle(document.querySelector('#landing .menu .note .bm i'), '::before').content, plaque: [...document.querySelectorAll('#landing .plaque img')].map((i) => getComputedStyle(i).opacity), plate: getComputedStyle(document.querySelector('#landing .menu button')).backgroundColor, width: document.querySelector('#landing .menu button').style.getPropertyValue('--tag-w') })`);
+	await chrome.send('Network.setBlockedURLs', { urls: [] });
+	const plainShape = JSON.parse(without.shape), moved = Object.keys(withPictures).filter((k) => !plainShape[k] || withPictures[k].some((v, i) => Math.abs(v - plainShape[k][i]) > 1));
+	check(without.tagged === 0 && !without.ready && /"[^"]"/.test(without.glyph) && without.plaque.every((o) => o === '0') && /^\d+$/.test(without.width), 'without its pictures the page shows plates, letters in the boxes of the font, and no broken pictures', JSON.stringify({ ...without, shape: undefined }));
+	check(Object.keys(withPictures).length >= 24 && moved.length === 0, 'and every part of it is where it is when the pictures have come, to a pixel', moved.map((k) => `${k}: ${withPictures[k]} then ${plainShape[k]}`).join('; '));
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6 && document.documentElement.classList.contains('bitmap-ready')", 60000, 'the landing page with its pictures again');
 	// the plates of tags with no lettering have the metal of the game's tags, one blotchy metal over the caps and the middle: nothing that comes back along the plate (the middle that was cut from the
 	// game's picture came back every 8 pixels, and the game's own plates come back by no more than 0.012 at any distance), no seam where the caps join the middle (the pixels next to each other differ as
 	// often there as elsewhere on the plate), and the blotches thin out at the left end and thicken into the right

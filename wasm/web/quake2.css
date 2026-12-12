@@ -22,14 +22,20 @@
 @supports (width: round(1.5px, 1px)) { :root { --tu: max(2px, round(var(--u), 1px)); } }
 .bm { display: flex; flex-wrap: wrap; column-gap: calc(var(--tu) * 8); row-gap: calc(var(--tu) * 3); text-align: left; filter: drop-shadow(var(--tu) var(--tu) 0 #000c); }
 .bm .word { display: flex; flex: none; }
-.bm i { display: block; flex: none; width: calc(var(--tu) * 8); height: calc(var(--tu) * 8); background: url("conchars.png") calc(var(--x) * var(--tu) * -8) calc(var(--y) * var(--tu) * -8) / calc(var(--tu) * 128) calc(var(--tu) * 128) no-repeat; image-rendering: pixelated; }
+.bm i { position: relative; display: block; flex: none; width: calc(var(--tu) * 8); height: calc(var(--tu) * 8); image-rendering: pixelated; }
+/* until the picture of the font has come (bitmap-text.js says so with `bitmap-ready` on the document), or if it does not, a character is its letter in a bold monospaced face, centred in its box and in the
+   colour of its set (the lit pixels of the font's white set are 187, of its green set 84, 185, 40), so that the words are as wide and as high, and about as light, as they will be */
+.bm i::before { content: attr(data-c); position: absolute; inset: 0; display: grid; place-items: center; font: 700 calc(var(--tu) * 9.5)/1 ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; letter-spacing: 0; text-transform: none; color: #bbb; }
+.bm[data-tone="green"] i::before { color: #54b928; }
+.bitmap-ready .bm i { background: url("conchars.png") calc(var(--x) * var(--tu) * -8) calc(var(--y) * var(--tu) * -8) / calc(var(--tu) * 128) calc(var(--tu) * 128) no-repeat; }
+.bitmap-ready .bm i::before { content: none; }
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #loader-status .bm { justify-content: center; }
 #loader .status.error .bm { filter: hue-rotate(-125deg) saturate(2.4) brightness(1.3) drop-shadow(var(--tu) var(--tu) 0 #000c); }
 
 /* ---- the landing page ---- */
 /* the lettering of the tags is Courier New Bold, as the game's artists set it (tag-art.js draws it); a computer without it gets Courier Prime (fonts/CourierPrime-OFL.txt), a free face like it */
-@font-face { font-family: "Quake Tag"; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), url("fonts/CourierPrime-Regular.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Quake Tag"; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), url("fonts/CourierPrime-Regular.ttf") format("truetype"); font-weight: 700; font-display: swap; }
 .direct #landing { display: none; }
 #landing[hidden] { display: none; }
 /* --u: one pixel of the game's pictures, as large as the window lets it be (the widest tag, with the plaque, is about 400 of them) */
@@ -45,8 +51,14 @@
    starts 13 pictures above the first tag, as in the game's menu, and the logo 5 pictures under it; --head is what the first heading takes of the height above that tag */
 .landing { --head: calc(var(--tu) * 8 + var(--u) * 12 + 1px); }
 .landing .plaque { flex: none; width: calc(var(--u) * 38); margin-top: var(--head); }
-.landing .plaque img { display: block; width: 100%; height: auto; filter: var(--lit) drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 4) #000b); }
-.landing .plaque img.id { width: calc(var(--u) * 36); margin-top: calc(var(--u) * 5); }
+.landing .plaque .slot { position: relative; display: block; width: calc(var(--u) * 38); height: calc(var(--u) * 166); }
+.landing .plaque .slot.id { width: calc(var(--u) * 36); height: calc(var(--u) * 42); margin-top: calc(var(--u) * 5); }
+/* a plate of the picture's own colour and shape under the slot's picture (the lit colour of its pixels: 86 for the plaque, 90 for the logo), a little smaller than the picture so that its edge does not show
+   round it; the picture is not there (and no broken-picture box is) until it has come */
+.landing .plaque .slot::before { content: ""; position: absolute; inset: calc(var(--u) * .5); border-radius: calc(var(--u) * 11); background: #565555; filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 4) #000b); }
+.landing .plaque .slot.id::before { border-radius: calc(var(--u) * 2); background: #5a5857; }
+.landing .plaque img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; filter: var(--lit) drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 4) #000b); }
+.landing .plaque img.ready { opacity: 1; }
 
 /* the entries: a tag each, 8 pictures apart, the first 13 below the top of the plaque */
 .landing .menu { list-style: none; margin: 0; padding: calc(var(--u) * 13) 0 0; }
@@ -55,23 +67,28 @@
 	border-bottom: 1px solid transparent; text-shadow: 0 1px 0 #000; }   /* (no rule under a heading, as the game's menus have none; the transparent line keeps its height) */
 .landing .menu li.group:first-child { margin-top: 0; }
 
-/* before the tag is drawn (or if it cannot be): a plain dark plate with the name on it */
-.landing .menu button { position: relative; display: block; height: calc(var(--u) * 32); padding: 0 calc(var(--u) * 16) 0 calc(var(--u) * 22); border: 0; border-radius: calc(var(--u) * 16); background: #2b2828; box-shadow: inset 0 1px 0 #6a6464, 0 0 0 1px #0a0909;
-	color: #a0a0a0; font: 700 calc(var(--u) * 16)/calc(var(--u) * 32) "Quake Tag", "Courier New", monospace; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; text-align: left; cursor: pointer; }
+/* before the tag is drawn (or if it cannot be): a plate of the tag's own size (--tag-w, which sizeTags in tag-art.js gives at once) and colour (the lit grey of its metal, 106), with its hole and its rims,
+   and the name set as tag-art.js sets it (LETTERING: the face at 26.5 pictures, 16.6 from the left of one letter to the left of the next, the first 20.1 from the left of the plate, the baseline 22.7 down;
+   Courier New's letters are 15.9 wide, so the 0.7 more is the letter-spacing) a little lighter than the plate, lit above and in shadow below and right as the cut letters are */
+.landing .menu button { position: relative; display: block; width: calc(var(--tag-w, 100) * var(--u)); height: calc(var(--u) * 32); padding: 0; border: 0; border-radius: calc(var(--u) * 13); overflow: hidden;
+	background: radial-gradient(circle at calc(var(--u) * 6.7) 50%, #151313 0, #151313 calc(var(--u) * 2.5), #8f8987 calc(var(--u) * 3), #8f8987 calc(var(--u) * 3.4), transparent calc(var(--u) * 3.7)), #6a6666;
+	box-shadow: inset 0 calc(var(--u) * .8) 0 #585555, inset 0 calc(var(--u) * -.8) 0 #8e8987;
+	color: #8c8786; text-shadow: calc(var(--u) * 1) calc(var(--u) * 1.2) 0 #4a4646, 0 calc(var(--u) * -.8) 0 #bbb5b1;
+	font: 700 calc(var(--u) * 26.5)/calc(var(--u) * 32) "Quake Tag", "Courier New", monospace; letter-spacing: calc(var(--u) * .7); text-indent: calc(var(--u) * 20.1); text-transform: uppercase; white-space: nowrap; text-align: left; cursor: pointer; }
 .landing .menu button .hot { text-decoration: none; }
 .landing .menu button:disabled { cursor: default; }
 .landing.busy .menu button:disabled { cursor: progress; }
 .landing .menu button:focus-visible { outline: none; }
 
 /* the tag as tag-art.js draws it: two pictures of its own size, one over the other, the second (pressed in) shown for the chosen entry; the name stays for a screen reader */
-.landing .menu button.tagged { width: calc(var(--tag-w) * var(--u)); padding: 0; border-radius: 0; background: none; box-shadow: none; font-size: 0; color: transparent; }
+.landing .menu button.tagged { border-radius: 0; overflow: visible; background: none; box-shadow: none; text-shadow: none; font-size: 0; color: transparent; }
 .landing .menu button.tagged .name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .landing .menu .tag-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; filter: var(--lit); }
 .landing .menu .tag-art.pressed { visibility: hidden; }
 .landing .menu button.sel .tag-art.pressed { visibility: visible; }
 .landing .menu button:active:not(:disabled) .tag-art { filter: var(--lit) brightness(.88); }
-/* an entry that cannot be chosen is dimmed; while the game comes all the others are, and the chosen one stays as it is */
-.landing .menu button:disabled:not(.sel) { filter: brightness(.62); }
+/* an entry that cannot be chosen is dimmed and a little translucent (the stone and the logo show through its tag); while the game comes all the others are, and the chosen one stays as it is */
+.landing .menu button:disabled:not(.sel) { filter: brightness(.75); opacity: .7; }
 
 /* the game's cursor, a ring that turns on itself in fifteen pictures, ten each second, 25 pictures left of the tag and 2 above it */
 .landing .menu li::before { content: ""; filter: var(--lit); position: absolute; left: calc(var(--u) * -26); top: calc(var(--u) * -2); width: calc(var(--u) * 24); height: calc(var(--u) * 29); background: url("cursor.png") 0 0 / calc(var(--u) * 360) calc(var(--u) * 29) no-repeat; opacity: 0; }

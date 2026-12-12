@@ -330,6 +330,18 @@ function loadImage(document, url) {
 }
 
 /**
+ * Gives each button of the menu the width of its tag (--tag-w, in the picture's own pixels) and the class `plate`, at once and with no picture: the style sheet then shows the button as a plate of the
+ * tag's size and colour with the name set as the tag sets it, so that when the tag is drawn (paintTags) nothing moves.
+ */
+export function sizeTags(menu) {
+	for (const button of menu.querySelectorAll('button')) {
+		const text = (button.querySelector('.name')?.textContent ?? '').toUpperCase();
+		button.style.setProperty('--tag-w', tagWidth(text));
+		button.classList.add('plate');
+	}
+}
+
+/**
  * Makes the buttons of the menu the tags of the game: each gets two canvases, the tag as it is and as it is when pressed (shown by the style sheet while the button is pointed at or has the
  * focus), and the class `tagged` (the style sheet hides the button's own look and text, and the text stays for a screen reader and the keyboard). A button keeps its own look if this fails.
  * menu: the element with the buttons; each button has the name in its .name.

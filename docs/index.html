@@ -24,7 +24,8 @@
   <main id="landing" class="landing">
     <div class="scene" aria-hidden="true"></div>
     <div class="board">
-      <div class="plaque" aria-hidden="true"><img src="plaque.png" alt="" width="38" height="166"><img class="id" src="idlogo.png" alt="" width="36" height="42"></div>
+      <!-- each picture has a slot of its own size with a plate of its colour (the style sheet), and is shown when it has come: a picture that is late or not there leaves no broken-picture box -->
+      <div class="plaque" aria-hidden="true"><span class="slot"><img src="plaque.png" alt="" width="38" height="166"></span><span class="slot id"><img class="id" src="idlogo.png" alt="" width="36" height="42"></span></div>
       <nav aria-label="Quake II">
         <ul class="menu"></ul>
         <label class="extra"><input type="checkbox" id="music"> <span>Music</span> <span class="note" id="music-size"></span></label>

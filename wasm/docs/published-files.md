@@ -7,7 +7,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `.gitattributes` | wasm/pack-web.mjs | written | 526251ce2ad92d8a416f644fd108f599d787c473a7a3a04fd0ec542161ef495b |
 | `.nojekyll` | wasm/pack-web.mjs | written | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
 | `background.avif` | wasm/web/background.avif | copied | 79d38bc1011db18627bef614ac8910822677a39bc03d5e1829575ef94c0c387b |
-| `bitmap-text.js` | wasm/web/bitmap-text.js | copied | ae2db7126c60a007398b1b6b62b399d72becde9624b3eb566fc8d6a8fadd9192 |
+| `bitmap-text.js` | wasm/web/bitmap-text.js | copied | 9b1f13f6389ed61fdfec54d03ccbdb450f6012913cab77237ec1269c38b8a1dc |
 | `conchars.png` | wasm/web/conchars.png | copied | 3474fcb8eaf71d449d4370d050efcae60e00dc8f0e818e37fd8c4afd0461fd36 |
 | `control-rows.js` | wasm/web/control-rows.js | copied | 91fed0da62f4c9685a66586ada8b2717b0960d489cbe598d6883928103ab309c |
 | `cursor.png` | wasm/web/cursor.png | copied | 7c209e8d871dca2e54496677c8d754de8ddb8ab511e4f1c284be97264a123fe0 |
@@ -18,15 +18,15 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 11cf255c9e14caf70dc0933e587bfcf00c06fea5afb4a49f2d15a5ddb42d2598 |
-| `host.js` | wasm/web/host.js | copied | 240902c639b2b3acef89443da202f24433c3cdeb4bf490ff1f8c52d52d1848e0 |
+| `host.js` | wasm/web/host.js | copied | 76bd0ab49d945772a24744f7c43fdf0656fb93b4c1e5fbde88189c47c410e221 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
-| `index.html` | wasm/web/index.html | copied | 5082c76389328356ada961be285c306bed0d0267c4da5d04379708f4dca86a1e |
+| `index.html` | wasm/web/index.html | copied | 06b95ade13c95029f540ce98cc02c02db76632713994a4408a2b5684102ff5c6 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
 | `landing-menu.js` | wasm/web/landing-menu.js | copied | 9cb9a3add642139091d285b2640d89dc07fb5d9ae030388cf3d2120671d79201 |
 | `landing.js` | wasm/web/landing.js | copied | b0068b61b01482bcecb0394fc4925547de3765206a31f15ba40389948231be0c |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
-| `quake2.css` | wasm/web/quake2.css | copied | 6a83ccda29cb303be0d888b71848d5d9b285b27fc05f1555bff241e5b25d45e3 |
+| `quake2.css` | wasm/web/quake2.css | copied | 547a2d78b07958aa91c92abcbb615b888ad57d612e8d7dfe71cafa287a2bd6b1 |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/game_rogue.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 33f50a8f49f6025eaa800d5a21214d62045d2e06cb733d5f01f3711f2c5d6874 |
 | `quake2/game_xatrix.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f24925d02aec04092e8080c4636ba03e19fc30d49403ac64b2ad60751ce0f2db |
@@ -192,6 +192,6 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `shell/zip.js` | wasm/shell at d88329b | copied | de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc |
 | `slider-art.js` | wasm/web/slider-art.js | copied | 9305493b8cb88f3f7d4abc300269e0dd43029f0e59518c2762c4d9efbf70869f |
 | `slider.png` | wasm/web/slider.png | copied | db2064b107e766a7e8eb564cf2eaec18bfea263be8d46f2efbd3bc72004ad7dd |
-| `tag-art.js` | wasm/web/tag-art.js | copied | 7c11ee5fe38202f384cf9349f41dc3d2af715fdbc91a86279aa53d8e48ab88e8 |
+| `tag-art.js` | wasm/web/tag-art.js | copied | dd7147c348e27db8c98d9b482684067f7552732ad3809da09d24a195cc096bf3 |
 | `tag-plate.js` | wasm/web/tag-plate.js | copied | 7ecff204678724c83dd21196dda127d64ec356a8a6f4635a47afb1a1d50f5340 |
 | `tag-slices.png` | wasm/web/tag-slices.png | copied | c73ceacab18bd3282c916366807794ccba5f40364d2ac698933c34aa483205c3 |
