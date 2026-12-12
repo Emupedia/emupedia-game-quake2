@@ -5,6 +5,7 @@
 //
 //   node wasm/pack-web.mjs
 //   CHROME=<chrome.exe, if it is not the default of the shell's tools/lib/chrome.mjs> node wasm/tools/page-check.mjs [--data=<folder>] [--port=9441] [--shots=<folder>]
+//   ... --url=<a site that is up, such as the published one> instead of --data: the page, its files and the game files are then the site's, and nothing is served here
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +17,8 @@ const option = (name, fallback) => process.argv.slice(2).find((a) => a.startsWit
 const data = path.resolve(option('data', path.join(root, '..', 'game-files.git')));
 const port = Number(option('port', 9441));
 const shots = option('shots', null);
-if (!fs.existsSync(path.join(data, 'baseq2', 'pak0.pak'))) {
+const live = option('url', null);
+if (!live && !fs.existsSync(path.join(data, 'baseq2', 'pak0.pak'))) {
 	console.error(`The game files are not in ${data}: pass --data=<folder>.`);
 	process.exit(2);
 }
@@ -26,8 +28,9 @@ const { launchChrome, sleep } = await import(pathToFileURL(path.join(root, 'wasm
 const { createServer, SITE } = await import(pathToFileURL(path.join(root, 'wasm', 'serve.mjs')).href);
 const { fitBox } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'web', 'aspect.js')).href);
 
-const site = createServer({ docs: path.join(root, 'docs'), data });
-await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+const site = live ? null : createServer({ docs: path.join(root, 'docs'), data });
+if (site) await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+const pageUrl = live ?? `http://127.0.0.1:${site.address().port}${SITE}`;
 const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,800'] });
 
 let bad = 0;
@@ -70,7 +73,7 @@ const draws = async (name, what) => {
 try {
 	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
 	say('loading the page: it takes the game files and starts the engine');
-	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
+	await chrome.navigate(pageUrl);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine');
 	check(await chrome.evaluate("document.getElementById('loader').hidden === true && document.querySelector('#shell-mount').hidden === false"), 'the loading line goes and the shell shows its stage');
 	await sleep(10000);
@@ -153,7 +156,7 @@ try {
 	check((await keysNow()).SEMICOLON === 'inven', 'so can the semicolon, which has a name of its own');
 	await sleep(2500);                                                      // (the engine writes config.cfg and the browser keeps it once the changes have stopped)
 	say('loading the page again');
-	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
+	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine after a reload');
 	await sleep(3000);
@@ -239,7 +242,7 @@ try {
 	})()`);
 	check(imported.unusable.length === 0 && imported.lines.length === 2, 'Import data takes what Export data made', JSON.stringify(imported.lines));
 	say('the import is done: loading the page again');
-	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
+	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine after the import');
 	await sleep(3000);
@@ -260,7 +263,7 @@ try {
 	throw error;
 } finally {
 	await chrome.close();
-	site.close();
+	site?.close();
 }
 console.log(bad ? `${bad} FAILED` : 'ALL OK');
 process.exit(bad ? 1 : 0);

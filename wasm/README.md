@@ -27,6 +27,7 @@ EMSDK=<emsdk folder> [MAKE=<make>] node wasm/build.mjs     # release/quake2.js a
 node wasm/pack-web.mjs                                       # docs/
 node --test "wasm/test/*.test.mjs"
 CHROME=<chrome> node wasm/tools/page-check.mjs --data=<folder>   # about 3.5 minutes (two parts at once); every line has the time of day, the seconds since its part began and how long the step took, and each part ends with its slowest steps and how much of it was fixed sleeps
+CHROME=<chrome> node wasm/tools/page-check.mjs --url=https://emupedia.net/emupedia-game-quake2/   # the same check on the published site (about 90 s; the first visit downloads the game files)
 ```
 
 The site was built with emsdk 6.0.12. The upstream build (`emmake make GL4ES_PATH=...`, the standalone `index.html` of `wasm/shell.html`) still works as the README of the repository says.
