@@ -1,6 +1,14 @@
 Qwasm2
 ======
 
+> [!IMPORTANT]
+> ## 🤖 Slopcoded with AI, from start to finish
+>
+> **The browser port for the Emupedia shell in [`wasm/`](wasm/) (Quake II compiled to WebAssembly, with the changes it makes to the engine's sources in `src/` for the browser build, its web page,
+> tools, tests and documentation) and the site in [`docs/`](docs/) that it builds were made with AI from the first line to the last.** It was written by an AI (Claude, through Claude Code), with a
+> human giving the directions and trying out the results: it is *slopcoded*, not written by hand, and has not had a human code review. See [`wasm/README.md`](wasm/README.md). The engine itself
+> (Yamagi Quake II) and its WebAssembly port (Qwasm2, by Gregory Maynard-Hoare), described below, are other people's work and are **not** AI work.
+
 This is an unofficial WebAssembly port of the engine behind the 3D first-person shooter *Quake 2*.
 
 [Run Qwasm2 in your browser here](https://gmh-code.github.io/qwasm2/).

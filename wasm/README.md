@@ -1,5 +1,14 @@
 # Quake II in the browser, inside the Emupedia shell
 
+> [!IMPORTANT]
+> ## 🤖 Slopcoded with AI, from start to finish
+>
+> **This whole port was made with AI, from the first line to the last.** The build script, the changes to the engine's sources that the page needs (the console, cvar and key hooks it calls, the game's
+> menus following the mouse, the restarts of the renderer, the sound start and the title, all for the browser build only), the web page and its game bar settings, the saved games' export and import,
+> the tools and tests, and every word of this documentation were written by an AI (Claude, through Claude Code), with a human giving the directions and trying out the results. It was **slopcoded**:
+> it was not written by hand and has not had a human code review. It works in the checks it was given (they are described below), but read it with that in mind, and do not take it for the work of
+> the people who made the game, Yamagi Quake II or Qwasm2.
+
 Yamagi Quake II 8.60, compiled to WebAssembly with Emscripten as Qwasm2 (Gregory Maynard-Hoare, see the README of the repository), with the game bar of the Emupedia shell (EmuShell) around
 its canvas: the settings panel with the master volume and mute, Music and Sound FX, Fullscreen, Capture mouse, the FPS counter and Forget data. The branch is `wasm-port`; GitHub Pages serves its `docs/`.
 
