@@ -35,19 +35,19 @@ const find = (bytes, path) => {
 	return found;
 };
 
-test('background.avif is an AVIF of 2560 by 1440 and under 150 KB', () => {
+test('background.avif is an AVIF of 1438 by 810 (the size of its source: not scaled up) and under 150 KB', () => {
 	const bytes = read('background.avif');
 	assert.equal(bytes.toString('latin1', 4, 12), 'ftypavif', 'an AVIF: the file type box, with the brand avif');
 	const ispe = find(bytes, ['meta', 'iprp', 'ipco', 'ispe']);
 	assert.ok(ispe, 'it says the size of its picture');
-	assert.deepEqual([bytes.readUInt32BE(ispe[1] + 4), bytes.readUInt32BE(ispe[1] + 8)], [2560, 1440]);
-	assert.ok(bytes.length > 20 * 1024 && bytes.length < 150 * 1024, `${(bytes.length / 1024).toFixed(1)} KB: more than a stub, and a long way under the 2.7 MB of the picture it comes from`);
+	assert.deepEqual([bytes.readUInt32BE(ispe[1] + 4), bytes.readUInt32BE(ispe[1] + 8)], [1438, 810]);
+	assert.ok(bytes.length > 20 * 1024 && bytes.length < 150 * 1024, `${(bytes.length / 1024).toFixed(1)} KB: more than a stub, and a long way under the 846 KB of the picture it comes from`);
 	assert.ok(find(bytes, ['mdat']), 'and the picture itself');
 });
 
 test('the landing page shows background.avif, and the picture that was behind it before is gone', () => {
 	const css = read('quake2.css').toString('utf8');
-	assert.match(css, /\.landing \.scene \{[^}]*url\("background\.avif"\) center \/ cover no-repeat #07110a/, 'the scene has it, as a cover, with a colour for until it has come');
+	assert.match(css, /\.landing \.scene \{[^}]*url\("background\.avif"\) center \/ cover no-repeat #080b09/, 'the scene has it, as a cover, with a colour for until it has come');
 	for (const file of fs.readdirSync(web, { recursive: true })) {
 		if (!/\.(css|js|html)$/.test(file) || file.startsWith('shell')) continue;
 		assert.ok(!/landing-bg/.test(fs.readFileSync(`${web}${file}`, 'utf8')), `${file} does not name the old picture`);
@@ -55,7 +55,7 @@ test('the landing page shows background.avif, and the picture that was behind it
 	assert.ok(!fs.existsSync(`${web}landing-bg.jpg`));
 });
 
-test('no picture of the published folder is large: what is not used by the page (a source of 2.7 MB) is not there', () => {
+test('no picture of the published folder is large: what is not used by the page (the source of the background, 846 KB) is not there', () => {
 	const big = [];
 	for (const file of fs.readdirSync(web, { recursive: true })) {
 		if (!/\.(jpe?g|png|avif|webp|gif|bmp)$/i.test(file)) continue;
@@ -63,4 +63,12 @@ test('no picture of the published folder is large: what is not used by the page 
 		if (size > 300 * 1024) big.push(`${file} ${(size / 1024).toFixed(0)} KB`);
 	}
 	assert.deepEqual(big, [], 'a picture that large is not published by accident');
+});
+
+test('the AVIF is made at the size of its source, never larger, and at 2560 at most', async () => {
+	const { outputWidth } = await import('../tools/make-background.mjs');
+	assert.equal(outputWidth(1438, undefined), 1438, 'a source of 1438: 1438, not scaled up');
+	assert.equal(outputWidth(3840, undefined), 2560, 'a large source: 2560');
+	assert.equal(outputWidth(1438, 2560), 1438, 'a larger width than the source is not asked of it');
+	assert.equal(outputWidth(3840, 1920), 1920, 'a smaller one is');
 });

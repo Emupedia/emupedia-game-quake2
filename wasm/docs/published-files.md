@@ -6,7 +6,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 |---|---|---|---|
 | `.gitattributes` | wasm/pack-web.mjs | written | 526251ce2ad92d8a416f644fd108f599d787c473a7a3a04fd0ec542161ef495b |
 | `.nojekyll` | wasm/pack-web.mjs | written | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
-| `background.avif` | wasm/web/background.avif | copied | 2ab9a9db3b68ef5ccba9da933c6888b179d96b3c069e661a2a4e3849a916fc0e |
+| `background.avif` | wasm/web/background.avif | copied | 79d38bc1011db18627bef614ac8910822677a39bc03d5e1829575ef94c0c387b |
 | `bitmap-text.js` | wasm/web/bitmap-text.js | copied | ae2db7126c60a007398b1b6b62b399d72becde9624b3eb566fc8d6a8fadd9192 |
 | `conchars.png` | wasm/web/conchars.png | copied | 3474fcb8eaf71d449d4370d050efcae60e00dc8f0e818e37fd8c4afd0461fd36 |
 | `control-rows.js` | wasm/web/control-rows.js | copied | 91fed0da62f4c9685a66586ada8b2717b0960d489cbe598d6883928103ab309c |
@@ -26,7 +26,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `landing.js` | wasm/web/landing.js | copied | b0068b61b01482bcecb0394fc4925547de3765206a31f15ba40389948231be0c |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
-| `quake2.css` | wasm/web/quake2.css | copied | 30409598499b306e611b9e19f02882a09a4142d9255460ef2604a8da0c29c8da |
+| `quake2.css` | wasm/web/quake2.css | copied | 6a83ccda29cb303be0d888b71848d5d9b285b27fc05f1555bff241e5b25d45e3 |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/game_rogue.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 33f50a8f49f6025eaa800d5a21214d62045d2e06cb733d5f01f3711f2c5d6874 |
 | `quake2/game_xatrix.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f24925d02aec04092e8080c4636ba03e19fc30d49403ac64b2ad60751ce0f2db |
