@@ -155,7 +155,7 @@ Game behaviour modifications and enhancements are supported, but since the Quake
 
 Due to an Emscripten limitation with loading dynamic libraries from subfolders at startup, you must make sure these ported files include the game name and are located in the same directory as all the other `.wasm` files.  For example, the default game type `baseq2` is named `game_baseq2.wasm` instead of `baseq2/gamex86.dll` or `baseq2/gamex86.so`.
 
-Mission pack code is *not* currently part of the Qwasm2 build.
+The two mission packs, Ground Zero (`src/rogue`, `game_rogue.wasm`) and The Reckoning (`src/xatrix`, `game_xatrix.wasm`), are part of the EmuShell page's build (`wasm/build.mjs`): the Makefile's `rogue` and `xatrix` targets build them from the Yamagi releases that go with this engine, and each module exports only its `GetGameAPI` (the game and the packs have functions and variables of the same names, which would otherwise stand in for each other).  The original Qwasm2 `release/index.html` build still has no mission pack code.
 
 If you want to add extra mods or mission packs, follow these steps:
 

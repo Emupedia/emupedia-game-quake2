@@ -40,6 +40,21 @@ export const MUSIC = [
 	{ name: 'music/track11.ogg', bytes: 3331350, sha256: 'fcea6a48e8600decb9e6e36e022bbd6775d27b43ed262b2a014c4898154b9bd7' }
 ];
 
+// The music of the mission packs: the tracks 12 to 21, in the same folder. The engine takes the tracks of Ground Zero as the ones that follow those of the game (a map's CD track 2 to 11 is the file
+// 12 to 21: `getMappedGOGtrack` in src/client/sound/ogg.c), and The Reckoning's maps ask for a mix of them and of the game's. The page loads them when it starts a mission pack
+export const MUSIC_PACKS = [
+	{ name: 'music/track12.ogg', bytes: 4108392, sha256: '02baa174044b321fba4e659556099c85d9acdf3f19e2aef85b055cf2c3eb5f98' },
+	{ name: 'music/track13.ogg', bytes: 5434228, sha256: '6ca583b0908cbae89549405fc9d0d7c99bb3ee773ac7fa18e5ab25979a925168' },
+	{ name: 'music/track14.ogg', bytes: 5076458, sha256: '4b9aaf05ca2220d5aa786599b9a464cd76075e4ae94f4f9f15ece2e29918934e' },
+	{ name: 'music/track15.ogg', bytes: 4841592, sha256: '10209cd3078461bb9fd84b16a27a63d8044335fe54c7780b71ad9096d55ebc0f' },
+	{ name: 'music/track16.ogg', bytes: 5225659, sha256: 'a786781b480eebd2b7ac3738afc110fbe9d5894857b8525b7d654f26e8ca7c22' },
+	{ name: 'music/track17.ogg', bytes: 4983085, sha256: '53fbfba6a1afd589ddd0383243cb55875533bd566c6802bdcbc2f7802f84b765' },
+	{ name: 'music/track18.ogg', bytes: 5322352, sha256: '53e501a82975febca134467eeaaabf103dcb9b749ff2b6f5c4a1d96f8b5e4de9' },
+	{ name: 'music/track19.ogg', bytes: 4807375, sha256: '5dfae141375656109ddd49c3dce15106dbd2206422c7ac56e26ce0b8e954c17b' },
+	{ name: 'music/track20.ogg', bytes: 4018099, sha256: 'c8bbedea3b4958ce8a8fdeae0bf6789ce96b33d1972ae2defd27065e1a9e6532' },
+	{ name: 'music/track21.ogg', bytes: 7999101, sha256: 'b4efea2a425fb8cbf0dfa7c26e19a0e08600361fbfc41a9596380f83a496430f' }
+];
+
 // The cinematics the game plays (the intro, the end and the ends of the eight units): the game skips one that is not in its folder, and the page loads them only when asked to
 export const CINEMATICS = [
 	{ name: 'video/end.cin', bytes: 19311290, sha256: '99c45d4f18063bfd2857a1d524d0f671a79fcb9833f1d000afe4adeea331a410' },
@@ -145,16 +160,29 @@ export async function loadPak(file, onBytes, { fetchFn = globalThis.fetch.bind(g
 	return bytes;
 }
 
-/** The files to load, in order: the PAKs, the music, then the cinematics when asked for. */
-export const filesToLoad = ({ cinematics = false } = {}) => (cinematics ? [...PAKS, ...MUSIC, ...CINEMATICS] : [...PAKS, ...MUSIC]);
+/** Where a file goes in the engine's file system: the folder of its game, then its name ('baseq2/pak0.pak', 'baseq2/music/track02.ogg', 'rogue/pak0.pak'). */
+export const pathOf = (file) => `${file.game ?? 'baseq2'}/${file.name}`;
 
-/** Every file, in order: Map of name (as the engine finds it in baseq2: 'pak0.pak', and 'music/track02.ogg' and 'video/ntro.cin' too) to bytes. onProgress(loaded, total) counts bytes over all of them. */
-export async function loadPaks(onProgress, options, { cinematics = false } = {}) {
-	const list = filesToLoad({ cinematics }), total = sum(list);
+/**
+ * The files to load, in order: the PAKs and the music of the game, then those of the mission pack that is to be played (`game`: 'rogue' or 'xatrix'; a pack is played with the baseq2 folder behind
+ * it, and has the music that follows the game's), then the cinematics when asked for.
+ */
+export const filesToLoad = ({ cinematics = false, game = null } = {}) => [
+	...PAKS, ...MUSIC,
+	...(game ? [...MUSIC_PACKS, ...EXTRA_GAMES.filter((file) => file.game === game)] : []),
+	...(cinematics ? CINEMATICS : [])
+];
+
+/** What it takes to download the game, or the mission pack with the game behind it, with no cinematics: bytes. */
+export const gameBytes = (game = null) => sum(filesToLoad({ game }));
+
+/** Every file, in order: Map of its path in the engine's file system (as pathOf gives it) to its bytes. onProgress(loaded, total) counts bytes over all of them. */
+export async function loadPaks(onProgress, options, { cinematics = false, game = null } = {}) {
+	const list = filesToLoad({ cinematics, game }), total = sum(list);
 	const files = new Map();
 	let loaded = 0;
 	for (const file of list) {
-		files.set(file.name, await loadPak(file, (n) => onProgress(loaded += n, total), options));
+		files.set(pathOf(file), await loadPak(file, (n) => onProgress(loaded += n, total), options));
 	}
 	return files;
 }

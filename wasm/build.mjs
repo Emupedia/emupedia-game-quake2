@@ -25,7 +25,7 @@ if (args.includes('--clean')) {
 const run = spawnSync(make, [`-j${os.cpus().length}`, 'YQ2_OSTYPE=Emscripten', 'YQ2_ARCH=wasm', 'CC=emcc', 'AR=emar', 'shell', ...rest], { cwd: root, env, stdio: 'inherit' });
 if (run.status !== 0) process.exit(run.status ?? 1);
 
-const missing = ['quake2.js', 'quake2.wasm', 'ref_soft.wasm', 'ref_gles3.wasm', 'game_baseq2.wasm'].filter((f) => !fs.existsSync(path.join(root, 'release', f)));
+const missing = ['quake2.js', 'quake2.wasm', 'ref_soft.wasm', 'ref_gles3.wasm', 'game_baseq2.wasm', 'game_rogue.wasm', 'game_xatrix.wasm'].filter((f) => !fs.existsSync(path.join(root, 'release', f)));
 if (missing.length) {
 	console.error(`not built: ${missing.join(', ')}`);
 	process.exit(1);

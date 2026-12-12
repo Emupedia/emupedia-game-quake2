@@ -82,7 +82,8 @@ try {
 	const listed = await json("[...document.querySelectorAll('#landing .menu li')].map((li) => li.className === 'group' ? { group: li.textContent } : { name: li.querySelector('.name').textContent, hot: li.querySelector('.hot')?.textContent, disabled: li.querySelector('button').disabled, note: li.querySelector('.note')?.textContent })");
 	check(JSON.stringify(listed.map((e) => e.group ?? e.name)) === JSON.stringify(['The game', 'Quake II', 'Mission packs', 'Ground Zero', 'The Reckoning', 'Multiplayer', 'Deathmatch', 'Cooperative', 'Capture the Flag']), 'the landing page lists the game, the mission packs and the multiplayer modes', listed.map((e) => e.group ?? e.name).join(', '));
 	const entries = listed.filter((e) => e.name);
-	check(!entries[0].disabled && entries.slice(1).every((e) => e.disabled && /coming later/.test(e.note)), 'Quake II can be started and the others say that they are coming', entries.map((e) => `${e.name}${e.disabled ? ' (grayed)' : ''}`).join(', '));
+	check(entries.slice(0, 3).every((e) => !e.disabled) && entries.slice(3).every((e) => e.disabled && /coming later/.test(e.note)), 'Quake II and its two mission packs can be started, and the multiplayer modes say that they are coming', entries.map((e) => `${e.name}${e.disabled ? ' (grayed)' : ''}`).join(', '));
+	check(/^Mission pack \(\d{3}\.\d MB\)$/.test(entries[1].note) && /^Mission pack \(\d{3}\.\d MB\)$/.test(entries[2].note), 'a mission pack says what it takes to download, the game with it', `${entries[1].note}, ${entries[2].note}`);
 	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QGTDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
 		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
 		// in, with the game's ring turning beside it; and the plaque and the ring are pictures that came
@@ -104,7 +105,7 @@ try {
 		check(await chrome.evaluate("document.querySelector('#landing .menu button[data-id=quake2]').classList.contains('sel') && !document.querySelector('#landing .menu button[data-id=ctf]').classList.contains('sel')"), 'pointing at a grayed entry does not choose it');
 	check(await chrome.evaluate("document.title === 'Quake II' && !window.__quake2.module && document.querySelector('#shell-mount').hidden && document.getElementById('loader').hidden"), 'nothing is started or downloaded before a choice');
 	await look('0-landing');
-	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))");                  // (a grayed entry's hotkey does nothing)
+	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }))");                  // (a grayed entry's hotkey does nothing: Deathmatch's. The G of Ground Zero starts it)
 	await sleep(700);
 	check(await chrome.evaluate("document.getElementById('loader').hidden && !window.__quake2.module"), 'the hotkey of a grayed entry starts nothing');
 	// the texts that are not menus are in the font of the game (bitmap-text.js): the headings and the label of the box in its green, the notes in white, each character a whole number of pixels of
@@ -669,6 +670,32 @@ try {
 	await chrome.evaluate("window.__quake2.engine.command('map base1')");
 	await sleep(6000);
 	check(/Playing file 9/.test(await typed('ogg info')), 'and it plays');
+
+	// The mission packs: the page loads the pack's own PAK (rogue/pak0.pak, xatrix/pak0.pak) and the music that follows the game's with the game, the engine opens the game code of the pack
+	// (game_rogue.wasm, game_xatrix.wasm: `+set game rogue`), a level of the pack runs with a track of its music, and a saved game goes into the folder of the pack (the page lists and exports it there)
+	for (const [pack, map, size] of [['rogue', 'rmine1', 109117652], ['xatrix', 'xswamp', 93310499]]) {
+		say(`the mission pack ${pack}`);
+		await chrome.navigate(`${landingUrl}?+set&game&${pack}`);
+		await sleep(1000);
+		await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, `the engine of ${pack}`);
+		await sleep(9000);
+		const packFiles = await json(`(() => { const FS = window.__quake2.module.FS, size = (p) => { try { return FS.stat(p).size; } catch { return null; } }; return { pack: size('/${pack}/pak0.pak'), game: size('/baseq2/pak0.pak'), first: size('/baseq2/music/track12.ogg'), last: size('/baseq2/music/track21.ogg') }; })()`);
+		check(packFiles.pack === size && packFiles.game === 183997730 && packFiles.first > 0 && packFiles.last > 0, `${pack}: the pack's PAK, the game's and the music that follows the game's are in the engine's file system`, JSON.stringify(packFiles));
+		const gameLine = await typed('game');
+		check(new RegExp(`"game" is "${pack}"`).test(gameLine) && !(await chrome.evaluate('document.body.innerText')).includes('Quake II stopped'), `the engine runs the game ${pack}`, gameLine.replace(/\s+/g, ' '));
+		const before = chrome.logs.length;
+		await chrome.evaluate(`window.__quake2.engine.command('map ${map}')`);
+		await sleep(9000);
+		const errors = chrome.logs.slice(before).filter((l) => /Aborted|ERROR|not found|can't find/i.test(l));
+		check(errors.length === 0 && new RegExp(`map\\s*:\\s*${map}`).test(await typed('status')), `${pack}: ${map}, the first level of the pack, loads and runs`, errors.slice(0, 3).join(' | '));
+		const framesA = await chrome.evaluate("window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], [])");
+		await sleep(1500);
+		check(await chrome.evaluate("window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], [])") > framesA + 5, 'it draws frames');
+		check(/Playing file \d+ \([^)]*track\d\d\.ogg\)/.test(await typed('ogg info', 800)), 'and plays a track of the music');
+		await typed('save save1', 2500);
+		const kept = await json(`(() => { const FS = window.__quake2.module.FS; let ssv = null; try { ssv = FS.stat('/qwasm2/${pack}/save/save1/server.ssv').size; } catch {} return { ssv, slots: window.__quake2.data.slots().map((s) => s.slot), files: window.__quake2.data.files().map((f) => f.name) }; })()`);
+		check(kept.ssv > 0 && kept.slots.includes('save1') && kept.files.length > 0 && kept.files.every((n) => n.startsWith(`${pack}/`)), `a saved game goes into the folder ${pack}, and the page lists and exports it under that name`, JSON.stringify(kept).slice(0, 160));
+	}
 
 	// The cinematics (video/*.cin) are loaded with the PAKs when the box on the landing page is ticked: pak0.pak is put together from its two parts of the site, and every file is
 	// checked against its SHA-256 as it comes. Everything above runs with the box unticked (the check says so before the page loads)

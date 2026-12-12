@@ -19,7 +19,7 @@ const web = path.join(wasm, 'web');
 
 const TOOLS = 'emsdk 6.0.12, wasm/build.mjs';
 // the engine and the modules it loads when it starts: they are in docs/quake2/, beside each other (the engine fetches the three .wasm modules from where its script is)
-export const ENGINE_FILES = ['quake2.js', 'quake2.wasm', 'ref_soft.wasm', 'ref_gles3.wasm', 'game_baseq2.wasm'];
+export const ENGINE_FILES = ['quake2.js', 'quake2.wasm', 'ref_soft.wasm', 'ref_gles3.wasm', 'game_baseq2.wasm', 'game_rogue.wasm', 'game_xatrix.wasm'];
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const contains = (folder, other) => {

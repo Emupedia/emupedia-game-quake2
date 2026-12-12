@@ -428,7 +428,7 @@ endif
 # ----------
 
 # Phony targets
-.PHONY : all client game icon server ref_gl1 ref_gl3 ref_gles1 ref_gles3 ref_soft
+.PHONY : all client game icon rogue server xatrix ref_gl1 ref_gl3 ref_gles1 ref_gles3 ref_soft
 
 # ----------
 
@@ -515,8 +515,9 @@ client:
 	${Q}mkdir -p release
 	$(MAKE) release/index.html
 
-# The engine as a module for a page of EmuShell (wasm/build.mjs): quake2.js and quake2.wasm beside the three side modules, without the OpenGL 1.x renderer
-shell: ref_soft ref_gles3 game
+# The engine as a module for a page of EmuShell (wasm/build.mjs): quake2.js and quake2.wasm beside the side modules (the two renderers and the game code of the game and of its two mission
+# packs), without the OpenGL 1.x renderer
+shell: ref_soft ref_gles3 game rogue xatrix
 	@echo "===> Building quake2.js"
 	${Q}mkdir -p release
 	$(MAKE) release/quake2.js
@@ -608,7 +609,7 @@ release/quake2.js : LDFLAGS += -sFULL_ES2=1 -sFULL_ES3=1 -sMIN_WEBGL_VERSION=1 -
                                -sINITIAL_MEMORY=128MB -sTOTAL_STACK=4MB -sALLOW_MEMORY_GROWTH \
                                -sMODULARIZE=1 -sEXPORT_NAME=createQuake2 -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,IDBFS \
                                --embed-file wasm/baseq2@/baseq2 \
-                               release/ref_soft.wasm release/ref_gles3.wasm release/game_baseq2.wasm -lidbfs.js
+                               release/ref_soft.wasm release/ref_gles3.wasm release/game_baseq2.wasm release/game_rogue.wasm release/game_xatrix.wasm -lidbfs.js
 endif
 
 ifeq ($(WITH_RPATH),yes)
@@ -940,6 +941,38 @@ build/baseq2/%.o: %.c
 
 release/game_baseq2.wasm : CFLAGS += -fPIC -Wno-unused-result
 release/game_baseq2.wasm : LDFLAGS += -sSIDE_MODULE=1
+
+# The mission packs: Ground Zero (src/rogue, `game rogue`) and The Reckoning (src/xatrix, `game xatrix`), the game code of the yquake2/rogue and yquake2/xatrix releases that go with this
+# version of the engine (ROGUE_2_15 and XATRIX_2_16, see src/rogue/README.md and src/xatrix/README.md), each a side module that the engine opens by the name game_<game>.wasm. All of their
+# source files make the module (there is no other C file under src/rogue or src/xatrix)
+ROGUE_OBJS = $(patsubst %.c,build/rogue/%.o,$(wildcard src/rogue/*.c src/rogue/*/*.c src/rogue/*/*/*.c))
+XATRIX_OBJS = $(patsubst %.c,build/xatrix/%.o,$(wildcard src/xatrix/*.c src/xatrix/*/*.c src/xatrix/*/*/*.c))
+
+rogue:
+	@echo "===> Building game_rogue.wasm"
+	$(MAKE) release/game_rogue.wasm
+
+xatrix:
+	@echo "===> Building game_xatrix.wasm"
+	$(MAKE) release/game_xatrix.wasm
+
+build/rogue/%.o: %.c
+	@echo "===> CC $<"
+	${Q}mkdir -p $(@D)
+	${Q}$(CC) -c $(CFLAGS) -o $@ $<
+
+build/xatrix/%.o: %.c
+	@echo "===> CC $<"
+	${Q}mkdir -p $(@D)
+	${Q}$(CC) -c $(CFLAGS) -o $@ $<
+
+# Each module exports its GetGameAPI and nothing else (SIDE_MODULE=2: only what EXPORTED_FUNCTIONS names). The two packs, and the game, have functions and variables of the same names (G_Spawn, level,
+# gi, ...), and the engine has all three modules loaded: a module that exports them all has the ones of the module that was loaded before it used in its place (The Reckoning ran on the
+# variables of Ground Zero and stopped in its first level: memory access out of bounds). The packs' own Makefile hides nothing, as only one game module is loaded in a desktop game
+release/game_rogue.wasm release/game_xatrix.wasm : CFLAGS += -fPIC -Wno-unused-result
+release/game_rogue.wasm release/game_xatrix.wasm : LDFLAGS += -sSIDE_MODULE=2 -sEXPORTED_FUNCTIONS=_GetGameAPI
+
+-include $(ROGUE_OBJS:.o=.d) $(XATRIX_OBJS:.o=.d)
 
 else # not Windows, Darwin, or Emscripten
 
@@ -1461,6 +1494,14 @@ else ifeq ($(YQ2_OSTYPE), Emscripten)
 release/game_baseq2.wasm : $(GAME_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(GAME_OBJS) $(LDLIBS) -o $@
+
+release/game_rogue.wasm : $(ROGUE_OBJS)
+	@echo "===> LD $@"
+	${Q}$(CC) $(LDFLAGS) $(ROGUE_OBJS) $(LDLIBS) -o $@
+
+release/game_xatrix.wasm : $(XATRIX_OBJS)
+	@echo "===> LD $@"
+	${Q}$(CC) $(LDFLAGS) $(XATRIX_OBJS) $(LDLIBS) -o $@
 else
 release/baseq2/game.so : $(GAME_OBJS)
 	@echo "===> LD $@"

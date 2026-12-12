@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TOTAL_BYTES } from '../web/data.js';
+import { gameBytes, TOTAL_BYTES } from '../web/data.js';
 import { ENTRIES, GROUPS, noteOf, sizeLabel } from '../web/games.js';
 import { createLanding } from '../web/landing.js';
 import { groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from '../web/landing-menu.js';
@@ -53,15 +53,19 @@ test('every name has the first letter of it that is not another\'s as its hotkey
 	assert.equal(hotkeysOf(['--', 'a'])[0], null, 'a name with no letter has none');
 });
 
-test('the entries: the game first, the others grayed with their reasons, and nothing named twice', () => {
+test('the entries: the game and its mission packs can be started, the multiplayer modes are grayed with their reasons, and nothing is named twice', () => {
 	assert.equal(ENTRIES[0].id, 'quake2');
 	assert.ok(!ENTRIES[0].disabled && ENTRIES[0].bytes === TOTAL_BYTES, 'the game is the one that starts, and has its download size');
 	assert.deepEqual(ENTRIES.slice(1).map((e) => e.name), ['Ground Zero', 'The Reckoning', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
-	assert.ok(ENTRIES.slice(1).every((e) => e.disabled && e.title), 'each says why it cannot start');
+	assert.ok(ENTRIES.every((e) => e.title));
+	assert.ok(ENTRIES.slice(1, 3).every((e) => !e.disabled && e.bytes > TOTAL_BYTES), 'a mission pack is started like the game, and takes the game with it');
+	assert.deepEqual(ENTRIES.slice(1, 3).map((e) => e.bytes), [gameBytes('rogue'), gameBytes('xatrix')]);
+	assert.ok(ENTRIES.slice(3).every((e) => e.disabled), 'each of the multiplayer modes says why it cannot start');
 	assert.equal(new Set(ENTRIES.map((e) => e.id)).size, ENTRIES.length);
 	assert.equal(new Set(ENTRIES.map((e) => e.name)).size, ENTRIES.length);
 	assert.ok(ENTRIES.every((e) => GROUPS[e.group]), 'each is in a group that has a name');
 	assert.equal(noteOf(ENTRIES[0]), `The full game (${sizeLabel(TOTAL_BYTES)})`);
+	assert.equal(noteOf(ENTRIES[1]), `Mission pack (${sizeLabel(gameBytes('rogue'))})`);
 	assert.equal(noteOf(ENTRIES[3]), 'Multiplayer is coming later');
 });
 
@@ -103,10 +107,10 @@ test('the landing page lists the entries in their groups, starts the game on a c
 	const items = menu.children.map((li) => li.className === 'group' ? `[${li.textContent}]` : li.children[0].dataset.id);
 	assert.deepEqual(items, ['[The game]', 'quake2', '[Mission packs]', 'rogue', 'xatrix', '[Multiplayer]', 'deathmatch', 'coop', 'ctf']);
 	const button = (id) => menu.querySelector(`button[data-id="${id}"]`);
-	assert.ok(!button('quake2').disabled && ['rogue', 'xatrix', 'deathmatch', 'coop', 'ctf'].every((id) => button(id).disabled));
+	assert.ok(['quake2', 'rogue', 'xatrix'].every((id) => !button(id).disabled) && ['deathmatch', 'coop', 'ctf'].every((id) => button(id).disabled));
 
 	menu.dispatch('click', { target: { closest: () => button('ctf') } });
-	menu.dispatch('click', { target: { closest: () => button('rogue') } });
+	menu.dispatch('click', { target: { closest: () => button('coop') } });
 	assert.deepEqual(started, [], 'a grayed entry starts nothing');
 	document.press({ key: 'a', preventDefault() {} });
 	assert.deepEqual(started, [], 'nor does its hotkey');
@@ -126,6 +130,18 @@ test('the landing page lists the entries in their groups, starts the game on a c
 	assert.ok(root.hidden);
 	document.press({ key: 'q', preventDefault() {} });
 	assert.deepEqual(started, ['quake2'], 'with the landing page gone the hotkeys do nothing');
+});
+
+test('a mission pack is started by a click on its tag, with its own id', () => {
+	const document = makeDocument();
+	const root = document.element('main');
+	const menu = document.element('ul');
+	menu.className = 'menu';
+	root.append(menu);
+	const started = [];
+	createLanding({ document, root, entries: ENTRIES, start: (id) => { started.push(id); return new Promise(() => {}); } });
+	menu.dispatch('click', { target: { closest: () => menu.querySelector('button[data-id="rogue"]') } });
+	assert.deepEqual(started, ['rogue']);
 });
 
 test('the arrow keys step to the next entry that can be chosen, round the ends, and to none when none can', () => {

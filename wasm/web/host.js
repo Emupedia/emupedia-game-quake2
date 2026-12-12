@@ -29,6 +29,7 @@ const waitProgress = () => { progress.removeAttribute('value'); slider.wait(); }
 let M = null;                                              // the engine's module, once it is up
 let started = false;                                       // the engine has started its subsystems and runs its frames (Wasm_Ready): a console line typed before is lost
 let halted = false;                                        // Forget data: nothing is to be written back from here on
+let currentGame = 'baseq2';                                // the folder of the game that runs: baseq2, or rogue or xatrix for a mission pack (its settings and saved games are in a folder of that name)
 
 // what the shell's menus and sliders ask of the running engine (shell-config.js): a console line, the value of a cvar. Nothing happens until the engine is up.
 const engine = {
@@ -100,6 +101,7 @@ const halt = () => { halted = true; clearTimeout(saveTimer); };
 // the saved games and settings in the engine's file system (an IDBFS mount): listed under Saved Data, exported and imported by the game bar
 const data = createSavedData({
 	fs: () => M?.FS ?? null,
+	game: () => currentGame,
 	sync: () => new Promise((resolve, reject) => M.FS.syncfs(false, (error) => (error ? reject(error) : resolve()))),
 	prepare: saveNow,
 	halt,
@@ -123,7 +125,7 @@ const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2
 const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', keys, data, halt }), mount });
 
 // the landing page: the entries in the look of the game's own menu; choosing the game starts it (run), and the other entries are grayed with their reasons (games.js)
-const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: () => run() });
+const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: (id) => run(id) });
 // and the entries are made the dog tags of that menu (tag-art.js); until they are drawn, or if they cannot be, they are plain plates with the names on them
 paintTags(document, $('landing').querySelector('.menu')).catch(() => {});
 
@@ -166,7 +168,17 @@ function exportFile(path) {
 	}
 }
 
-async function run() {
+// The mission pack that runs, or null for the game itself: the entry that was chosen on the landing page, or the one that the address names (?+set&game&rogue)
+const PACKS = ['rogue', 'xatrix'];
+const packOf = (id) => {
+	if (PACKS.includes(id)) return id;
+	const at = query.indexOf('game');
+	return at >= 0 && PACKS.includes(query[at + 1]) ? query[at + 1] : null;
+};
+
+async function run(id = null) {
+	const pack = packOf(id);
+	currentGame = pack ?? 'baseq2';
 	loader.hidden = false;
 	status.classList.remove('error');
 	if (typeof WebAssembly !== 'object' || typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
@@ -183,7 +195,7 @@ async function run() {
 			// a file that came is checked against its checksum, which takes a moment: the bar waits, and then goes on from where it was
 			onCheck: (file) => { waitProgress(); setStatus(`Checking ${file.name}…`, false); },
 			onChecked: () => setProgress(fraction)
-		}, { cinematics: cinematicsBox.checked });
+		}, { cinematics: cinematicsBox.checked, game: pack });
 	} catch (error) {
 		return fail(`The game files could not be downloaded: ${error.message}`);
 	}
@@ -209,6 +221,7 @@ async function run() {
 		...(query.includes('vid_renderer') ? [] : ['+set', 'vid_renderer', renderer]),
 		...(start ? ['+set', 'r_mode', '-1', '+set', 'r_customwidth', String(start[0]), '+set', 'r_customheight', String(start[1])] : []),
 		...(musicOn ? ['+set', 'ogg_enable', '1'] : []),
+		...(pack && !query.includes('game') ? ['+set', 'game', pack] : []),
 		...query
 	];
 	let aborted = false, startError = null;
@@ -233,10 +246,10 @@ async function run() {
 			},
 			// the game files go into the engine's file system before it runs (canOwn: the file is the array, not a copy of it)
 			preRun: [(module) => {
-				for (const [name, bytes] of files) {                   // ('video/ntro.cin' goes into baseq2/video)
-					const slash = name.lastIndexOf('/'), folder = slash < 0 ? '/baseq2' : `/baseq2/${name.slice(0, slash)}`;
+				for (const [path, bytes] of files) {                   // ('baseq2/video/ntro.cin' goes into baseq2/video, 'rogue/pak0.pak' into rogue)
+					const slash = path.lastIndexOf('/'), folder = `/${path.slice(0, slash)}`;
 					module.FS.mkdirTree(folder);
-					module.FS.createDataFile(folder, name.slice(slash + 1), bytes, true, false, true);
+					module.FS.createDataFile(folder, path.slice(slash + 1), bytes, true, false, true);
 				}
 				files.clear();
 			}],
