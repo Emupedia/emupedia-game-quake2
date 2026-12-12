@@ -6,11 +6,12 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 |---|---|---|---|
 | `.gitattributes` | wasm/pack-web.mjs | written | 526251ce2ad92d8a416f644fd108f599d787c473a7a3a04fd0ec542161ef495b |
 | `.nojekyll` | wasm/pack-web.mjs | written | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
+| `control-rows.js` | wasm/web/control-rows.js | copied | 4e3e47c4f1558765ec85ded27d49b03f4aee7cbcf531ae677756eadb46050ee4 |
 | `data.js` | wasm/web/data.js | copied | a50550b90f057fc4e5a75cb22a4ba43f80cfa972a816acdf8b08381dd835f2ca |
 | `draw-size.js` | wasm/web/draw-size.js | copied | 8491a0b804d2310ed00d566d8b8ad46cff3564e60b012c24586117d713680a19 |
 | `engine-keys.js` | wasm/web/engine-keys.js | copied | e76961e234e4b8b20f06303bf272ae61cf3c5b759f0e34bd17ce98013444036e |
 | `favicon.ico` | wasm/web/favicon.ico | copied | ffb3984566d9dcd267e98e5606a093f595334833ef44028933cfdc7216a001e3 |
-| `host.js` | wasm/web/host.js | copied | 6a8e0cd9aaf9eea581930a23bac63cd7e26152903c58a911153f49f5a7b87433 |
+| `host.js` | wasm/web/host.js | copied | f203d4bfe9d9e52d0a5cc36ca09774a59c0093ef20a86f41907b5ac03b8855f5 |
 | `index.html` | wasm/web/index.html | copied | 339ed4e272c3e8deed6326fb15a91ac23143f867b8f48a737b2ebbabec5aa79c |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
@@ -20,7 +21,8 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | e6e015f77ec024189e6146178a5dc3897104605cf73ecc9d7c99065ade893843 |
 | `quake2/ref_gles3.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 207ad0a6ad647dc1a156ad86250f538af83f5d8e37992368b6e76270c795bcf2 |
 | `quake2/ref_soft.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | e86aeb374583e514ef80c35dbdffa0ae023722258258f2955c3dc4101d76d509 |
-| `shell-config.js` | wasm/web/shell-config.js | copied | 0240e72de4af3b4976fcea6e8a2f956f830de2b0958f0b72c5a428fb74519308 |
+| `saved-data.js` | wasm/web/saved-data.js | copied | 6524292c992fb046cf9b6eac7d2e0d36cd56d6f74585d8fd4f3432ca87afca7c |
+| `shell-config.js` | wasm/web/shell-config.js | copied | b322107787db18a0c44e1d3521ef228a64d522d70f706e7b0ee23d6dc59babea |
 | `shell/aspect.js` | wasm/shell at a2a681a | copied | 478f1d5d5b67f5e8225e26d830858709630f1344c036808f8898e377993e765a |
 | `shell/bar.js` | wasm/shell at a2a681a | copied | dd77bd25492f05708ed25f1b62d8e4306a6d95ba70f6bd20811ee13e11a1c11d |
 | `shell/canvas-shell.js` | wasm/shell at a2a681a | copied | 36a79869d93fbd9fb064dca90bb9a862b3e916442f9eb08748a7563b3cff5580 |

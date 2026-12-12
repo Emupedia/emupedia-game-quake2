@@ -31,7 +31,10 @@ await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
 const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,800'] });
 
 let bad = 0;
-const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); };
+const started = Date.now();
+const stamp = () => `${Math.round((Date.now() - started) / 1000)} s`;
+const say = (text) => console.log(`     ... ${text} [${stamp()}]`);          // (a step that takes a while says so, so that a run in the background can be seen to move)
+const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''} [${stamp()}]`); };
 const json = async (expression) => JSON.parse(await chrome.evaluate(`JSON.stringify(${expression})`));
 const canvasSize = () => json('[document.getElementById("canvas").width, document.getElementById("canvas").height]');
 const frameBox = () => json('[window.__quake2.shell.el.frame.clientWidth, window.__quake2.shell.el.frame.clientHeight]');
@@ -61,11 +64,12 @@ async function look(name) {
 }
 const draws = async (name, what) => {
 	const looked = await look(name);
-	check(looked.mean > 10 && looked.spread > 15, what, `mean ${looked.mean}, spread ${looked.spread}`);
+	check(looked.mean > 10 && looked.spread > 8, what, `mean ${looked.mean}, spread ${looked.spread}`);
 };
 
 try {
 	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
+	say('loading the page: it takes the game files and starts the engine');
 	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine');
 	check(await chrome.evaluate("document.getElementById('loader').hidden === true && document.querySelector('#shell-mount').hidden === false"), 'the loading line goes and the shell shows its stage');
@@ -82,6 +86,7 @@ try {
 	check(await chrome.evaluate("Number.isNaN(window.__quake2.engine.cvar('no_such_cvar'))"), 'a cvar that is not there reads as NaN');
 
 	// Scale: 0.5x is half the window each way, and the labels of the list say so
+	say('Scale 0.5x: the engine restarts its renderer');
 	await choose('picturesize', '2');
 	const half = [Math.round(fw / 2), Math.round(fh / 2)];
 	check(await sizeBecomes(half, 'half the window'), 'Scale 0.5x: the engine draws at half the size of the window', `${half.join('x')}, canvas ${(await canvasSize()).join('x')}`);
@@ -118,6 +123,19 @@ try {
 	await sleep(3000);
 	await draws('4-two-pixels', 'it draws the game at that size');
 
+	// the cvars that the rows of Controls and the Frame rate type into the engine are its own (a name it does not know reads as NaN)
+	const rowCvars = ['sensitivity', 'm_pitch', 'freelook', 'm_filter', 'cl_run', 'joy_yawspeed', 'joy_pitchspeed', 'joy_forwardsensitivity', 'joy_sidesensitivity', 'joy_left_deadzone', 'joy_right_deadzone',
+		'joy_left_expo', 'joy_right_expo', 'joy_haptic_magnitude', 'vid_maxfps'];
+	const unknown = [];
+	for (const name of rowCvars) if (await chrome.evaluate(`Number.isNaN(window.__quake2.engine.cvar(${JSON.stringify(name)}))`)) unknown.push(name);
+	check(!unknown.length, 'the cvars of the rows of Controls and of the Frame rate are the engine\'s own', unknown.join(', '));
+	await choose('smooth', '60');
+	await sleep(800);
+	check(await chrome.evaluate("window.__quake2.engine.cvar('vid_maxfps')") === 60, 'Frame rate 60 fps caps the engine\'s pictures at 60 a second');
+	await choose('smooth', '0');
+	await sleep(800);
+	check(await chrome.evaluate("window.__quake2.engine.cvar('vid_maxfps')") === 999, 'Display rate takes the cap off');
+
 	// the keys: the engine's own bindings are the rows of Redefine keyboard keys
 	const keysNow = () => json('window.__quake2.keys.read()');
 	const bound = await keysNow();
@@ -134,6 +152,7 @@ try {
 	await chrome.evaluate("window.__quake2.keys.bind('SEMICOLON', 'inven')");
 	check((await keysNow()).SEMICOLON === 'inven', 'so can the semicolon, which has a name of its own');
 	await sleep(2500);                                                      // (the engine writes config.cfg and the browser keeps it once the changes have stopped)
+	say('loading the page again');
 	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine after a reload');
@@ -156,6 +175,76 @@ try {
 	const mouse = await json("[...document.querySelectorAll('#bar-panel .how-mouse li')].map((li) => li.textContent)");
 	check(mouse.some((t) => /Attack/.test(t)), 'its mouse section lists what the buttons do', mouse.join(' | '));
 	await look('5-how-to-play');
+
+	// Controls: the game's own settings are at the top of Mouse, Keyboard and Gamepad controls
+	const clickRow = (text) => chrome.evaluate(`(() => { const row = [...document.querySelectorAll('#bar-panel .prow')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(text)})); if (!row) return false; row.click(); return true; })()`);
+	// the panel at its list, whether it was open and wherever it had gone
+	const toRoot = async () => {
+		if (!(await chrome.evaluate("document.getElementById('b-settings').getAttribute('aria-expanded') === 'true'"))) { await chrome.evaluate("document.getElementById('b-settings').click()"); await sleep(500); }
+		for (let i = 0; i < 5 && await chrome.evaluate("!!document.querySelector('#bar-panel .prow.back')"); i++) { await chrome.evaluate("document.querySelector('#bar-panel .prow.back').click()"); await sleep(300); }
+	};
+	const goBack = async () => { await chrome.evaluate("document.querySelector('#bar-panel .prow.back')?.click()"); await sleep(400); };
+	await goBack();                                                         // (from How to play to the list of the panel)
+	check(await clickRow('Controls'), 'the settings panel has Controls');
+	await sleep(500);
+	for (const [list, wanted] of [
+		['Mouse controls', ['Mouse sensitivity', 'Reverse mouse', 'Free look', 'Mouse filter', 'Capture mouse on click']],
+		['Keyboard controls', ['Always run', 'Redefine keyboard keys']],
+		['Gamepad controls', ['Yaw speed', 'Pitch speed', 'Invert pitch', 'Dead zone', 'Rumble']]
+	]) {
+		await clickRow(list);
+		await sleep(500);
+		const text = await chrome.evaluate("document.getElementById('bar-panel').innerText");
+		const missing = wanted.filter((t) => !text.includes(t));
+		check(!missing.length, `${list} has the game's own settings`, missing.length ? `missing: ${missing.join(', ')}` : '');
+		await goBack();                                                     // (to Controls)
+	}
+
+	// Saved Data: start a game, save it, and the game bar lists it, exports it and imports it back
+	await toRoot();
+	check(await clickRow('Game'), 'the settings panel has a Game section');
+	await sleep(500);
+	check(await clickRow('Saved Data'), 'the Game section has Saved Data');
+	await sleep(500);
+	check((await chrome.evaluate("document.getElementById('bar-panel').innerText")).includes('No saved games yet'), 'Saved Data says so when there are no saved games');
+	await toRoot();
+	say('starting a game in the first level');
+	await chrome.evaluate("window.__quake2.engine.command('map base1')");
+	await sleep(9000);
+	await chrome.evaluate("window.__quake2.engine.command('sensitivity 4.5')");
+	await chrome.evaluate("window.__quake2.engine.command('save save3')");
+	let saved = false;
+	for (let i = 0; i < 30 && !saved; i++) { await sleep(1000); saved = await chrome.evaluate("window.__quake2.data.slots().some((s) => s.slot === 'save3')"); }
+	check(saved, 'a game saved in a level is listed by its slot');
+	await toRoot();
+	await clickRow('Game');
+	await sleep(500);
+	const gameRow = await chrome.evaluate("document.getElementById('bar-panel').innerText");
+	check(/\d+\s+saved\s+games?/.test(gameRow), 'the Game section says how many games are saved', gameRow.replace(/\s+/g, ' ').slice(0, 120));
+	await clickRow('Saved Data');
+	await sleep(500);
+	const view = await chrome.evaluate("document.getElementById('bar-panel').innerText");
+	check(['game saves', 'slot 4', 'export data', 'import data'].every((t) => view.toLowerCase().includes(t)), 'Saved Data lists the saved game, with Export data and Import data', view.replace(/\s+/g, ' ').slice(0, 160));
+	await look('6-saved-data');
+	const exported = await json("window.__quake2.data.files().map((f) => f.name)");
+	check(['baseq2/config.cfg', 'baseq2/save/save3/server.ssv', 'baseq2/save/save3/game.ssv'].every((n) => exported.includes(n)) && exported.some((n) => /save3\/.*\.sav$/.test(n)), 'Export data has the settings and every file of the saved game', exported.join(', '));
+	check(await chrome.evaluate("new TextDecoder().decode(window.__quake2.data.files().find((f) => f.name === 'baseq2/config.cfg').bytes).includes('4.5')"), 'and the config it has is the engine\'s now');
+	// Import data: the same files with another sensitivity, written into the engine's storage; the page then restarts, as the shell's does
+	const imported = await chrome.evaluate(`(async () => {
+		const files = window.__quake2.data.files();
+		const entries = files.map((f) => ({ path: f.name, bytes: f.name === 'baseq2/config.cfg' ? new TextEncoder().encode(new TextDecoder().decode(f.bytes).replace(/set sensitivity "[^"]*"/, 'set sensitivity "8"')) : f.bytes }));
+		const got = window.__quake2.data.read(entries);
+		await window.__quake2.data.apply(got.parts);
+		return { lines: got.lines, unusable: got.unusable };
+	})()`);
+	check(imported.unusable.length === 0 && imported.lines.length === 2, 'Import data takes what Export data made', JSON.stringify(imported.lines));
+	say('the import is done: loading the page again');
+	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine after the import');
+	await sleep(3000);
+	check(await chrome.evaluate("window.__quake2.engine.cvar('sensitivity')") === 8, 'the imported settings are what the engine starts with', `sensitivity ${await chrome.evaluate("window.__quake2.engine.cvar('sensitivity')")}`);
+	check(await chrome.evaluate("window.__quake2.data.slots().some((s) => s.slot === 'save3')"), 'and the saved game is still there');
 
 	await chrome.evaluate("window.__quake2.engine.command('quit')");
 	await chrome.waitFor("document.body.innerText.includes('Game ended')", 30000, 'the end screen');

@@ -6,6 +6,7 @@ import { watchPixelRatio } from './shell/picture-size.js';
 import { loadPaks } from './data.js';
 import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
+import { createSavedData } from './saved-data.js';
 import { quake2Shell } from './shell-config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -46,19 +47,30 @@ engine.save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 5
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 addEventListener('pagehide', saveNow);
 const keys = engineKeys({ engine, available: () => !!M });
+// Forget data and Import data: nothing the running engine would write is to reach the browser's storage from here on
+const halt = () => { halted = true; clearTimeout(saveTimer); };
+// the saved games and settings in the engine's file system (an IDBFS mount): listed under Saved Data, exported and imported by the game bar
+const data = createSavedData({
+	fs: () => M?.FS ?? null,
+	sync: () => new Promise((resolve, reject) => M.FS.syncfs(false, (error) => (error ? reject(error) : resolve()))),
+	prepare: saveNow,
+	halt,
+	// the engine counts the writes to the browser's storage that it has begun (Module.save_counter, src/backends/wasm/syncfs.c); an import waits for them, so that none comes after it
+	settled: async () => { for (let i = 0; i < 100 && M?.save_counter > 0; i++) await new Promise((resolve) => setTimeout(resolve, 50)); }
+});
 
 // the size of the picture, which the engine takes in a restart of its renderer (draw-size.js)
 const size = createDrawSize({ command: (text) => engine.command(text), up: () => !!M && !halted });
 engine.setSize = (width, height) => size.ask(width, height);
 
 // (for the checks of wasm/tools: the engine and the shell, where they can be asked)
-globalThis.__quake2 = { get module() { return M; }, engine, keys, get shell() { return shell; } };
+globalThis.__quake2 = { get module() { return M; }, engine, keys, data, get shell() { return shell; } };
 
 // ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is WebGL 2, or the software one where there is none)
 const query = location.search.length > 1 ? location.search.slice(1).split('&').map(decodeURIComponent) : [];
 const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2') ? 'gles3' : 'soft';
 
-const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', keys, halt: () => { halted = true; } }), mount });
+const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', keys, data, halt }), mount });
 
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {

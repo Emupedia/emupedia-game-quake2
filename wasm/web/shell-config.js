@@ -1,6 +1,8 @@
 // What the Quake II page tells the Emupedia shell (wasm/shell, see createCanvasShell in its web/canvas-shell.js) about the game: the Music and Sound FX sliders of the settings panel,
 // the About text, what Forget data deletes, and the keys to ask the browser for in fullscreen.
 
+import { controlRows } from './control-rows.js';
+
 const SHELL_ID = 'quake2';
 
 // the engine keeps its saved games, config.cfg and demos in an IndexedDB database named after the folder it mounts (src/backends/wasm/initfs.c: IDBFS at /qwasm2)
@@ -14,6 +16,9 @@ const ABOUT = `<section class="about-block" data-about="game">
   <p>The engine is free software (GNU General Public License); Quake II, its name and its files are id Software's.</p>
 </section>`;
 
+const GAMEPAD_HELP = "How a gamepad steers the game, as the game's own Joystick screen has it: how fast the sticks look, how far they have to move, and how they answer.";
+const GAME_HELP = 'The saved games and settings: export them to a ZIP file, bring them back in another browser, or forget them.';
+const SAVED_HELP = 'The games saved in this browser, exporting and importing them together with the keys and settings, and deleting everything the browser keeps: the saved games, the keys and the settings. The game files you downloaded stay.';
 const MUSIC_HELP = 'How loud the music is (the game\'s ogg_volume). The game\'s own Sound menu has the same slider.';
 const SOUND_HELP = 'How loud the sound effects are (the game\'s s_volume). The game\'s own Sound menu has the same slider.';
 const ASK_LEAVE = 'On (the default): while the game runs, closing or reloading the page (Ctrl+W, F5, the cross of the tab) makes the browser ask first, so one wrong key does not lose the game you are in; and where the browser lets a page stop it (in fullscreen), Ctrl+W, Ctrl+T and Ctrl+N reach the game. Off: the page closes at once.';
@@ -82,13 +87,21 @@ const MOUSE_NOTE = 'Move the mouse to look around. A click on the game captures 
 // Esc and the console key are the engine's, not actions of its list
 const howToMore = (kit) => `<section class="how-sec"><h3>The game</h3><ul class="how-keys">${kit.row(kit.capCode('Escape', 'Esc'), "The game's menu: its options, saved games and quitting")}${kit.row(kit.capCode('Backquote', '`'), "The game's console, where its commands are typed")}</ul></section>`;
 
+// the Frame rate of the Video section (the slowest first and the display rate last, as in Raptor's list; the shell says the rate of the screen in the name of the display rate)
+const FRAME_RATES = [
+	...[30, 45, 60, 90, 120].map((fps) => ({ value: String(fps), label: `${fps} fps`, help: `The game draws at most ${fps} pictures a second: easier on the processor and the graphics card than the display rate, and less smooth.` })),
+	{ value: '0', label: 'Display rate', display: true, help: 'The game draws a picture each time your screen shows one: as many a second as your screen can show, which is the smoothest. The default.' }
+];
+
 /** A volume of the engine (0 to 1) as the game bar shows it, 0 to 100: null while the engine is not up or has no such cvar. */
 const percentOf = (value) => (Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value * 100))) : null);
 const fraction = (percent) => String(Math.round(percent) / 100);
 
 /** The options createCanvasShell takes for the Quake II page. engine: { command(text), cvar(name) } types a console command into the running engine (nothing until it is up) and answers the value
  * of a cvar there now (NaN before it is up). halt(): called before Forget deletes anything, so that the running game cannot write its settings back as the page closes. */
-export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, halt, storage, indexedDB }) {
+export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, halt, storage, indexedDB }) {
+	const saved = () => data?.slots() ?? [];
+	const rows = controlRows({ cvar: (name) => { const value = engine.cvar(name); return Number.isFinite(value) ? value : null; }, command: (text) => engine.command(text), save: () => engine.save?.() });
 	return {
 		id: SHELL_ID,
 		canvas,
@@ -96,7 +109,36 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, halt, 
 		bar: {
 			about: { label: 'About Quake II', help: 'The game: what it is, who made it, and what this page runs.' },
 			texts: { askLeave: ASK_LEAVE },
-			menu: { howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore } }
+			menu: {
+				howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore },
+				// Mouse controls, Keyboard controls and Gamepad controls start with the game's own settings of these (control-rows.js), on the cvars that the game's own screens write
+				mouse: { rows: rows.mouse },
+				keyboard: { rows: rows.keyboard },
+				gamepad: { help: GAMEPAD_HELP, rows: rows.gamepad },
+				// the Game section: Saved Data, which says how many games the engine has saved and opens them, with Export data, Import data and Forget data
+				...(data ? {
+					game: {
+						value: () => '',
+						help: GAME_HELP,
+						rows: (d, ui) => {
+							const count = saved().length;
+							d.push(ui.goRow('Saved Data', 'saved', count ? `${count} saved ${count === 1 ? 'game' : 'games'}` : 'no saved games', SAVED_HELP));
+							return d;
+						}
+					},
+					views: {
+						// the games the engine has saved, each with the size of its files, then the buttons that export, import and forget the data
+						saved: (d, ui) => {
+							d.push({ kind: 'grp', label: 'Game saves' });
+							const list = saved();
+							if (!list.length) d.push({ kind: 'note', info: true, label: 'No saved games yet: Quick save and the game\'s own Save game screen make them.' });
+							for (const { slot, label, size } of list) d.push({ kind: 'info', label, value: `${Math.max(1, Math.round(size / 1024))} KB`, help: `${slot}: a game the engine saved, ${size} bytes in all.` });
+							return ui.dataRows(d);
+						}
+					}
+				} : {})
+			},
+			...(data ? { data } : {})
 		},
 		volumes: [
 			{ id: 'music', label: 'Music', help: MUSIC_HELP, dflt: 70, get: () => percentOf(engine.cvar('ogg_volume')), set: (percent) => { engine.command(`ogg_volume ${fraction(percent)}`); engine.save?.(); } },
@@ -110,6 +152,11 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, halt, 
 			density: () => globalThis.devicePixelRatio || 1,
 			min: { width: 320, height: 240 },
 			size: (width, height) => engine.setSize(width, height),
+			// the engine draws a picture each time the browser asks for one, up to vid_maxfps of them a second: the display rate is no cap (the engine takes at most 999), and the rest are caps
+			frameRate: {
+				choices: FRAME_RATES, dflt: '0',
+				set: (value) => { engine.command(`vid_maxfps ${value === '0' ? 999 : value}`); engine.save?.(); }
+			},
 			// what draws the picture: the engine is started on WebGL 2, or on its software renderer where there is none
 			renderer
 		},
