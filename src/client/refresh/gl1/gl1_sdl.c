@@ -363,7 +363,10 @@ int RI_InitContext(void* win)
 	// Initialize gamma.
 	vid_gamma->modified = true;
 
+#ifndef __EMSCRIPTEN__
 	// Window title - set here so we can display renderer name in it.
+	// (In the browser the window title is the page's title, which is the
+	// name of the game and stays so.)
 	char title[40] = {0};
 
 #ifdef YQ2_GL1_GLES
@@ -372,6 +375,7 @@ int RI_InitContext(void* win)
 	snprintf(title, sizeof(title), "Yamagi Quake II %s - OpenGL 1.4", YQ2VERSION);
 #endif
 	SDL_SetWindowTitle(window, title);
+#endif
 
 #if SDL_VERSION_ATLEAST(2, 26, 0)
 	// Figure out if we are high dpi aware.

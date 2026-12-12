@@ -103,7 +103,12 @@ CreateSDLWindow(int flags, int w, int h)
 	 *  * https://github.com/libsdl-org/SDL/issues/3656 */
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "1");
 
+#ifdef __EMSCRIPTEN__
+	/* the window's title is the page's title (the name of the game) */
+	window = SDL_CreateWindow(emscripten_get_window_title(), last_position_x, last_position_y, w, h, flags);
+#else
 	window = SDL_CreateWindow("Yamagi Quake II", last_position_x, last_position_y, w, h, flags);
+#endif
 
 	if (window)
 	{

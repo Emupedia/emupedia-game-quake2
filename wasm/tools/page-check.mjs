@@ -95,6 +95,8 @@ try {
 	check(await sizeBecomes(half, 'half the window'), 'Scale 0.5x: the engine draws at half the size of the window', `${half.join('x')}, canvas ${(await canvasSize()).join('x')}`);
 	await sleep(4000);
 	await draws('2-scale-half', 'it still draws the game after the restart of its renderer');
+	// (the engine puts the name of its renderer in a window's title; the page's title is the name of the game, and it stays so)
+	check(await chrome.evaluate('document.title') === 'Quake II', 'the title of the page is the name of the game, also after the renderer restarts', await chrome.evaluate('document.title'));
 	const label = await chrome.evaluate("document.querySelector('#picturesize option[value=\"2\"]').textContent");
 	check(label.includes(`${half[0]}×${half[1]}`), 'the Scale list says the resolution', label);
 	// (the same size is not asked for twice: nothing restarts, and the game goes on)
@@ -214,6 +216,49 @@ try {
 	menu = await menuState();
 	check(!menu.open, 'the right button on the first menu leaves the menus');
 	check(await pointerOver() === 'none', 'and the game has no pointer again', await pointerOver());
+
+	// A menu works out where its items go when it is entered, from the size of the screen then. With a menu open the Aspect ratio changes (a restart of the renderer, and a picture of another
+	// shape): the menu must be laid out again, as entering it afresh would, and not stay cut off at the edge of the new picture, as the page of a game with the shell showed it
+	say('a menu left open while the Aspect ratio changes');
+	const placed = (m) => m.items.map((i) => [i.x, i.y, i.w, i.h].join(',')).join(' ');
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
+	await sleep(800);
+	await choose('shape', '4:3');
+	// (the window is at two device pixels to a CSS pixel by now: the picture is that many times the part of the frame that has the shape)
+	const ratio = await chrome.evaluate('devicePixelRatio');
+	[fw, fh] = await frameBox();
+	const box43 = fitBox({ width: fw, height: fh }, 4 / 3);
+	check(await sizeBecomes([Math.floor(box43.width * ratio), Math.floor(box43.height * ratio)], '4:3 with a menu open'), 'the Aspect ratio 4:3 is taken with a menu open', `canvas ${(await canvasSize()).join('x')}`);
+	await sleep(2500);
+	const kept = await menuState();
+	const [pictureWidth] = await canvasSize();
+	check(kept.open && kept.items.length === 5, 'the menu is still open after the restart of the renderer', `${kept.items.length} items`);
+	check(kept.items.every((i) => i.x >= 0 && i.x + i.w <= pictureWidth), 'and all of it is inside the new picture', `${placed(kept)}, picture ${pictureWidth} wide`);
+	await look('11-menu-4-3');
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");     // (the same menu again closes it)
+	await sleep(500);
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
+	await sleep(800);
+	const fresh = await menuState();
+	check(fresh.open && placed(fresh) === placed(kept), 'it is where entering the menu afresh puts it', `kept ${placed(kept)}; afresh ${placed(fresh)}`);
+	// a menu under another is shown when the one on top is left: Options on the first menu, the shape changes back to the window's, and the way back must find the first menu laid out for it
+	await chrome.evaluate("window.__quake2.engine.command('menu_options')");
+	await sleep(800);
+	await choose('shape', 'fill');
+	check(await sizeBecomes([Math.floor(fw * ratio), Math.floor(fh * ratio)], 'the window again'), 'Stretch to fill takes the whole window again with two menus open', `canvas ${(await canvasSize()).join('x')}`);
+	await sleep(2500);
+	const top = await menuState();
+	check(top.open && top.items.length > 8, 'the menu on top is still open after the restart', `${top.items.length} items`);
+	await click([top.items[0].x + 4, top.items[0].y - 3 * (top.items[0].h / 10)], 'right');
+	const under = await menuState();
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
+	await sleep(500);
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
+	await sleep(800);
+	const underFresh = await menuState();
+	check(under.open && under.items.length === 5 && placed(under) === placed(underFresh), 'and the menu under it, when that is left, is laid out for the new picture too', `back ${placed(under)}; afresh ${placed(underFresh)}`);
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
+	await sleep(500);
 
 	// the keys: the engine's own bindings are the rows of Redefine keyboard keys
 	const keysNow = () => json('window.__quake2.keys.read()');

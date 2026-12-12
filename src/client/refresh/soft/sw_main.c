@@ -1992,7 +1992,9 @@ int vid_buffer_width = 0;
 static int
 RE_InitContext(void *win)
 {
+#ifndef __EMSCRIPTEN__
 	char title[40] = {0};
+#endif
 
 	if (win == NULL)
 	{
@@ -2002,9 +2004,13 @@ RE_InitContext(void *win)
 
 	window = (SDL_Window *)win;
 
-	/* Window title - set here so we can display renderer name in it */
+#ifndef __EMSCRIPTEN__
+	/* Window title - set here so we can display renderer name in it
+	   (in the browser the window title is the page's title, which is
+	   the name of the game and stays so) */
 	snprintf(title, sizeof(title), "Yamagi Quake II %s - Soft Render", YQ2VERSION);
 	SDL_SetWindowTitle(window, title);
+#endif
 
 #ifdef __EMSCRIPTEN__
 	// Allow software rendering fallback.  Without SDL_RENDERER_PRESENTVSYNC

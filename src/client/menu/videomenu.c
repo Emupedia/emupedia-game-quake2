@@ -1006,6 +1006,14 @@ VID_MenuKey(int key)
  * VIDEO MENU
  */
 
+#ifdef __EMSCRIPTEN__
+menuframework_s *
+M_VideoMenuFrame(void)
+{
+	return &s_opengl_menu;
+}
+#endif
+
 void
 M_Menu_Video_f(void)
 {

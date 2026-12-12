@@ -137,6 +137,9 @@ typedef struct
 } menuseparator_s;
 
 void M_PushMenu(menuframework_s* menu);
+#ifdef __EMSCRIPTEN__
+menuframework_s *M_VideoMenuFrame(void);
+#endif
 
 void Field_ResetCursor(menuframework_s *m);
 qboolean Field_Key(menufield_s *field, int key);

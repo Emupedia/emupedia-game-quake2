@@ -89,6 +89,12 @@ static menulayer_t m_layers[MAX_MENU_DEPTH];
 static menulayer_t m_active;		/* active menu layer */
 static int m_menudepth;
 
+#ifdef __EMSCRIPTEN__
+/* the size of the screen the open menus were laid out for (see M_RelayoutMenus) */
+static int m_laid_width;
+static int m_laid_height;
+#endif
+
 static qboolean
 M_IsGame(const char *gamename)
 {
@@ -264,6 +270,12 @@ M_PushMenu(menuframework_s* menu)
 	m_entersound = true;
 
 	cls.key_dest = key_menu;
+
+#ifdef __EMSCRIPTEN__
+	/* the menu has just been laid out, for the screen as it is */
+	m_laid_width = viddef.width;
+	m_laid_height = viddef.height;
+#endif
 }
 
 extern qboolean japanese_confirm;
@@ -6905,6 +6917,114 @@ M_DrawMouseCursor(int px, int py)
 }
 #endif
 
+#ifdef __EMSCRIPTEN__
+/*
+ * A menu works out where its items go when it is entered, from the size of
+ * the screen then. The page changes that size while a menu is open (the
+ * window, the Scale and the Aspect ratio do, with a restart of the renderer),
+ * and a menu left as it was is laid out for the old size: cut off at one
+ * edge and off centre. So the open menus (the one on top and the ones under
+ * it, which are shown when it is left) are entered again, each by the
+ * function that entered it, and the highlighted item stays.
+ */
+typedef struct
+{
+	menuframework_s *menu;
+	void (*enter)(void);
+} menuentry_t;
+
+static void
+M_RelayoutMenus(void)
+{
+	const menuentry_t entries[] = {
+		{&s_main, M_Menu_Main_f},
+		{&s_multiplayer_menu, M_Menu_Multiplayer_f},
+		{&s_keys_menu, M_Menu_Keys_f},
+		{&s_multiplayer_keys_menu, M_Menu_Multiplayer_Keys_f},
+		{&s_controller_buttons_menu, M_Menu_ControllerButtons_f},
+		{&s_controller_alt_buttons_menu, M_Menu_ControllerAltButtons_f},
+		{&s_sticks_config_menu, M_Menu_Stick_f},
+		{&s_gyro_menu, M_Menu_Gyro_f},
+		{&s_joy_menu, M_Menu_Joy_f},
+		{&s_options_menu, M_Menu_Options_f},
+		{&s_mods_menu, M_Menu_Mods_f},
+		{&s_game_menu, M_Menu_Game_f},
+		{&s_loadgame_menu, M_Menu_LoadGame_f},
+		{&s_savegame_menu, M_Menu_SaveGame_f},
+		{&s_joinserver_menu, M_Menu_JoinServer_f},
+		{&s_startserver_menu, M_Menu_StartServer_f},
+		{&s_dmoptions_menu, M_Menu_DMOptions_f},
+		{&s_downloadoptions_menu, M_Menu_DownloadOptions_f},
+		{&s_addressbook_menu, M_Menu_AddressBook_f},
+		{&s_player_config_menu, M_Menu_PlayerConfig_f},
+		{M_VideoMenuFrame(), M_Menu_Video_f},
+		{NULL, NULL}
+	};
+	menulayer_t open[MAX_MENU_DEPTH + 1];
+	const menuentry_t *found[MAX_MENU_DEPTH + 1];
+	int cursors[MAX_MENU_DEPTH + 1];
+	int n = 0;
+	int i;
+	int j;
+
+	/* the menus that are open, from the first one entered to the one on top */
+	for (i = 0; i <= m_menudepth; i++)
+	{
+		menulayer_t layer = (i < m_menudepth) ? m_layers[i] : m_active;
+
+		if (layer.draw)
+		{
+			open[n] = layer;
+			found[n] = NULL;
+			cursors[n] = 0;
+
+			for (j = 0; entries[j].menu; j++)
+			{
+				if ((entries[j].menu->draw == layer.draw) && (entries[j].menu->key == layer.key))
+				{
+					found[n] = &entries[j];
+					cursors[n] = entries[j].menu->cursor;
+					break;
+				}
+			}
+
+			n++;
+		}
+	}
+
+	m_menudepth = 0;
+	m_active.draw = NULL;
+	m_active.key  = NULL;
+
+	for (i = 0; i < n; i++)
+	{
+		if (found[i])
+		{
+			menuframework_s *menu = found[i]->menu;
+
+			found[i]->enter();
+
+			if ((cursors[i] >= 0) && (cursors[i] < menu->nitems) &&
+				!(((menucommon_s *)menu->items[cursors[i]])->flags & QMF_INACTIVE))
+			{
+				menu->cursor = cursors[i];
+			}
+		}
+		else if (m_menudepth < MAX_MENU_DEPTH)
+		{
+			/* a menu that is drawn for the screen as it is (the credits, the quit question) */
+			m_layers[m_menudepth] = m_active;
+			m_menudepth++;
+			m_active = open[i];
+		}
+	}
+
+	m_entersound = false;
+	m_laid_width = viddef.width;
+	m_laid_height = viddef.height;
+}
+#endif
+
 void
 M_Draw(void)
 {
@@ -6912,6 +7032,13 @@ M_Draw(void)
 	{
 		return;
 	}
+
+#ifdef __EMSCRIPTEN__
+	if ((viddef.width != m_laid_width) || (viddef.height != m_laid_height))
+	{
+		M_RelayoutMenus();
+	}
+#endif
 
 	/* repaint everything next frame */
 	SCR_DirtyScreen();

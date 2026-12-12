@@ -447,7 +447,10 @@ int GL3_InitContext(void* win)
 #endif
 	}
 
+#ifndef __EMSCRIPTEN__
 	// Window title - set here so we can display renderer name in it.
+	// (In the browser the window title is the page's title, which is the
+	// name of the game and stays so.)
 	char title[40] = {0};
 #ifdef YQ2_GL3_GLES3
 	snprintf(title, sizeof(title), "Yamagi Quake II %s - OpenGL ES 3.0", YQ2VERSION);
@@ -455,6 +458,7 @@ int GL3_InitContext(void* win)
 	snprintf(title, sizeof(title), "Yamagi Quake II %s - OpenGL 3.2", YQ2VERSION);
 #endif
 	SDL_SetWindowTitle(window, title);
+#endif
 
 #if SDL_VERSION_ATLEAST(2, 26, 0)
 	// Figure out if we are high dpi aware.
