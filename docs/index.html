@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="none">
+  <meta name="description" content="Quake II is a first-person shooter made by id Software and published by Activision in 1997.">
+  <title>Quake II</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="apple-touch-icon" href="quake2-icon.png">
+  <!-- the shell's style sheet first: the page's own comes after it and wins where both say something -->
+  <link rel="stylesheet" href="shell/style.css">
+  <link rel="stylesheet" href="quake2.css">
+  <!-- the engine: a classic script that defines createQuake2; host.js starts it once the game files are in -->
+  <script src="quake2/quake2.js"></script>
+</head>
+<body>
+  <main>
+    <section id="loader" class="panel loading">
+      <p id="loader-status" class="status" role="status">Loading Quake II…</p>
+      <progress id="loader-progress" max="1" hidden></progress>
+    </section>
+  </main>
+  <!-- where the shell puts its stage (the game's canvas, the game bar, the settings panel) once the game starts; the canvas is moved into it -->
+  <div id="shell-mount" hidden><canvas id="canvas"></canvas></div>
+  <noscript>Quake II needs JavaScript.</noscript>
+  <script type="module" src="host.js"></script>
+</body>
+</html>

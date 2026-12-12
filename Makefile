@@ -514,6 +514,12 @@ client:
 	@echo "===> Building index.html"
 	${Q}mkdir -p release
 	$(MAKE) release/index.html
+
+# The engine as a module for a page of EmuShell (wasm/build.mjs): quake2.js and quake2.wasm beside the three side modules, without the OpenGL 1.x renderer
+shell: ref_soft ref_gles3 game
+	@echo "===> Building quake2.js"
+	${Q}mkdir -p release
+	$(MAKE) release/quake2.js
 else
 client:
 	@echo "===> Building quake2"
@@ -594,6 +600,15 @@ release/index.html : LDFLAGS += -sFULL_ES2=1 -sFULL_ES3=1 -sMIN_WEBGL_VERSION=1 
                                  --shell-file wasm/shell.html --preload-file=wasm/baseq2@/baseq2 \
                                  release/ref_soft.wasm release/ref_gl1.wasm release/ref_gles3.wasm \
                                  release/game_baseq2.wasm $(WASM_EXTRA_GAMES) -lidbfs.js
+
+# The page is the shell's, not wasm/shell.html: the engine is a module that the page starts, the two settings files are in it, and the game files (PAKs) are written
+# into its file system by the page before it runs (the preloaded side modules are fetched from beside quake2.js)
+release/quake2.js : CFLAGS += -fPIC -Wno-unused-result
+release/quake2.js : LDFLAGS += -sFULL_ES2=1 -sFULL_ES3=1 -sMIN_WEBGL_VERSION=1 -sMAX_WEBGL_VERSION=2 -sMAIN_MODULE=2 \
+                               -sINITIAL_MEMORY=128MB -sTOTAL_STACK=4MB -sALLOW_MEMORY_GROWTH \
+                               -sMODULARIZE=1 -sEXPORT_NAME=createQuake2 -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,IDBFS \
+                               --embed-file wasm/baseq2@/baseq2 \
+                               release/ref_soft.wasm release/ref_gles3.wasm release/game_baseq2.wasm -lidbfs.js
 endif
 
 ifeq ($(WITH_RPATH),yes)
@@ -1095,6 +1110,7 @@ CLIENT_OBJS_ += \
 	src/backends/wasm/capmouse.o \
 	src/backends/wasm/export.o \
 	src/backends/wasm/initfs.o \
+	src/backends/wasm/shell.o \
 	src/backends/wasm/softexit.o \
 	src/backends/wasm/syncfs.o
 endif
@@ -1316,6 +1332,9 @@ release/quake2.exe : src/win-wrapper/wrapper.c icon
 	$(Q)strip $@
 else ifeq ($(YQ2_OSTYPE), Emscripten)
 release/index.html : $(CLIENT_OBJS)
+	@echo "===> LD $@"
+	${Q}$(CC) $(LDFLAGS) $(CLIENT_OBJS) $(LDLIBS) $(SDLLDFLAGS) -o $@
+release/quake2.js : $(CLIENT_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(CLIENT_OBJS) $(LDLIBS) $(SDLLDFLAGS) -o $@
 else

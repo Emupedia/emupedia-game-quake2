@@ -1,0 +1,5 @@
+/* Quake II's own, over the shell's style sheet (shell/style.css): the loading line and its bar. */
+#loader { text-align: center; }
+#loader .status { margin: 0; padding: 24px var(--gutter, 16px) 12px; }
+#loader progress { display: block; width: min(420px, 80%); height: 6px; margin: 0 auto 24px; accent-color: var(--accent, #e8b04a); }
+#loader progress[hidden] { display: none; }

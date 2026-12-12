@@ -1,0 +1,82 @@
+// What the Quake II page tells the Emupedia shell (wasm/shell, see createCanvasShell in its web/canvas-shell.js) about the game: the Music and Sound FX sliders of the settings panel,
+// the About text, what Forget data deletes, and the keys to ask the browser for in fullscreen.
+
+const SHELL_ID = 'quake2';
+
+// the engine keeps its saved games, config.cfg and demos in an IndexedDB database named after the folder it mounts (src/backends/wasm/initfs.c: IDBFS at /qwasm2)
+export const SAVES_DB = '/qwasm2';
+
+const ABOUT = `<section class="about-block" data-about="game">
+  <img class="about-logo" src="quake2-icon.png" width="88" height="88" alt="Quake II">
+  <h3>Quake II</h3>
+  <p>A first-person shooter made by id Software and published by Activision in 1997. You are a marine sent against the Strogg, who have invaded Earth, and you land on their planet alone.</p>
+  <p>This page runs Yamagi Quake II 8.60, a free engine for it, compiled to WebAssembly as Qwasm2 by Gregory Maynard-Hoare. The game files are downloaded once and kept in this browser, and so are your saved games and settings.</p>
+  <p>The engine is free software (GNU General Public License); Quake II, its name and its files are id Software's.</p>
+</section>`;
+
+const MUSIC_HELP = 'How loud the music is (the game\'s ogg_volume). The game\'s own Sound menu has the same slider.';
+const SOUND_HELP = 'How loud the sound effects are (the game\'s s_volume). The game\'s own Sound menu has the same slider.';
+const ASK_LEAVE = 'On (the default): while the game runs, closing or reloading the page (Ctrl+W, F5, the cross of the tab) makes the browser ask first, so one wrong key does not lose the game you are in; and where the browser lets a page stop it (in fullscreen), Ctrl+W, Ctrl+T and Ctrl+N reach the game. Off: the page closes at once.';
+const FORGET = 'Forget everything this browser keeps for Quake II?\n\nIt deletes your saved games and settings, and what this page remembers (its volume, its choices). The downloaded game files stay.\n\nThis cannot be undone.';
+
+// a database is gone when the browser says so, and so is one the running game still has open: that one goes as soon as the page does
+const deleteDatabase = (indexedDB, name) => new Promise((resolve) => {
+	try {
+		const request = indexedDB.deleteDatabase(name);
+		request.onsuccess = request.onerror = request.onblocked = () => resolve();
+	} catch {
+		resolve();
+	}
+});
+
+/** Deletes what the browser keeps for the game: the saved games and settings of the engine, and what the shell remembers. The downloaded game files stay. None of it throws. */
+export async function forgetEverything({ storage = undefined, indexedDB = globalThis.indexedDB } = {}) {
+	try {
+		const store = storage === undefined ? globalThis.localStorage : storage;
+		const ours = [];
+		for (let i = 0; store && i < store.length; i++) {
+			const key = store.key(i);
+			if (key?.startsWith(`${SHELL_ID}.`)) ours.push(key);
+		}
+		for (const key of ours) store.removeItem(key);
+	} catch {
+		// storage the browser blocks has nothing to forget
+	}
+	if (indexedDB) await Promise.all([SAVES_DB, `${SHELL_ID}-wasm`].map((name) => deleteDatabase(indexedDB, name)));
+}
+
+/** A volume of the engine (0 to 1) as the game bar shows it, 0 to 100: null while the engine is not up or has no such cvar. */
+const percentOf = (value) => (Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value * 100))) : null);
+const fraction = (percent) => String(Math.round(percent) / 100);
+
+/** The options createCanvasShell takes for the Quake II page. engine: { command(text), cvar(name) } types a console command into the running engine (nothing until it is up) and answers the value
+ * of a cvar there now (NaN before it is up). halt(): called before Forget deletes anything, so that the running game cannot write its settings back as the page closes. */
+export function quake2Shell({ canvas, engine, halt, storage, indexedDB }) {
+	return {
+		id: SHELL_ID,
+		canvas,
+		stage: { label: 'Quake II', about: ABOUT },
+		bar: {
+			about: { label: 'About Quake II', help: 'The game: what it is, who made it, and what this page runs.' },
+			texts: { askLeave: ASK_LEAVE }
+		},
+		volumes: [
+			{ id: 'music', label: 'Music', help: MUSIC_HELP, dflt: 70, get: () => percentOf(engine.cvar('ogg_volume')), set: (percent) => engine.command(`ogg_volume ${fraction(percent)}`) },
+			{ id: 'sfx', label: 'Sound FX', help: SOUND_HELP, dflt: 70, get: () => percentOf(engine.cvar('s_volume')), set: (percent) => engine.command(`s_volume ${fraction(percent)}`) }
+		],
+		// the game's own Sound menu has sliders for the same two cvars: the game bar's look again every this many ms, while the game runs
+		volumesWatch: 250,
+		// the engine locks the pointer itself (SDL does, when the game wants the mouse for looking): the shell keeps the Capture mouse button of the game bar and, in Controls, Capture mouse on click and Raw input
+		capture: true,
+		forget: {
+			confirm: FORGET,
+			clear: async () => {
+				halt?.();
+				await forgetEverything({ storage, indexedDB });
+			}
+		},
+		// Escape reaches the game's menu, and Ctrl with W, T and N (duck, forward and the browser's own close tab, new tab, new window) the game
+		fullscreenKeys: ['Escape', 'KeyW', 'KeyT', 'KeyN'],
+		sdl: true
+	};
+}

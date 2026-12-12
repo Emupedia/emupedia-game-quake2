@@ -5,6 +5,8 @@ This is an unofficial WebAssembly port of the engine behind the 3D first-person 
 
 [Run Qwasm2 in your browser here](https://gmh-code.github.io/qwasm2/).
 
+This fork of it, on the `wasm-port` branch, also builds the engine as a module for a page inside the Emupedia shell (EmuShell): see [wasm/README.md](wasm/README.md).
+
 Qwasm2 is based upon *Yamagi Quake II*, and inherits changes to the original game.  These alterations may include changes to performance, memory usage, and visual effects.
 
 OpenGL ES 3.x hardware accelerated rendering is available in-browser.  This is translated to WebGL 2.x, and it contains many impressive visual effects.  The OpenGL 1.x and software renderers also work, which have fewer GPU requirements.
