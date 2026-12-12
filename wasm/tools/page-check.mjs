@@ -344,6 +344,33 @@ try {
 	check(Object.keys(withPictures).length >= 24 && moved.length === 0, 'and every part of it is where it is when the pictures have come, to a pixel', moved.map((k) => `${k}: ${withPictures[k]} then ${plainShape[k]}`).join('; '));
 	await chrome.navigate(landingUrl);
 	await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6 && document.documentElement.classList.contains('bitmap-ready')", 60000, 'the landing page with its pictures again');
+	// the landing page in small windows, and in the one the game's own menus are drawn for, 640 by 480 (the page there is as the menu is: one picture to a pixel, the font at 8 pixels to a character, the plaque
+	// at the left and the notes beside the tags): all of it is in the window, with no scrolling. Which layout a window gets from the style sheet is looked at in wasm/test/window-fit.test.mjs; this is where
+	// the boxes are
+	say('the landing page in small and large windows: all of it is in the window');
+	const inWindow = `(() => {
+		const landing = document.getElementById('landing'), probe = document.createElement('div');
+		probe.style.cssText = 'position: absolute; width: calc(var(--u) * 1); height: calc(var(--tu) * 1)';
+		document.body.append(probe);
+		const unit = { u: probe.getBoundingClientRect().width, tu: probe.getBoundingClientRect().height };
+		probe.remove();
+		const parts = [...landing.querySelectorAll('.plaque, .plaque img, .menu > li, .menu button, .menu .note, .extra')].map((el) => ({ el, b: el.getBoundingClientRect() })).filter(({ b }) => b.width > 0 && b.height > 0);
+		const outside = parts.filter(({ b }) => b.left < -0.5 || b.top < -0.5 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5).map(({ el, b }) => (el.className || el.tagName) + ' ' + [b.left, b.top, b.right, b.bottom].map(Math.round));
+		const plaque = document.querySelector('#landing .plaque img:not(.id)').getBoundingClientRect();
+		return { window: [innerWidth, innerHeight], unit, parts: parts.length, outside, scroll: [landing.scrollWidth - landing.clientWidth, landing.scrollHeight - landing.clientHeight],
+			plaque: [plaque.width, plaque.height], beside: [...landing.querySelectorAll('.menu li')].filter((li) => li.querySelector('.note')).map((li) => li.querySelector('.note').getBoundingClientRect().top < li.querySelector('button').getBoundingClientRect().bottom - 1) };
+	})()`;
+	const fitting = {};
+	for (const [w, h] of [[640, 480], [640, 360], [568, 320], [800, 600], [1280, 800], [1920, 1080], [400, 800]]) {
+		await chrome.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+		await relaid();
+		fitting[`${w}x${h}`] = await json(inWindow);
+	}
+	await chrome.send('Emulation.clearDeviceMetricsOverride');
+	const notFitting = Object.entries(fitting).filter(([, m]) => m.outside.length || m.scroll.some((s) => s > 0) || m.parts < 20);
+	check(notFitting.length === 0, 'the landing page is all in the window, with no scrolling, at 640x480, 640x360, 568x320, 800x600, 1280x800, 1920x1080 and (a phone held upright) 400x800', notFitting.map(([size, m]) => `${size}: scroll ${m.scroll}, outside ${m.outside.slice(0, 3).join('; ')}`).join(' | '));
+	const small = fitting['640x480'];
+	check(small.unit.u === 1 && small.unit.tu === 1 && small.plaque[0] === 38 && small.plaque[1] === 166 && small.beside.length === 6 && small.beside.every(Boolean), 'and at 640x480 it is as the game\'s menu is there: a picture to a pixel (the plaque 38 by 166), the font 8 pixels to a character, the notes beside the tags', JSON.stringify({ unit: small.unit, plaque: small.plaque, beside: small.beside }));
 		// (the plate of a tag, the lights and shadows of its lettering and the widths of the tags are looked at on the pictures themselves, in wasm/test/tag-sprites.test.mjs: they need no browser)
 	check(fonts.box.length === 4 && fonts.box[0][0] === 'Music' && fonts.box[2][0] === 'Cinematics' && fonts.box[0][1] && fonts.box[2][1] && !fonts.box[1][1] && !fonts.box[3][1], 'the boxes say Music and Cinematics in green and what each comes to in white', JSON.stringify(fonts.box));
 	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));

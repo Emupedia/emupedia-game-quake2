@@ -127,8 +127,16 @@
 .landing ~ #loader .status { padding-top: 0; color: #b1b1b1; }
 .landing ~ #loader .status.error { color: #ff8a73; }
 
-/* in a narrow window the plaque goes, the tags are as large as the window lets them be, and the notes are under them */
-@media (max-width: 640px) {
+/* in a small window that is not a phone's (a window up to 640 wide, or up to 779 by 699, that is not a good deal higher than it is wide) the page is made for the size the game's own menus are drawn for, 640 by 480, where
+   one picture is one pixel: it is as large as the window is of that, and the font is as the game draws it too, 8 pixels to a character and not 16, with less padding round the board. The notes then sit beside
+   the tags as in a larger window, and all of the page, the plaque, the six tags with their notes and the Cinematics box, is in the window with no scrolling */
+@media (aspect-ratio > 7/10) and (max-width: 640px), (aspect-ratio > 7/10) and (max-width: 779px) and (max-height: 699px) {
+	:root { --u: clamp(.55px, min(100vh / 480, 100vw / 640), 1.5px); --tu: 1px; }
+	.landing { padding: calc(var(--u) * 12); }
+}
+
+/* in a narrow window that is a good deal higher than it is wide (a phone held upright) the plaque goes, the tags are as large as the window lets them be, and the notes are under them */
+@media (max-width: 640px) and (aspect-ratio <= 7/10) {
 	:root { --u: calc((100vw - 56px) / 310); }
 	.landing { place-items: start center; }
 	.landing .plaque { display: none; }
@@ -138,7 +146,7 @@
 	.landing .menu .note { display: block; margin: calc(var(--u) * 4) 0 0 calc(var(--u) * 6); font-size: calc(var(--u) * 9); }
 }
 /* on a phone's sharp screen (two device pixels to a CSS pixel or more) a pixel of the font can be one and a half, which is still a whole number of the device's own */
-@media (max-width: 640px) and (min-resolution: 2dppx) {
+@media (max-width: 640px) and (aspect-ratio <= 7/10) and (min-resolution: 2dppx) {
 	:root { --tu: 1.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
