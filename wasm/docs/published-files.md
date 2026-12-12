@@ -6,6 +6,8 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 |---|---|---|---|
 | `.gitattributes` | wasm/pack-web.mjs | written | 526251ce2ad92d8a416f644fd108f599d787c473a7a3a04fd0ec542161ef495b |
 | `.nojekyll` | wasm/pack-web.mjs | written | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
+| `bitmap-text.js` | wasm/web/bitmap-text.js | copied | ae2db7126c60a007398b1b6b62b399d72becde9624b3eb566fc8d6a8fadd9192 |
+| `conchars.png` | wasm/web/conchars.png | copied | 3474fcb8eaf71d449d4370d050efcae60e00dc8f0e818e37fd8c4afd0461fd36 |
 | `control-rows.js` | wasm/web/control-rows.js | copied | 91fed0da62f4c9685a66586ada8b2717b0960d489cbe598d6883928103ab309c |
 | `cursor.png` | wasm/web/cursor.png | copied | 7c209e8d871dca2e54496677c8d754de8ddb8ab511e4f1c284be97264a123fe0 |
 | `data.js` | wasm/web/data.js | copied | 052b106ed1e3273b68a9a11be9c4830acbbcb72cd34d2cd8ca06a9fb0aafa089 |
@@ -15,7 +17,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 880598d246d79bc46694dcb1959d3aaeae5977262e737d9ca1b21f920f03046d |
-| `host.js` | wasm/web/host.js | copied | 51ab2754a5d07e93ba86c4c9cc6328b167f01f4e4eba19e649d3d25c8dd8012e |
+| `host.js` | wasm/web/host.js | copied | 879361288112dd98654f997665d7e92a44f9c50ffd9e6826ba4c47fc9b69c14f |
 | `index.html` | wasm/web/index.html | copied | e3ef91cd7a327213ee234c7e1d210586fbd195df93ecef6f4112d9fd81f6764b |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
 | `landing-bg.jpg` | wasm/web/landing-bg.jpg | copied | faeadbe291ac29783ed737062e24474d19383229a5c99fd2b542b899c71c858a |
@@ -23,7 +25,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `landing.js` | wasm/web/landing.js | copied | 41ea386268b459adcbbecaf1f957ec03cf65fef449d81676c547a3e38c0e1ef6 |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
-| `quake2.css` | wasm/web/quake2.css | copied | 39a16fabf6757aa769f360bff86c60e96d2fa0c6119dfc3ffd72275f38d3ca19 |
+| `quake2.css` | wasm/web/quake2.css | copied | 46427172a0105f319db9960c493e63af889113064ff65d4e4e8538afd794a53e |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/quake2.js` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 6e7828db5981ed4aafac951f8530573ac3497f3c6a91edd64d8ec61af6209f6b |
 | `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 5445b5061b19c5f4d93f105935de2f5234d77f4500dacbdf7b0c1bff0059590d |

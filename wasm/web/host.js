@@ -12,9 +12,13 @@ import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
 import { paintTags } from './tag-art.js';
 import { paintSlider } from './slider-art.js';
+import { createBitmapText } from './bitmap-text.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas'), mount = $('shell-mount'), loader = $('loader'), status = $('loader-status'), progress = $('loader-progress');
+// the texts of the page that are not menus are written in the font of the game once its picture is here (until then, or if it cannot be, they are plain text): the loading line is one
+const bitmap = createBitmapText(document);
+const setStatus = bitmap.attach(status);
 // the loading bar is the slider of the game's menus, once its pieces are here (until then, or if they cannot be, the progress element is the bar)
 let moveSlider = () => {};
 paintSlider(document, $('loader-slider')).then((set) => { moveSlider = set; loader.classList.add('slider-ready'); }).catch(() => {});
@@ -99,12 +103,17 @@ const cinematicsBox = $('cinematics');
 	cinematicsBox.addEventListener('change', () => { try { localStorage.setItem('quake2.cinematics', cinematicsBox.checked ? '1' : '0'); } catch { /* not kept */ } });
 }
 
+// the headings and the notes of the landing page, and the words of the box, in the font of the game: the labels in the green of its menus, the rest as white as the values in them
+for (const element of $('landing').querySelectorAll('.menu .group, .extra > span')) bitmap.attach(element, { green: !element.classList.contains('note') });
+for (const element of $('landing').querySelectorAll('.menu .note')) bitmap.attach(element);
+bitmap.load().catch(() => {});
+
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {
 	mount.hidden = true;
 	loader.hidden = false;
 	progress.hidden = true;
-	status.textContent = message;
+	setStatus(message, true);                              // (an error is in the green of the game's menus, which the style sheet makes red)
 	status.classList.add('error');
 	if (!direct) landing.show();                           // (the menu again, to try once more)
 }
@@ -127,17 +136,17 @@ async function run() {
 	if (typeof WebAssembly !== 'object' || typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
 	setProgress(0);
 	progress.hidden = false;
-	status.textContent = 'Downloading the game files, once…';
+	setStatus('Downloading the game files, once…', false);
 	let files;
 	try {
 		files = await loadPaks((loaded, total) => {
 			setProgress(loaded / total);
-			status.textContent = `Downloading the game files, once… ${mb(loaded)} of ${mb(total)} MB`;
+			setStatus(`Downloading the game files, once… ${mb(loaded)} of ${mb(total)} MB`, false);
 		}, undefined, { cinematics: cinematicsBox.checked });
 	} catch (error) {
 		return fail(`The game files could not be downloaded: ${error.message}`);
 	}
-	status.textContent = 'Starting Quake II…';
+	setStatus('Starting Quake II…', false);
 	progress.hidden = true;
 	loader.hidden = true;
 	landing.hide();

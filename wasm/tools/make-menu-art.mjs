@@ -9,6 +9,8 @@
 //                    the picture is not mixed with its neighbours when it is shown larger
 //   slider.png       the four pieces of the slider of the game's menus (Slider_Draw in menu.c), characters 128 to 131 of its font picture (pics/conchars.pcx, 8 x 8 each): the left end, the groove,
 //                    the right end and the knob, side by side (32 x 8); slider-art.js makes the loading bar of them
+//   conchars.png     the game's font, the whole picture (128 x 128: 16 by 16 characters of 8 x 8, white, and from character 128 on green, as its menus are written); bitmap-text.js writes the page's
+//                    texts with it
 //
 //   node wasm/tools/make-menu-art.mjs <baseq2 folder with the PAKs> [out folder]
 
@@ -126,5 +128,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 	write('tag-slices.png', tagSlices(picture('m_main_multiplayer')));
 	write('plaque.png', picture('m_main_plaque'));
 	write('slider.png', characters(picture('conchars'), 128, 4));
+	write('conchars.png', picture('conchars'));
 	write('cursor.png', cursorSheet(Array.from({ length: CURSOR_FRAMES }, (_, n) => picture(`m_cursor${n}`))));
 }

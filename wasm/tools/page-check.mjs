@@ -102,16 +102,35 @@ try {
 	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))");                  // (a grayed entry's hotkey does nothing)
 	await sleep(700);
 	check(await chrome.evaluate("document.getElementById('loader').hidden && !window.__quake2.module"), 'the hotkey of a grayed entry starts nothing');
+	// the texts that are not menus are in the font of the game (bitmap-text.js): the headings and the label of the box in its green, the notes in white, each character a whole number of pixels of
+	// the screen and without smoothing, and the words still the page's (for a screen reader, in .sr)
+	await chrome.waitFor("document.querySelectorAll('#landing .menu .note .bm i').length > 20", 30000, 'the notes in the game\'s font');
+	const fonts = await json(`(() => {
+		const words = (e) => e.querySelector('.sr').textContent, glyphs = (e) => [...e.querySelectorAll('.bm i')], row = (e) => glyphs(e).map((g) => +g.style.getPropertyValue('--y'));
+		const first = document.querySelector('#landing .menu .note .bm i'), s = getComputedStyle(first);
+		return {
+			notes: [...document.querySelectorAll('#landing .menu .note')].map((n) => [words(n), glyphs(n).length, Math.max(...row(n)) < 8]),
+			groups: [...document.querySelectorAll('#landing .menu .group')].map((g) => [words(g), glyphs(g).length, Math.min(...row(g)) >= 8]),
+			box: [...document.querySelectorAll('#landing .extra > span')].map((e) => [words(e), Math.min(...row(e)) >= 8]),
+			glyph: [s.imageRendering, parseFloat(s.width), parseFloat(s.height)]
+		};
+	})()`);
+	const letters = (text) => text.replace(/…/g, '...').replace(/\s/g, '').length;
+	check(fonts.notes.length === 6 && fonts.notes.every(([text, count, white]) => count === letters(text) && white), 'every note is drawn with the game\'s white characters, one for each letter', JSON.stringify(fonts.notes.map((n) => n.slice(0, 2))));
+	check(fonts.groups.length === 3 && fonts.groups.every(([text, count, green]) => count === letters(text) && green), 'and every heading with its green ones', JSON.stringify(fonts.groups.map((n) => n.slice(0, 2))));
+	check(fonts.box.length === 2 && fonts.box[0][0] === 'Cinematics' && fonts.box[0][1] && !fonts.box[1][1], 'the box says Cinematics in green and what it comes to in white', JSON.stringify(fonts.box));
+	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));
 	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end
 	await chrome.waitFor("document.getElementById('loader').classList.contains('slider-ready')", 30000, 'the slider drawn');
 	const slider = await json("(() => { const c = document.getElementById('loader-slider'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) lit++; return { w: c.width, h: c.height, lit, knob: c.dataset.knob }; })()");
 	check(slider.w === 304 && slider.h === 8 && slider.lit > 250 && slider.knob === '8', 'the loading bar is drawn: the two ends and the groove of the game\'s slider, the knob at the start', JSON.stringify(slider));
 	// and it follows the download: the knob is looked at while the files come
-	await chrome.evaluate("window.__knobs = []; window.__bar = null; setInterval(() => { const c = document.getElementById('loader-slider'); if (document.getElementById('loader').hidden) return; window.__knobs.push(+c.dataset.knob); const s = getComputedStyle(c), r = c.getBoundingClientRect(), p = document.getElementById('loader-progress').getBoundingClientRect(); window.__bar ??= { display: s.display, rendering: s.imageRendering, ratio: +(r.width / r.height).toFixed(2), progressWidth: Math.round(p.width) }; }, 15)");
+	await chrome.evaluate("window.__knobs = []; window.__bar = null; setInterval(() => { const c = document.getElementById('loader-slider'); if (document.getElementById('loader').hidden) return; window.__knobs.push(+c.dataset.knob); const s = getComputedStyle(c), r = c.getBoundingClientRect(), p = document.getElementById('loader-progress').getBoundingClientRect(); window.__bar ??= { display: s.display, rendering: s.imageRendering, ratio: +(r.width / r.height).toFixed(2), progressWidth: Math.round(p.width) }; const t = document.getElementById('loader-status'); window.__says ??= []; const text = t.querySelector('.sr')?.textContent; if (text && !window.__says.includes(text)) window.__says.push(text); window.__statusGlyphs = Math.max(window.__statusGlyphs || 0, t.querySelectorAll('.bm i').length); }, 15)");
 	say('choosing Quake II: it takes the game files and starts the engine');
 	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))");                  // (the hotkey of Quake II)
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine');
-	const followed = await json('({ knobs: window.__knobs, bar: window.__bar })');
+	const followed = await json('({ knobs: window.__knobs, bar: window.__bar, says: window.__says, glyphs: window.__statusGlyphs })');
+	check(followed.says.length >= 3 && /^Downloading the game files, once… \d+ of \d+ MB$/.test(followed.says.at(-1)) && followed.glyphs >= 30, 'the loading line is in the font of the game too, and says how far the download is', `${followed.says.length} lines, the last "${followed.says.at(-1)}", up to ${followed.glyphs} characters`);
 	const steps = new Set(followed.knobs);
 	check(followed.bar && followed.bar.display === 'block' && followed.bar.rendering === 'pixelated' && Math.abs(followed.bar.ratio - 38) < 0.3 && followed.bar.progressWidth <= 1, 'the bar is shown, larger and without smoothing, in place of the plain progress element', JSON.stringify(followed.bar));
 	check(steps.size >= 4 && followed.knobs.every((k, i) => i === 0 || k >= followed.knobs[i - 1]) && Math.max(...followed.knobs) >= 8 + 35 * 8 * 0.9, 'the knob goes along the groove as the files come, and reaches the end', `${steps.size} places, from ${Math.min(...followed.knobs)} to ${Math.max(...followed.knobs)} of ${8 + 35 * 8}`);
