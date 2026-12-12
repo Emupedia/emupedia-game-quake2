@@ -424,6 +424,28 @@ try {
 	check(await chrome.evaluate("window.__quake2.engine.cvar('s_khz')") === 44, 'the sound is at its default and the setting is put right', `s_khz ${await chrome.evaluate("window.__quake2.engine.cvar('s_khz')")}`);
 	await draws('12-bad-s-khz', 'and it draws the game');
 
+	// "color light: no" in the game's Video menu (gl3_colorlight 0) makes the renderer use another fragment shader, which had `outColor.a = 1;`: OpenGL ES 3.00 does not turn an int into a float, the browser's
+	// compiler (ANGLE) refused it ("cannot convert from 'const int' to 'mediump float'"), the picture went black and, with the setting kept in config.cfg, no start of the game found a renderer to use
+	say('color light off');
+	const shaderFailures = () => chrome.logs.filter((l) => /Compiling \w+ Shader failed|Failed to create shader|Loading shaders failed/.test(l));
+	const failedBefore = shaderFailures().length;
+	await chrome.evaluate("window.__quake2.engine.command('gl3_colorlight 0')");
+	await sleep(2500);
+	check(shaderFailures().length === failedBefore, 'the shaders compile with color light off', shaderFailures().slice(failedBefore).join(' | ').replace(/\s+/g, ' ').slice(0, 200));
+	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
+	await sleep(2000);
+	const failedAtStart = chrome.logs.length;
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with color light off').catch(() => {});
+	await sleep(7000);
+	const startFailures = chrome.logs.slice(failedAtStart).filter((l) => /Compiling \w+ Shader failed|Failed to create shader|Loading shaders failed|Aborted|createImageData/.test(l));
+	check(!startFailures.length, 'and the game starts with it kept', startFailures.join(' | ').replace(/\s+/g, ' ').slice(0, 200));
+	await draws('13-color-light-off', 'which it draws');
+	await chrome.evaluate("window.__quake2.engine.command('gl3_colorlight 1')");
+	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
+	await sleep(2000);
+
 	// the engine stops itself where it cannot go on (an assertion, a trap) and calls the module's onAbort: the page says so, with what the engine said, and not a stage with nothing moving on it.
 	// Here the engine is asked to say it as the page starts
 	say('an engine that aborts');
@@ -433,6 +455,17 @@ try {
 	const stopped = await chrome.evaluate('document.body.innerText');
 	check(stopped.includes('Quake II stopped') && stopped.includes('target_frequency > 0') && !stopped.includes('Build with'), 'an engine that aborts is reported by the page, with what it said', stopped.replace(/\s+/g, ' ').slice(0, 120));
 	await chrome.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: wrap.identifier });
+
+	// an exception in the engine's own code while it starts is not an abort (its renderer could not start, and the software one that it falls back to has no 2D context on a canvas that has a WebGL one:
+	// "Cannot read properties of null (reading 'createImageData')"): the main loop just stops. The page says so at once, and not after a minute of waiting on a stage with nothing on it
+	say('an engine that throws while it starts');
+	const thrower = await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { let real; Object.defineProperty(window, 'createQuake2', { configurable: true, set(v) { real = v; }, get() { return (config) => { const error = new TypeError("Cannot read properties of null (reading 'createImageData')"); error.stack = 'TypeError: x at http://localhost/quake2/quake2.js:1:251951'; window.dispatchEvent(new ErrorEvent('error', { error, message: error.message })); return real(config); }; } }); })();` });
+	const thrownAt = Date.now();
+	await chrome.navigate(pageUrl);
+	await chrome.waitFor("document.body.innerText.includes('did not start')", 60000, 'the page to say the engine did not start').catch(() => {});
+	const didNotStart = await chrome.evaluate('document.body.innerText');
+	check(didNotStart.includes('Quake II did not start') && didNotStart.includes('createImageData') && Date.now() - thrownAt < 20000, 'an engine that throws while it starts is reported by the page at once, with what it threw', `${Math.round((Date.now() - thrownAt) / 1000)} s: ${didNotStart.replace(/\s+/g, ' ').slice(0, 100)}`);
+	await chrome.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: thrower.identifier });
 	await chrome.navigate(pageUrl);
 	await sleep(1000);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');

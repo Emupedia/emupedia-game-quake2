@@ -686,7 +686,9 @@ static const char* fragmentSrc3DlmNoColor = MULTILINE_STRING(
 			outColor = lmTex*texel;
 			outColor.rgb = pow(outColor.rgb, vec3(gamma)); // apply gamma correction to result
 
-			outColor.a = 1; // lightmaps aren't used with translucent surfaces
+			// (1.0 and not 1: OpenGL ES 3.00 does not convert an int to a float, and the browser's compiler (ANGLE)
+			// refuses the shader, which with "color light: no" left no renderer to start)
+			outColor.a = 1.0; // lightmaps aren't used with translucent surfaces
 		}
 );
 

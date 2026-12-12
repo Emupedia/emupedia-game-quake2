@@ -123,7 +123,13 @@ async function run() {
 		...(start ? ['+set', 'r_mode', '-1', '+set', 'r_customwidth', String(start[0]), '+set', 'r_customheight', String(start[1])] : []),
 		...query
 	];
-	let aborted = false;
+	let aborted = false, startError = null;
+	// An exception of the engine's own code while it starts (its renderer could not start, and the software one that it falls back to has no 2D context on a canvas that has a WebGL one) is not an abort:
+	// the engine's main loop stops, and the page used to wait on a stage with nothing on it. Only an error of the engine's own files counts, and only until it has started
+	const onError = (event) => {
+		if (!startError && /quake2\.(js|wasm)/.test(`${event.error?.stack ?? ''} ${event.filename ?? ''}`)) startError = event.error ?? new Error(event.message);
+	};
+	addEventListener('error', onError);
 	try {
 		M = await globalThis.createQuake2({
 			canvas,
@@ -154,8 +160,10 @@ async function run() {
 		});
 		// The module is up before the engine has read its saved settings and started its sound, video and menus (it waits for the browser's storage first), and what is typed or read before is lost: wait
 		const ready = () => { try { return M.ccall('Wasm_Ready', 'number', [], []) === 1; } catch { return false; } };
-		for (let i = 0; i < 1200 && !aborted && !ready(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+		for (let i = 0; i < 1200 && !aborted && !startError && !ready(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+		removeEventListener('error', onError);
 		if (aborted) return;
+		if (startError) throw new Error(`The engine stopped while it was starting: ${startError.message ?? startError}. The console has what it said before that.`);
 		if (!ready()) throw new Error('The engine did not finish starting.');
 		started = true;
 		shell.refreshVolumes();                                // the sliders show what the engine has now
@@ -164,6 +172,7 @@ async function run() {
 		if (typeof ResizeObserver === 'function') new ResizeObserver(() => size.follow(box)).observe(frame);
 		watchPixelRatio(() => size.repixel(box));
 	} catch (error) {
+		removeEventListener('error', onError);
 		shell.stop();
 		shell.showEnd('Quake II did not start', String((error && error.message) || error));
 	}
