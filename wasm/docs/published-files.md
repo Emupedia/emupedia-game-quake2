@@ -15,7 +15,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 880598d246d79bc46694dcb1959d3aaeae5977262e737d9ca1b21f920f03046d |
-| `host.js` | wasm/web/host.js | copied | 7fb669e0154d4cee37747e0663f2af83647639682b8665dea87fd01c8357b5ff |
+| `host.js` | wasm/web/host.js | copied | 59848eabb459e809d92780cb382631010abdc7814598b14936c2a99cee40700b |
 | `index.html` | wasm/web/index.html | copied | 96118cd945f929a0fa89311a252ce7461e1ab028d1e3570cea9330f99332aa22 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
 | `landing-bg.jpg` | wasm/web/landing-bg.jpg | copied | faeadbe291ac29783ed737062e24474d19383229a5c99fd2b542b899c71c858a |

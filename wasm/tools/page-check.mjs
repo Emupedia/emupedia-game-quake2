@@ -361,6 +361,27 @@ try {
 	const reset = await keysNow();
 	check(reset.j === 'wave 1' && reset.SEMICOLON === undefined && reset.w === '+forward' && reset['1'] === 'use Blaster' && reset.UPARROW === '+forward', 'the game\'s defaults are its own keys and then those of this port', `j ${reset.j} (its own), SEMICOLON ${reset.SEMICOLON}, w ${reset.w}, 1 ${reset['1']}, UPARROW ${reset.UPARROW}`);
 
+	// settings that were kept with no key bound at all (a player who reported it had every key unset, and the game's own Keys screen showing ???) are a game that cannot be played: the page gives
+	// it the keys the game has when it is new as it starts, and the engine keeps them
+	await chrome.evaluate("window.__quake2.engine.command('unbindall')");
+	check(Object.keys(await keysNow()).length === 0, 'every key unbound, as the report had it');
+	await chrome.evaluate("window.__quake2.module.ccall('Wasm_SaveConfiguration', null, [], [])");
+	await sleep(2500);
+	say('loading the page again, with the settings that have no key');
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine with no key');
+	await sleep(4000);
+	const healed = await keysNow();
+	check(healed.w === '+forward' && healed.MOUSE1 === '+attack' && healed['1'] === 'use Blaster' && Object.keys(healed).length > 50, 'a game that had no key bound starts with the keys of the game', `${Object.keys(healed).length} keys, w ${healed.w}, MOUSE1 ${healed.MOUSE1}`);
+	await sleep(1500);
+	say('and once more, to see that they were kept');
+	await chrome.navigate(pageUrl);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine again');
+	await sleep(4000);
+	check(Object.keys(await keysNow()).length > 50, 'and they are kept');
+
 	// How to play, in the settings panel of the game bar: drawn from those bindings
 	await chrome.evaluate("document.getElementById('b-settings').click()");
 	await sleep(500);

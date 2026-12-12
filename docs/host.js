@@ -182,6 +182,12 @@ async function run() {
 		if (startError) throw new Error(`The engine stopped while it was starting: ${startError.message ?? startError}. The console has what it said before that.`);
 		if (!ready()) throw new Error('The engine did not finish starting.');
 		started = true;
+		// A game with no key bound at all cannot be played, and nobody wants that: the settings it kept (or that were imported) have none, and the engine keeps them as they are. It starts with the
+		// keys it has when it is new, the ones Reset the keys gives, and writes them down
+		if (!Object.keys(engine.bindings()).length) {
+			console.warn('The game had no key bound: it starts with its own keys.');
+			keys.reset();
+		}
 		// The game's own Video screen moves Color intensity and Overbrights too (Brightness is looked at by the shell, picture.light.watch): while the game runs the page looks again, and a change is told
 		// to the settings panel as a 'refresh' of a slider of the model, whose rows then read the engine again, open or not
 		let seen = '';
