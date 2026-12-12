@@ -150,6 +150,8 @@ async function run() {
 				files.clear();
 			}],
 			exportFile,
+			// the game's own Video screen has a Fullscreen item (it shows the page's, and asks for the page's to change, as the shell's button of the bar does)
+			setFullscreen: (on) => { if (!!document.fullscreenElement !== !!on) $('b-full')?.click(); },
 			// the engine asks for the pointer when the game starts (a browser grants it only to a click or a key: the shell's Capture mouse takes over where it is refused)
 			captureMouse: () => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* refused: the player clicks */ } },
 			// Quit: the engine has saved what it keeps
@@ -166,6 +168,15 @@ async function run() {
 		if (startError) throw new Error(`The engine stopped while it was starting: ${startError.message ?? startError}. The console has what it said before that.`);
 		if (!ready()) throw new Error('The engine did not finish starting.');
 		started = true;
+		// The game's own Video screen moves Color intensity and Overbrights too (Brightness is looked at by the shell, picture.light.watch): while the game runs the page looks again, and a change is told
+		// to the settings panel as a 'refresh' of a slider of the model, whose rows then read the engine again, open or not
+		let seen = '';
+		setInterval(() => {
+			if (halted) return;
+			const now = `${engine.cvar('gl3_intensity')} ${engine.cvar('gl3_overbrightbits')}`;
+			if (seen && now !== seen) $('brightness')?.dispatchEvent(new Event('refresh', { bubbles: true }));
+			seen = now;
+		}, 250);
 		shell.refreshVolumes();                                // the sliders show what the engine has now
 		shell.picture.apply();                                 // and it is asked for the Scale and the Aspect ratio the player chose (at Full and Stretch to fill the shell asks nothing)
 		// until the shell asks, the picture follows the window (the engine does not: its size is the one it was given)

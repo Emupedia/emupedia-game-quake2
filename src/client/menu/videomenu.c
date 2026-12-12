@@ -31,6 +31,28 @@
 
 extern void M_ForceMenuOff(void);
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+/* In the browser the game is fullscreen when the page is (the shell's Fullscreen button, F11 or the browser's own: the whole stage is the fullscreen element, not the engine's canvas), and
+   the engine's vid_fullscreen is 0 all the while. The menu says what the page is, and asks the page (the module's setFullscreen, host.js) to change it. */
+static int
+WebFullscreen(void)
+{
+	return EM_ASM_INT({
+		return (document.fullscreenElement || (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches)) ? 1 : 0;
+	});
+}
+
+static void
+WebSetFullscreen(int on)
+{
+	EM_ASM({
+		if (Module.setFullscreen) { Module.setFullscreen($0 !== 0); }
+	}, on);
+}
+#endif
+
 static cvar_t *r_mode;
 static cvar_t *vid_displayindex;
 static cvar_t *r_hudscale;
@@ -380,6 +402,13 @@ ApplyChanges(void *unused)
 		Cvar_SetValue("crosshair_scale", r_hudscale->value);
 	}
 
+#ifdef __EMSCRIPTEN__
+	/* the page's fullscreen, and not the engine's (see WebFullscreen): the page is asked, and the engine restarts its renderer by itself when the size of the window changes */
+	if (WebFullscreen() != s_fs_box.curvalue)
+	{
+		WebSetFullscreen(s_fs_box.curvalue);
+	}
+#else
 	/* Restarts automatically */
 	if (vid_fullscreen->value != s_fs_box.curvalue)
 	{
@@ -391,6 +420,7 @@ ApplyChanges(void *unused)
 	{
 		Cvar_SetValue("r_mode", -2.0f);
 	}
+#endif
 
 	/* vertical sync */
 	if (r_vsync->value != s_vsync_list.curvalue)
@@ -522,12 +552,20 @@ VID_MenuInit(void)
 		0
 	};
 
+#ifdef __EMSCRIPTEN__
+	static const char *fullscreen_names[] = {
+			"no",
+			"yes",
+			0
+	};
+#else
 	static const char *fullscreen_names[] = {
 			"no",
 			"native fullscreen",
 			"fullscreen window",
 			0
 	};
+#endif
 
 	static const char *pow2_names[] = {
 		"off",
@@ -796,7 +834,11 @@ VID_MenuInit(void)
 	s_fs_box.generic.x = 0;
 	s_fs_box.generic.y = (y += 10);
 	s_fs_box.itemnames = fullscreen_names;
+#ifdef __EMSCRIPTEN__
+	s_fs_box.curvalue = WebFullscreen();
+#else
 	s_fs_box.curvalue = (int)vid_fullscreen->value;
+#endif
 
 	s_vsync_list.generic.type = MTYPE_SPINCONTROL;
 	s_vsync_list.generic.name = "vertical sync";
@@ -959,12 +1001,35 @@ VID_MenuDraw(void)
 	Draw_PicScaled(viddef.width / 2 - (w * scale) / 2, viddef.height / 2 - (110 * scale),
 			"m_banner_video", scale);
 
+#ifdef __EMSCRIPTEN__
+	{
+		/* the page went fullscreen or came back (its button, F11) while the menu is open: the item says so, and a choice of the player's that is not applied yet stays until the page changes */
+		static int shown = -1;
+		int now = WebFullscreen();
+
+		if (now != shown)
+		{
+			shown = now;
+			s_fs_box.curvalue = now;
+		}
+	}
+#endif
+
 	/* move cursor to a reasonable starting position */
 	Menu_AdjustCursor(&s_opengl_menu, 1);
 
 	/* draw the menu */
 	Menu_Draw(&s_opengl_menu);
 }
+
+#ifdef __EMSCRIPTEN__
+/* For the checks of the page (src/backends/wasm/shell.c): the fullscreen item of the Video menu, 0 for no and 1 for yes. */
+EMSCRIPTEN_KEEPALIVE int
+Wasm_VideoMenuFullscreen(void)
+{
+	return s_fs_box.curvalue;
+}
+#endif
 
 const char *
 VID_MenuKey(int key)

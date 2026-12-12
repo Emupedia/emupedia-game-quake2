@@ -5,7 +5,28 @@
 export const SENSITIVITY = { min: 0, max: 11, step: 0.1, dflt: 6 };
 const PITCH = 0.022;                                                      // (m_pitch of the engine: a negative one reverses the mouse)
 
+// the game's own Video screen (src/client/menu/videomenu.c): brightness is vid_gamma, from 0.1 to 2, and this port starts it at 1.6 (wasm/baseq2/wasm.cfg); color intensity is gl3_intensity (this
+// port starts it at 2) and overbrights gl3_overbrightbits (1.3), both from 0.1 to 5; the sliders of the game bar are the same cvars, so that the two agree
+export const BRIGHTNESS = { min: 0.1, max: 2, dflt: 1.6 };
+export const INTENSITY = { min: 0.1, max: 5, step: 0.1, dflt: 2 };
+export const OVERBRIGHTS = { min: 0.1, max: 5, step: 0.1, dflt: 1.3 };
+
+/** The Brightness of the game bar as the game's own (the `light` of the shell's picture): 0 to 100 on the way from the lowest vid_gamma to the highest. */
+export function brightnessLight({ cvar, command, save }) {
+	const span = BRIGHTNESS.max - BRIGHTNESS.min;
+	return {
+		dflt: Math.round((BRIGHTNESS.dflt - BRIGHTNESS.min) / span * 100),
+		get: () => {
+			const value = cvar('vid_gamma');
+			return value === null ? null : Math.round(Math.min(100, Math.max(0, (value - BRIGHTNESS.min) / span * 100)));
+		},
+		set: (percent) => { command(`vid_gamma ${Math.round((BRIGHTNESS.min + percent / 100 * span) * 100) / 100}`); save(); }
+	};
+}
+
 const HELP = {
+	intensity: 'How strong the colors of the textures are, as in the Video options of the game\'s own menu (it goes with the brightness). This page starts at 2, the game itself at 1.5.',
+	overbrights: 'How much brighter the lit parts of a level are than the unlit: the multiplier of the lightmaps, as in the Video options of the game\'s own menu. 1.3 is the game\'s own.',
 	sensitivity: 'How far the view turns for each movement of the mouse. The game itself starts at 3, this page at 6; a double-click on the slider goes back to that.',
 	reverse: 'Move the mouse back to look up (and forward to look down), as a flight stick does.',
 	freelook: 'Moving the mouse forward and back looks up and down. Off, it walks forward and back.',
@@ -39,6 +60,13 @@ export function controlRows({ cvar, command, save }) {
 	});
 
 	return {
+		// Video: the two sliders of the game's Video screen that the game bar has no row for (its Brightness is the game's own, brightnessLight): WebGL 2 only, the other renderer has neither cvar
+		video: (d) => {
+			d.push(range({ label: 'Color intensity', name: 'gl3_intensity', ...INTENSITY, digits: 1, help: HELP.intensity }));
+			d.push(range({ label: 'Overbrights', name: 'gl3_overbrightbits', ...OVERBRIGHTS, digits: 1, help: HELP.overbrights }));
+			return d;
+		},
+
 		mouse: (d, ui) => {
 			d.push({ ...range({ label: 'Mouse sensitivity', name: 'sensitivity', ...SENSITIVITY, digits: 1, help: HELP.sensitivity }) });
 			const pitch = cvar('m_pitch') || PITCH;

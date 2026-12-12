@@ -44,6 +44,12 @@ EMSCRIPTEN_KEEPALIVE int Wasm_Ready(void)
 	return wasm_engine_started;
 }
 
+/* How many pictures the client has drawn (the page check counts them for a few seconds to see that a Frame rate is what it says). */
+EMSCRIPTEN_KEEPALIVE int Wasm_FrameCount(void)
+{
+	return cls.framecount;
+}
+
 /* A line typed into the console, as if at the keyboard: "s_volume 0.5". It is run at once (the page reads
    what a bind did right after it), with whatever it queued, as `exec default.cfg` does. */
 EMSCRIPTEN_KEEPALIVE void Wasm_Command(const char *text)

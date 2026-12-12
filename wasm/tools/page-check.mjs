@@ -143,6 +143,24 @@ try {
 	await choose('smooth', '0');
 	await sleep(800);
 	check(await chrome.evaluate("window.__quake2.engine.cvar('vid_maxfps')") === 999, 'Display rate takes the cap off');
+	// A Frame rate is a cap on the pictures the engine draws, and the browser calls the engine at the rate of the display: a cap that dropped each call that came before its interval was up
+	// gave the display's rate divided by a whole number (120 on a display of 144 gave 72, 60 gave 48). Counted by the engine over three seconds, a cap is what it says, or the display's rate
+	// where that is the lower
+	say('counting the pictures at each Frame rate');
+	const drawn = () => chrome.evaluate("(() => { try { return window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []); } catch { return null; } })()");
+	const displayRate = await chrome.evaluate("new Promise((resolve) => { let n = 0; const t0 = performance.now(); const tick = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(tick); else resolve(n * 1000 / (performance.now() - t0)); }; requestAnimationFrame(tick); })");
+	for (const cap of [30, 45, 60, 90, 120]) {
+		await choose('smooth', String(cap));
+		await sleep(800);
+		const first = await drawn();
+		await sleep(3000);
+		const second = await drawn();
+		const rate = first === null || second === null ? null : (second - first) / 3;
+		const wanted = Math.min(cap, displayRate);
+		check(rate !== null && rate >= wanted * 0.9 && rate <= cap * 1.1, `Frame rate ${cap} fps draws ${cap} pictures a second, or as many as the display gives`, rate === null ? 'the engine has no counter' : `${rate.toFixed(1)} a second; the display gives ${displayRate.toFixed(0)}`);
+	}
+	await choose('smooth', '0');
+	await sleep(500);
 
 	// the mouse in the game's own menus: the item under the pointer is the one the menu's cursor is on, a click chooses it, the right button goes back, the wheel goes up and down, a slider
 	// is set where its track is clicked, and the browser's pointer is seen over a menu and not over the game. The events are sent to the page, not to the system
@@ -263,6 +281,28 @@ try {
 	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
 	await sleep(500);
 
+	// The Video screen of the game has a Fullscreen item. The game is fullscreen when the page is (the shell's whole stage is the fullscreen element, and the engine's own vid_fullscreen stays 0), so the
+	// item said "no" over a page that was fullscreen: it says what the page is, and follows when the page changes while the screen is open
+	const fullItem = () => chrome.evaluate("(() => { try { return window.__quake2.module.ccall('Wasm_VideoMenuFullscreen', 'number', [], []); } catch { return null; } })()");
+	await chrome.evaluate("window.__quake2.engine.command('menu_video')");
+	await sleep(1200);
+	check(await fullItem() === 0, 'the Video screen of the game says no fullscreen while the page is not', `item ${await fullItem()}`);
+	await chrome.evaluate("document.getElementById('b-full').click()", { userGesture: true });          // (the real button of the bar: the page is fullscreen)
+	await sleep(1500);
+	check(await fullItem() === 1 && await chrome.evaluate('!!document.fullscreenElement'), 'and yes when the page goes fullscreen with the screen open', `item ${await fullItem()}`);
+	await chrome.evaluate("document.getElementById('b-full').click()", { userGesture: true });
+	await sleep(1500);
+	check(await fullItem() === 0 && !(await chrome.evaluate('!!document.fullscreenElement')), 'and no again when it comes back', `item ${await fullItem()}`);
+	// the item the other way: the game's Apply asks the page, through the module's setFullscreen (host.js), which presses the bar's button when the page is not as asked
+	await chrome.evaluate("window.__quake2.module.setFullscreen(true)", { userGesture: true });
+	await sleep(1500);
+	check(await chrome.evaluate('!!document.fullscreenElement') && await fullItem() === 1, 'and the game\'s Apply makes the page fullscreen', `item ${await fullItem()}`);
+	await chrome.evaluate("window.__quake2.module.setFullscreen(false)", { userGesture: true });
+	await sleep(1500);
+	check(!(await chrome.evaluate('!!document.fullscreenElement')) && await fullItem() === 0, 'and takes it out of fullscreen', `item ${await fullItem()}`);
+	await chrome.evaluate("window.__quake2.engine.command('menu_video')");     // (the same menu again closes it)
+	await sleep(500);
+
 	// the keys: the engine's own bindings are the rows of Redefine keyboard keys
 	const keysNow = () => json('window.__quake2.keys.read()');
 	const bound = await keysNow();
@@ -339,6 +379,34 @@ try {
 	check(mix.length === 3 && mix.every((r) => r.icon), 'Master, Music and Sound FX each have an icon', mix.map((r) => `${r.label}${r.icon ? '' : ' (none)'}`).join(', '));
 	check(new Set(mix.map((r) => r.width)).size === 1, 'and the three sliders are as wide', mix.map((r) => `${r.label} ${r.width}`).join(', '));
 	await look('7a-sound');
+
+	// Video: Brightness is the game's own (vid_gamma, the brightness of its Video screen), and follows it in both directions; Color intensity and Overbrights are rows for the other two sliders of that screen;
+	// the game has no gamma, so there is none; every row has an icon
+	await toRoot();
+	check(await clickRow('Video'), 'the settings panel has Video');
+	await sleep(500);
+	const videoRows = await json("[...document.querySelectorAll('#bar-panel .prow, #bar-panel .prange')].map((e) => ({ label: e.querySelector('.rl')?.textContent.trim(), icon: !!e.querySelector('.ico') }))");
+	const videoLabels = videoRows.map((r) => r.label);
+	check(['Brightness', 'Color intensity', 'Overbrights'].every((l) => videoLabels.includes(l)) && !videoLabels.includes('Gamma'), 'Video has Brightness, and the game\'s Color intensity and Overbrights, and no Gamma', videoLabels.join(', '));
+	check(videoRows.every((r) => r.icon), 'and every row of it has an icon', videoRows.filter((r) => !r.icon).map((r) => r.label).join(', '));
+	const rowOf = (label) => chrome.evaluate(`(() => { const row = [...document.querySelectorAll('#bar-panel .prange')].find((e) => e.querySelector('.rl')?.textContent.trim() === ${JSON.stringify(label)}); return row ? { text: row.querySelector('.rv')?.textContent.trim(), value: Number(row.querySelector('input').value) } : null; })()`);
+	const typeIn = (text) => chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(text)})`);
+	await typeIn('vid_gamma 1.05');                                          // (the game's own Video screen moves them: the rows follow, panel open)
+	await typeIn('gl3_intensity 3');
+	await typeIn('gl3_overbrightbits 0.8');
+	await sleep(1200);
+	const [bright, intensity, overbrights] = [await rowOf('Brightness'), await rowOf('Color intensity'), await rowOf('Overbrights')];
+	check(bright?.value === 50, 'Brightness follows the brightness of the game\'s own Video screen', JSON.stringify(bright));
+	check(intensity?.text === '3.0' && overbrights?.text === '0.8', 'and the two rows follow its other sliders', `${JSON.stringify(intensity)} ${JSON.stringify(overbrights)}`);
+	await chrome.evaluate("(() => { const input = document.getElementById('brightness'); input.value = '20'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+	await sleep(400);
+	const gamma = await chrome.evaluate("window.__quake2.engine.cvar('vid_gamma')");
+	check(Math.abs(gamma - 0.48) < 0.01, 'and the Brightness slider sets the game\'s brightness', `vid_gamma ${gamma}`);
+	await typeIn('vid_gamma 1.6');
+	await typeIn('gl3_intensity 2');
+	await typeIn('gl3_overbrightbits 1.3');
+	await sleep(700);
+	await look('7b-video');
 
 	// the icon of the game: the outline of its logo (the shell's table of icons has it, and shell-config.js names it), on the Game row and on the About Quake II row
 	const logo = /^  quake: '<path[^>]* d="([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'docs', 'shell', 'bar.js'), 'utf8'))?.[1];

@@ -1,7 +1,7 @@
 // What the Quake II page tells the Emupedia shell (wasm/shell, see createCanvasShell in its web/canvas-shell.js) about the game: the Music and Sound FX sliders of the settings panel,
 // the About text, what Forget data deletes, and the keys to ask the browser for in fullscreen.
 
-import { controlRows } from './control-rows.js';
+import { controlRows, brightnessLight } from './control-rows.js';
 
 const SHELL_ID = 'quake2';
 
@@ -102,7 +102,8 @@ const fraction = (percent) => String(Math.round(percent) / 100);
  * of a cvar there now (NaN before it is up). halt(): called before Forget deletes anything, so that the running game cannot write its settings back as the page closes. */
 export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, halt, storage, indexedDB }) {
 	const saved = () => data?.slots() ?? [];
-	const rows = controlRows({ cvar: (name) => { const value = engine.cvar(name); return Number.isFinite(value) ? value : null; }, command: (text) => engine.command(text), save: () => engine.save?.() });
+	const access = { cvar: (name) => { const value = engine.cvar(name); return Number.isFinite(value) ? value : null; }, command: (text) => engine.command(text), save: () => engine.save?.() };
+	const rows = controlRows(access);
 	return {
 		id: SHELL_ID,
 		canvas,
@@ -118,10 +119,12 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, 
 					[ABOUT_LABEL]: 'quake',
 					Music: 'note', 'Sound FX': 'sparkles',
 					'Mouse sensitivity': 'gauge', 'Reverse mouse': 'vmove', 'Free look': 'eye', 'Mouse filter': 'effects',
-					'Always run': 'ffwd',
+					'Always run': 'ffwd', 'Color intensity': 'brush', Overbrights: 'layers',
 					'Yaw speed': 'gauge', 'Pitch speed': 'gauge', 'Invert pitch': 'vmove', 'Forward sensitivity': 'gauge', 'Side sensitivity': 'gauge', 'Dead zone': 'contrast', Response: 'bolt', Rumble: 'hand'
 				},
 				howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore },
+				// Video: after the shell's rows, the two sliders of the game's Video screen that it has no row for, with the WebGL 2 renderer (the other has neither cvar)
+				video: (d, ui) => (renderer === 'WebGL 2' ? rows.video(d, ui) : d),
 				// Mouse controls, Keyboard controls and Gamepad controls start with the game's own settings of these (control-rows.js), on the cvars that the game's own screens write
 				mouse: { rows: rows.mouse },
 				keyboard: { rows: rows.keyboard },
@@ -169,7 +172,10 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, 
 				set: (value) => { engine.command(`vid_maxfps ${value === '0' ? 999 : value}`); engine.save?.(); }
 			},
 			// what draws the picture: the engine is started on WebGL 2, or on its software renderer where there is none
-			renderer
+			renderer,
+			// Brightness is the game's own (vid_gamma, the brightness of its Video screen), from 0 to 100 on the way from the lowest to the highest, and the game bar looks again while the game runs:
+			// the game's own screen moves it too. The game has no gamma of its own, so there is the one slider
+			light: { brightness: brightnessLight(access), watch: 250 }
 		},
 		// the Aspect ratio of the game bar (the shell's aspect.js): the picture at a shape in the middle of the window, which the engine is asked to draw at (Hor+ in its field of view does the rest)
 		aspect: true,

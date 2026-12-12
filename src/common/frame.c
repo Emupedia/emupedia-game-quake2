@@ -703,10 +703,37 @@ Qcommon_Frame(int usec)
 		if (cl_async->value)
 		{
 			// Render frames.
+#ifdef __EMSCRIPTEN__
+			/* The browser runs the main loop at the rate of the display, so a frame comes every
+			   1/144 s and not when the cap wants one: dropping each frame that comes before the
+			   cap's interval is up makes the rate the display's divided by a whole number (a cap
+			   of 120 on a display of 144 gave 72, 60 gave 48, 30 gave 29). The time that a
+			   frame drawn took beyond the interval is kept (never more than an interval's) and
+			   counted in the next one, so that the rate is the cap on average. */
+			{
+				static float render_credit = 0.0f;
+				const float interval = 1000000.0f / rfps;
+
+				if (renderdelta + render_credit < interval)
+				{
+					renderframe = false;
+				}
+				else
+				{
+					render_credit = renderdelta + render_credit - interval;
+
+					if (render_credit > interval)
+					{
+						render_credit = interval;
+					}
+				}
+			}
+#else
 			if (renderdelta < (1000000.0f / rfps))
 			{
 				renderframe = false;
 			}
+#endif
 
 			// Network frames.
 			float packettargetdelta = 1000000.0f / pfps;

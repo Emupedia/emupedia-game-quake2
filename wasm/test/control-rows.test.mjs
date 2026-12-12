@@ -104,3 +104,50 @@ test('the About row names the shell\'s icon of Quake II, which the Game row take
 	const options = quake2Shell({ canvas: {}, engine: { command() {}, cvar: () => NaN } });
 	assert.equal(options.bar.menu.icons[options.bar.about.label], 'quake', 'the key is the label of the About row, or the shell finds no icon for it');
 });
+
+test('Brightness of the game bar is the game\'s own brightness (vid_gamma, 0.1 to 2), from 0 to 100, and follows what the engine has', () => {
+	const typed = [];
+	const cvars = { vid_gamma: 1.6 };
+	const options = quake2Shell({ canvas: {}, engine: { command: (t) => { typed.push(t); const [n, v] = t.split(' '); cvars[n] = Number(v); }, cvar: (n) => (n in cvars ? cvars[n] : NaN), save: () => typed.push('saved') } });
+	const { brightness, gamma } = options.picture.light;
+	assert.equal(gamma, undefined, 'the game has one brightness and no gamma of its own');
+	assert.equal(brightness.get(), 79, 'vid_gamma 1.6 on the way from 0.1 to 2');
+	assert.equal(brightness.dflt, 79, 'the start of this port (wasm.cfg: vid_gamma 1.6)');
+	brightness.set(79);
+	assert.deepEqual(typed, ['vid_gamma 1.6', 'saved']);
+	brightness.set(0);
+	brightness.set(100);
+	assert.deepEqual(typed.filter((t) => t.startsWith('vid_gamma')), ['vid_gamma 1.6', 'vid_gamma 0.1', 'vid_gamma 2']);
+	for (let percent = 0; percent <= 100; percent++) { brightness.set(percent); assert.equal(brightness.get(), percent, `${percent}% comes back as ${percent}%`); }
+	cvars.vid_gamma = 1.05;                                                   // (the game's own Video screen moved it)
+	assert.equal(brightness.get(), 50);
+	cvars.vid_gamma = 7;                                                      // (a value outside the slider is the end of it)
+	assert.equal(brightness.get(), 100);
+	delete cvars.vid_gamma;                                                   // (the engine is not up)
+	assert.equal(brightness.get(), null);
+	assert.ok(options.picture.light.watch > 0, 'the game bar looks again while the game runs, for the game\'s own screen moves it too');
+});
+
+test('Color intensity and Overbrights are rows of Video on the cvars of the game\'s Video screen, for the WebGL 2 renderer', () => {
+	const e = make({ gl3_intensity: 2.5, gl3_overbrightbits: 1.3 });
+	const rows = e.rows.video([], e.ui);
+	assert.deepEqual(rows.map((r) => r.label), ['Color intensity', 'Overbrights']);
+	assert.deepEqual(rows.map((r) => r.get()), [2.5, 1.3]);
+	assert.deepEqual(rows.map((r) => [r.min, r.max, r.step]), [[0.1, 5, 0.1], [0.1, 5, 0.1]], 'the ranges of the game\'s sliders');
+	rows[0].set(3.04);
+	rows[1].set(0.5);
+	assert.deepEqual(e.typed, ['gl3_intensity 3.04', 'gl3_overbrightbits 0.5']);
+	assert.equal(e.state.saved, 2);
+	assert.equal(rows[0].fmt(2), '2.0');
+	const before = make();
+	assert.deepEqual(before.rows.video([], before.ui).map((r) => r.get()), [2, 1.3], 'before the engine is up: the start of this port, and the engine\'s own for overbrights');
+	assert.ok(rows.every((r) => r.help), 'each says what it does');
+});
+
+test('the Video rows are for WebGL 2 only (the software renderer has neither cvar), and have icons', () => {
+	const call = (renderer) => { const d = []; quake2Shell({ canvas: {}, renderer, engine: { command() {}, cvar: () => NaN } }).bar.menu.video?.(d, { render() {} }); return d; };
+	assert.deepEqual(call('WebGL 2').map((r) => r.label), ['Color intensity', 'Overbrights']);
+	assert.deepEqual(call('Software'), []);
+	const icons = quake2Shell({ canvas: {}, engine: { command() {}, cvar: () => NaN } }).bar.menu.icons;
+	assert.ok(icons['Color intensity'] && icons.Overbrights, 'both have an icon of the shell\'s table');
+});
