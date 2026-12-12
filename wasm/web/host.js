@@ -5,6 +5,7 @@ import { createCanvasShell } from './shell/canvas-shell.js';
 import { watchPixelRatio } from './shell/picture-size.js';
 import { loadPaks } from './data.js';
 import { createDrawSize } from './draw-size.js';
+import { engineKeys, parseBindings } from './engine-keys.js';
 import { quake2Shell } from './shell-config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,24 +16,49 @@ let halted = false;                                        // Forget data: nothi
 
 // what the shell's menus and sliders ask of the running engine (shell-config.js): a console line, the value of a cvar. Nothing happens until the engine is up.
 const engine = {
-	command: (text) => { if (M && !halted) M.ccall('Wasm_Command', null, ['string'], [text]); },
+	command: (text) => {
+		if (!M || halted) return;
+		try {
+			M.ccall('Wasm_Command', null, ['string'], [text]);
+		} catch (error) {
+			// a line that ends the game (quit) leaves the engine's main loop by the runtime's own throw, which the engine's frame catches when the line comes from the game itself: that is not a failure
+			if (error !== 'unwind' && error?.name !== 'ExitStatus') throw error;
+		}
+	},
 	cvar: (name) => {
 		if (!M) return NaN;
 		try { return M.ccall('Wasm_CvarValue', 'number', ['string'], [name]); } catch { return NaN; }
 	}
 };
+// the keys the engine has now, as { name: command }, and the engine writing its config.cfg and the browser keeping it (the engine does so only as it shuts down, which a closed tab does not reach):
+// asked for after a change, once it has stayed quiet for a moment, and when the page is hidden
+engine.bindings = () => {
+	if (!M) return {};
+	try { return parseBindings(M.ccall('Wasm_KeyBindings', 'string', [], [])); } catch { return {}; }
+};
+let saveTimer = 0;
+const saveNow = () => {
+	clearTimeout(saveTimer);
+	if (!M || halted) return;
+	try { M.ccall('Wasm_SaveConfiguration', null, [], []); } catch (error) { console.warn(`The engine did not write its settings: ${error}`); }
+};
+engine.save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+addEventListener('pagehide', saveNow);
+const keys = engineKeys({ engine, available: () => !!M });
+
 // the size of the picture, which the engine takes in a restart of its renderer (draw-size.js)
 const size = createDrawSize({ command: (text) => engine.command(text), up: () => !!M && !halted });
 engine.setSize = (width, height) => size.ask(width, height);
 
 // (for the checks of wasm/tools: the engine and the shell, where they can be asked)
-globalThis.__quake2 = { get module() { return M; }, engine, get shell() { return shell; } };
+globalThis.__quake2 = { get module() { return M; }, engine, keys, get shell() { return shell; } };
 
 // ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is WebGL 2, or the software one where there is none)
 const query = location.search.length > 1 ? location.search.slice(1).split('&').map(decodeURIComponent) : [];
 const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2') ? 'gles3' : 'soft';
 
-const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', halt: () => { halted = true; } }), mount });
+const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', keys, halt: () => { halted = true; } }), mount });
 
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {

@@ -45,24 +45,62 @@ export async function forgetEverything({ storage = undefined, indexedDB = global
 	if (indexedDB) await Promise.all([SAVES_DB, `${SHELL_ID}-wasm`].map((name) => deleteDatabase(indexedDB, name)));
 }
 
+// ---- How to play: what the page says about the game besides its key bindings (the shell lists those by group, and draws what is below on top of them, as Raptor's page does for its ship)
+
+// the arrow keys of a keyboard
+const isArrow = (key) => /^(UP|DOWN|LEFT|RIGHT)ARROW$/.test(key);
+
+/**
+ * The movement as the clusters of a keyboard, from the keys that are bound now (kit: the shell's, see howToGameKeysHtml in shell/web/bar.js). WASD: the first key of each of Walk forward,
+ * Backpedal, Step left and Step right that is not an arrow (a letter before the comma and the period that the game's own keys give the two steps); the arrows: those of the same four, or, for
+ * the game's own keys, where the arrows walk and turn, those of Walk forward, Backpedal, Turn left and Turn right. A place with no such key is blank, and a cluster with none at all has no
+ * row. Below them the keys that turn, side by side, when they are not arrows. The keys that are not drawn stay in the lists of the shell, below.
+ */
+export function howToKeyboard(kit) {
+	const pick = (action, arrows) => {
+		const keys = kit.keysOf(action).filter((k) => isArrow(k) === arrows);
+		const key = arrows ? keys[0] : keys.find((k) => /^[a-z]$/.test(k)) ?? keys[0];
+		return key ? [action, key] : null;
+	};
+	const places = (arrows, left, right) => ({ up: pick('+forward', arrows), down: pick('+back', arrows), left: pick(left, arrows), right: pick(right, arrows) });
+	const row = (arrows) => {
+		let at = places(arrows, '+moveleft', '+moveright'), turns = false;
+		if (arrows && !at.left && !at.right) {
+			const turning = places(true, '+left', '+right');
+			if (turning.left || turning.right) { at = turning; turns = true; }
+		}
+		if (!Object.values(at).some(Boolean)) return '';
+		return kit.row(kit.cluster(at), turns ? 'Walk forward and back, and turn' : at.left || at.right ? 'Walk forward and back, and step left and right' : 'Walk forward and back');
+	};
+	const turn = [pick('+left', false), pick('+right', false)];
+	return row(false) + row(true) + (turn.some(Boolean) ? kit.row(kit.caps(turn), 'Turn left and right') : '');
+}
+
+// under the picture of the mouse
+const MOUSE_NOTE = 'Move the mouse to look around. A click on the game captures the mouse, and Esc lets go of it.';
+
+// Esc and the console key are the engine's, not actions of its list
+const howToMore = (kit) => `<section class="how-sec"><h3>The game</h3><ul class="how-keys">${kit.row(kit.capCode('Escape', 'Esc'), "The game's menu: its options, saved games and quitting")}${kit.row(kit.capCode('Backquote', '`'), "The game's console, where its commands are typed")}</ul></section>`;
+
 /** A volume of the engine (0 to 1) as the game bar shows it, 0 to 100: null while the engine is not up or has no such cvar. */
 const percentOf = (value) => (Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value * 100))) : null);
 const fraction = (percent) => String(Math.round(percent) / 100);
 
 /** The options createCanvasShell takes for the Quake II page. engine: { command(text), cvar(name) } types a console command into the running engine (nothing until it is up) and answers the value
  * of a cvar there now (NaN before it is up). halt(): called before Forget deletes anything, so that the running game cannot write its settings back as the page closes. */
-export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', halt, storage, indexedDB }) {
+export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, halt, storage, indexedDB }) {
 	return {
 		id: SHELL_ID,
 		canvas,
 		stage: { label: 'Quake II', about: ABOUT },
 		bar: {
 			about: { label: 'About Quake II', help: 'The game: what it is, who made it, and what this page runs.' },
-			texts: { askLeave: ASK_LEAVE }
+			texts: { askLeave: ASK_LEAVE },
+			menu: { howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore } }
 		},
 		volumes: [
-			{ id: 'music', label: 'Music', help: MUSIC_HELP, dflt: 70, get: () => percentOf(engine.cvar('ogg_volume')), set: (percent) => engine.command(`ogg_volume ${fraction(percent)}`) },
-			{ id: 'sfx', label: 'Sound FX', help: SOUND_HELP, dflt: 70, get: () => percentOf(engine.cvar('s_volume')), set: (percent) => engine.command(`s_volume ${fraction(percent)}`) }
+			{ id: 'music', label: 'Music', help: MUSIC_HELP, dflt: 70, get: () => percentOf(engine.cvar('ogg_volume')), set: (percent) => { engine.command(`ogg_volume ${fraction(percent)}`); engine.save?.(); } },
+			{ id: 'sfx', label: 'Sound FX', help: SOUND_HELP, dflt: 70, get: () => percentOf(engine.cvar('s_volume')), set: (percent) => { engine.command(`s_volume ${fraction(percent)}`); engine.save?.(); } }
 		],
 		// the game's own Sound menu has sliders for the same two cvars: the game bar's look again every this many ms, while the game runs
 		volumesWatch: 250,
@@ -88,6 +126,8 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', halt, storag
 		},
 		// Escape reaches the game's menu, and Ctrl with W, T and N (duck, forward and the browser's own close tab, new tab, new window) the game
 		fullscreenKeys: ['Escape', 'KeyW', 'KeyT', 'KeyN'],
-		sdl: true
+		sdl: true,
+		// the game bar's Redefine keys, on the engine's own bindings (engine-keys.js)
+		...(keys ? { keys } : {})
 	};
 }

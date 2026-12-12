@@ -118,6 +118,45 @@ try {
 	await sleep(3000);
 	await draws('4-two-pixels', 'it draws the game at that size');
 
+	// the keys: the engine's own bindings are the rows of Redefine keyboard keys
+	const keysNow = () => json('window.__quake2.keys.read()');
+	const bound = await keysNow();
+	const ids = new Set(await json('window.__quake2.keys.actions.map((a) => a.id)'));
+	check(bound.w === '+forward' && bound.MOUSE1 === '+attack', 'the game starts with the keys of this port: WASD and the left button to attack', `w ${bound.w}, MOUSE1 ${bound.MOUSE1}`);
+	const weapons = ['Blaster', 'Shotgun', 'Super Shotgun', 'Machinegun', 'Chaingun', 'Grenade Launcher', 'Rocket Launcher', 'HyperBlaster', 'Railgun', 'BFG10K'].map((name, i) => [String((i + 1) % 10), `use ${name}`]);
+	const wrong = weapons.filter(([key, command]) => bound[key] !== command);
+	check(!wrong.length, 'the number keys have the weapons the list of actions says', wrong.map(([k, c]) => `${k}: wanted "${c}", has "${bound[k]}"`).join('; '));
+	console.log(`     (bound to commands that are not in the list of actions: ${Object.entries(bound).filter(([, c]) => !ids.has(c)).map(([k, c]) => `${k} ${c}`).join(', ') || 'none'})`);
+	await chrome.evaluate("window.__quake2.keys.bind('j', 'centerview')");
+	check((await keysNow()).j === 'centerview', 'binding a key reaches the engine and reads back');
+	check(await chrome.evaluate("(() => { try { window.__quake2.keys.bind('\\\\', '+attack'); return window.__quake2.keys.read()['\\\\'] === '+attack'; } catch { return false; } })()"), 'a backslash can be bound too');
+	await chrome.evaluate("window.__quake2.keys.bind('\\\\', null)");
+	await chrome.evaluate("window.__quake2.keys.bind('SEMICOLON', 'inven')");
+	check((await keysNow()).SEMICOLON === 'inven', 'so can the semicolon, which has a name of its own');
+	await sleep(2500);                                                      // (the engine writes config.cfg and the browser keeps it once the changes have stopped)
+	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
+	await sleep(1000);
+	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine after a reload');
+	await sleep(3000);
+	const again = await keysNow();
+	check(again.j === 'centerview' && again.SEMICOLON === 'inven' && again.w === '+forward', 'the keys are there after the page is loaded again', `j ${again.j}, SEMICOLON ${again.SEMICOLON}, w ${again.w}`);
+	await chrome.evaluate("window.__quake2.keys.reset()");
+	const reset = await keysNow();
+	check(reset.j === 'wave 1' && reset.SEMICOLON === undefined && reset.w === '+forward' && reset['1'] === 'use Blaster' && reset.UPARROW === '+forward', 'the game\'s defaults are its own keys and then those of this port', `j ${reset.j} (its own), SEMICOLON ${reset.SEMICOLON}, w ${reset.w}, 1 ${reset['1']}, UPARROW ${reset.UPARROW}`);
+
+	// How to play, in the settings panel of the game bar: drawn from those bindings
+	await chrome.evaluate("document.getElementById('b-settings').click()");
+	await sleep(500);
+	await chrome.evaluate(`(() => { const row = [...document.querySelectorAll('#bar-panel *')].find((e) => e.children.length === 0 && e.textContent.trim() === 'How to play'); (row.closest('button, [role="menuitem"]') || row).click(); })()`);
+	await sleep(800);
+	const sections = await json("[...document.querySelectorAll('#bar-panel .how-sec h3')].map((h) => h.textContent)");
+	check(['Mouse', 'Keyboard', 'Movement', 'Combat', 'Weapons', 'Items', 'The game'].every((name) => sections.includes(name)), 'How to play has the mouse, the keyboard and the keys by group', sections.join(', '));
+	const rows = await json("[...document.querySelectorAll('#bar-panel .how-keys li, #bar-panel .how-row')].map((r) => r.textContent.trim()).filter(Boolean)");
+	check(rows.some((r) => /Walk forward and back, and step left and right/.test(r)) && rows.some((r) => /Walk forward and back, and turn/.test(r)), 'its movement rows are WASD and the arrows', rows.slice(0, 3).join(' | '));
+	const mouse = await json("[...document.querySelectorAll('#bar-panel .how-mouse li')].map((li) => li.textContent)");
+	check(mouse.some((t) => /Attack/.test(t)), 'its mouse section lists what the buttons do', mouse.join(' | '));
+	await look('5-how-to-play');
+
 	await chrome.evaluate("window.__quake2.engine.command('quit')");
 	await chrome.waitFor("document.body.innerText.includes('Game ended')", 30000, 'the end screen');
 	check((await chrome.evaluate('document.body.innerText')).includes('Game ended'), 'Quit ends the game and the page says so');

@@ -27,16 +27,29 @@
  */
 
 #include "../../client/header/client.h"
+#include "header/syncfs.h"
 
 #include <emscripten.h>
 #include <math.h>
 #include <stdio.h>
 
-/* A line typed into the console, as if at the keyboard: "s_volume 0.5". */
+void CL_WriteConfiguration(void);
+
+/* A line typed into the console, as if at the keyboard: "s_volume 0.5". It is run at once (the page reads
+   what a bind did right after it), with whatever it queued, as `exec default.cfg` does. */
 EMSCRIPTEN_KEEPALIVE void Wasm_Command(const char *text)
 {
 	Cbuf_AddText((char *)text);
 	Cbuf_AddText("\n");
+	Cbuf_Execute();
+}
+
+/* Writes config.cfg (the keys and the settings that are kept) and has the browser keep it. The engine does
+   this only as it shuts down, which a closed tab never reaches. */
+EMSCRIPTEN_KEEPALIVE void Wasm_SaveConfiguration(void)
+{
+	CL_WriteConfiguration();
+	wasm_sync_fs();
 }
 
 /* The value of a cvar as the engine has it now, or NaN where there is none. */
