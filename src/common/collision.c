@@ -1799,6 +1799,18 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 	return &map_cmodels[0];
 }
 
+#ifdef __EMSCRIPTEN__
+/*
+ * Whether the map that the collision data (which the server and the
+ * client share) belongs to is the one named, a "maps/xxx.bsp".
+ */
+qboolean
+CM_MapIs(const char *name)
+{
+	return strcmp(map_name, name) == 0;
+}
+#endif
+
 cmodel_t *
 CM_InlineModel(const char *name)
 {

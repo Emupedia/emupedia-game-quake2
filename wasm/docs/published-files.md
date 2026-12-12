@@ -18,7 +18,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `quake2.css` | wasm/web/quake2.css | copied | 04ae0694fc62d265a041e17b714f8f948859bdf712d283a67785b48038b8dab3 |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/quake2.js` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 918c038023a8b43034219d489feaa034a07944e8c47b0b023e3779b871cca09c |
-| `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | daa5a63c5504550047980eb44036e90bbf5fe115e3cef6a09dd5cfa22f313ef2 |
+| `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 1a51bfa1397dceb3a2ff29c01bfbe0d1ea830a487e2cc8d625203c8dcc99f932 |
 | `quake2/ref_gles3.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 207ad0a6ad647dc1a156ad86250f538af83f5d8e37992368b6e76270c795bcf2 |
 | `quake2/ref_soft.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | e86aeb374583e514ef80c35dbdffa0ae023722258258f2955c3dc4101d76d509 |
 | `saved-data.js` | wasm/web/saved-data.js | copied | 6524292c992fb046cf9b6eac7d2e0d36cd56d6f74585d8fd4f3432ca87afca7c |

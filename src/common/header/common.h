@@ -622,6 +622,9 @@ qboolean Netchan_CanReliable(netchan_t *chan);
 
 cmodel_t *CM_LoadMap(char *name, qboolean clientload, unsigned *checksum);
 cmodel_t *CM_InlineModel(const char *name);       /* *1, *2, etc */
+#ifdef __EMSCRIPTEN__
+qboolean CM_MapIs(const char *name);              /* whether name is the map that is loaded now */
+#endif
 
 int CM_NumClusters(void);
 int CM_NumInlineModels(void);

@@ -247,6 +247,22 @@ CL_PrepRefresh(void)
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	/* The renderer can be restarted at any time (the page does so when the
+	 * window changes size), and a level change typed in by a key, a menu or
+	 * the game is run after the client has read its packets and before the
+	 * restart, in the same frame: the server is on the next level (the
+	 * collision data is shared with it) and the client has not been told, so
+	 * its models are those of the level it is leaving and some of them are
+	 * not in the next one ("CM_InlineModel: bad number"). The packets that
+	 * tell the client arrive in the next frame and prepare it for the new
+	 * level, which leaves nothing to do here. */
+	if (!CM_MapIs(cl.configstrings[CS_MODELS + 1]))
+	{
+		return;
+	}
+#endif
+
 	SCR_AddDirtyPoint(0, 0);
 	SCR_AddDirtyPoint(viddef.width - 1, viddef.height - 1);
 

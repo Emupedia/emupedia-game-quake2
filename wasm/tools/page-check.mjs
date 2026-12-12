@@ -336,6 +336,27 @@ try {
 	check(await chrome.evaluate("window.__quake2.engine.cvar('sensitivity')") === 8, 'the imported settings are what the engine starts with', `sensitivity ${await chrome.evaluate("window.__quake2.engine.cvar('sensitivity')")}`);
 	check(await chrome.evaluate("window.__quake2.data.slots().some((s) => s.slot === 'save3')"), 'and the saved game is still there');
 
+	// A level change that starts in the very frame in which the renderer is restarted (the page restarts it when the window, the Scale or the Aspect ratio change; a key, a menu or the game's own
+	// exit change the level after the engine has read its packets, and the restart follows in the same frame) made the client prepare the level it was leaving against the next one's collision
+	// data: "CM_InlineModel: bad number", and the game dropped. waste2 has more inline models than base1, so leaving it for base1 is the case. The key is sent from the page in the same task as
+	// the restart, so both wait for the engine's next frame
+	say('a level change in the frame of a restart of the renderer');
+	await chrome.evaluate("window.__quake2.engine.command('map waste2')");
+	await sleep(9000);
+	await chrome.evaluate("window.__quake2.engine.command('bind F9 \"gamemap base1\"')");
+	const logged = (chrome.logs ?? []).length;
+	await chrome.evaluate(`(() => { window.__quake2.engine.command('vid_restart'); for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key: 'F9', code: 'F9', keyCode: 120, which: 120, bubbles: true, cancelable: true })); })()`);
+	await sleep(10000);
+	const dropped = (chrome.logs ?? []).slice(logged).filter((l) => /bad number|ERROR:/.test(l));
+	check(!dropped.length, 'a level change in the frame of a restart of the renderer does not drop the game', dropped.join(' | ').slice(0, 200));
+	// (the cvar mapname outlives a dropped game: the engine's status says whether a server is running, and which level)
+	const beforeStatus = (chrome.logs ?? []).length;
+	await chrome.evaluate("window.__quake2.engine.command('status')");
+	await sleep(500);
+	const status = (chrome.logs ?? []).slice(beforeStatus).join(' | ');
+	check(/map\s*:\s*base1/.test(status), 'and the game is in the next level', status.replace(/\s+/g, ' ').slice(0, 120));
+	await draws('9-level-change', 'which it draws');
+
 	await chrome.evaluate("window.__quake2.engine.command('quit')");
 	await chrome.waitFor("document.body.innerText.includes('Game ended')", 30000, 'the end screen');
 	check((await chrome.evaluate('document.body.innerText')).includes('Game ended'), 'Quit ends the game and the page says so');
