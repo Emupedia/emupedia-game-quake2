@@ -28,12 +28,15 @@ export function loadKit(dir = here) {
 	return { nets: { raised: read('nets-raised.json'), pressed: read('nets-pressed.json') }, tone: read('tone.json'), caps: read('caps.json'), masks: read('masks.json', {}) };
 }
 
-/** The coverage kept for a name as a Float32Array of WIDE by HEIGHT (0 to 1), and the column of its last pixel that is more than half covered; null if there is none kept. */
-export function maskOf(kit, text) {
-	if (text.trim() === '') return { m: new Float32Array(WIDE * HEIGHT), last: 0 };
+/**
+ * The coverage kept for a name as an array of WIDE by HEIGHT (0 to 1; single precision, as the maker uses it, unless `Precision` is Float64Array), and the column of its last pixel that is more than half
+ * covered; null if there is none kept.
+ */
+export function maskOf(kit, text, Precision = Float32Array) {
+	if (text.trim() === '') return { m: new Precision(WIDE * HEIGHT), last: 0 };
 	const kept = kit.masks[text];
 	if (!kept) return null;
-	const bytes = Buffer.from(kept.data, 'base64'), m = new Float32Array(WIDE * HEIGHT);
+	const bytes = Buffer.from(kept.data, 'base64'), m = new Precision(WIDE * HEIGHT);
 	for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < kept.columns; x++) m[y * WIDE + x] = bytes[y * kept.columns + x] / 255;
 	return { m, last: kept.last };
 }
@@ -86,8 +89,28 @@ function snapLevel(levels, red, base) {
 	return best[0] === 47 && base[0] === 47 ? base : best[1];
 }
 
-/** What a network says about a pixel: the patch of coverage round it, as the places (idx) and the amounts (val) of the part of it that is not clear. */
-function network(model, idx, val, buf) {
+/**
+ * What a network sees of the pixel (x, y) of a picture: the coverage `m` (WIDE by HEIGHT) in the square of 2 x P + 1 pixels round the place that the lettering has there ((sx, sy) is the lettering's
+ * shift in the picture), as the places in the square (idx, row after row) and the amounts (val) of the part of it that is not clear.
+ */
+export function patchOf(m, x, y, sx, sy, P) {
+	const idx = [], val = [];
+	let k = 0;
+	for (let dy = -P; dy <= P; dy++) for (let dx = -P; dx <= P; dx++, k++) {
+		const xx = x + dx - sx, yy = y + dy - sy;
+		if (xx >= 0 && yy >= 0 && xx < WIDE && yy < HEIGHT) { const c = m[yy * WIDE + xx]; if (c > 0.01) { idx.push(k); val.push(c); } }
+	}
+	return { idx, val };
+}
+
+/** The coverage at a place of a picture, with the lettering's shift taken off (clear outside the picture of coverage). */
+export function coverageAt(m, x, y, sx, sy) {
+	const cx = x - sx, cy = y - sy;
+	return cx >= 0 && cy >= 0 && cx < WIDE && cy < HEIGHT ? m[cy * WIDE + cx] : 0;
+}
+
+/** What a network says about a pixel, in grey levels: the patch of coverage round it (patchOf), `buf` the room for its two hidden layers. */
+export function network(model, idx, val, buf) {
 	const { W1, b1, W2, b2, W3, b3, h1: H1, h2: H2, scale } = model, { h1, h2 } = buf;
 	for (let j = 0; j < H1; j++) h1[j] = b1[j];
 	for (let a = 0; a < idx.length; a++) { const o = idx[a] * H1, v = val[a]; for (let j = 0; j < H1; j++) h1[j] += W1[o + j] * v; }
@@ -119,14 +142,9 @@ export function makeTag(kit, text, mask) {
 		for (let y = 3; y < HEIGHT - 3; y++) for (let x = 16; x < width - 10; x++) {
 			const i = (y * width + x) * 4;
 			if (!base[i + 3]) continue;
-			const idx = [], val = [];
-			let k = 0;
-			for (let dy = -P; dy <= P; dy++) for (let dx = -P; dx <= P; dx++, k++) {
-				const xx = x + dx - sx, yy = y + dy - sy;
-				if (xx >= 0 && yy >= 0 && xx < WIDE && yy < HEIGHT) { const c = m[yy * WIDE + xx]; if (c > 0.01) { idx.push(k); val.push(c); } }
-			}
+			const { idx, val } = patchOf(m, x, y, sx, sy, P);
 			if (!idx.length) continue;       // nothing of the lettering near: the plate stays as it is
-			const cx = x - sx, cy = y - sy, inside = cx >= 0 && cy >= 0 && cx < WIDE && cy < HEIGHT && m[cy * WIDE + cx] >= 0.5;
+			const inside = coverageAt(m, x, y, sx, sy) >= 0.5;
 			let d = toneOf(tone[state], network(model, idx, val, buf), inside);
 			if (!inside && d < 0) {       // two shadows: the one the emboss casts (the deep dark, levels 11-31 = a change of -16 or more) stays the game's own; the soft grey of the vignette (changes of -10 or less) is SHADOW times that, with a ramp between
 				const soft = Math.max(0, Math.min(1, (d + 18) / 8));
