@@ -157,4 +157,15 @@ void Menu_DrawStringR2LDark(int, int, const char *);
 
 float ClampCvar(float min, float max, float value);
 
+#ifdef __EMSCRIPTEN__
+/* The mouse in the menus (the page of the Emupedia shell): the menu that Menu_Draw drew last,
+   where an item of it is on the screen, which one is under a point, and a slider set to
+   the value that a point on its track means. Points are pixels of the screen. */
+menuframework_s *Menu_LastDrawn(void);
+void Menu_ForgetDrawn(void);
+qboolean Menu_ItemRect(menuframework_s *m, int index, int *x, int *y, int *w, int *h);
+int Menu_ItemAt(menuframework_s *m, int x, int y);
+void Slider_SetFromX(menuslider_s *s, int x);
+#endif
+
 #endif

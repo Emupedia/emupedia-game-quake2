@@ -46,6 +46,11 @@ extern viddef_t viddef;
 #define VID_WIDTH viddef.width
 #define VID_HEIGHT viddef.height
 
+#ifdef __EMSCRIPTEN__
+/* the menu that Menu_Draw drew last: the one the mouse is looked for in */
+static menuframework_s *drawn_menu;
+#endif
+
 float
 ClampCvar(float min, float max, float value)
 {
@@ -423,6 +428,10 @@ Menu_Draw(menuframework_s *menu)
 	menucommon_s *item;
 	float scale = SCR_GetMenuScale();
 
+#ifdef __EMSCRIPTEN__
+	drawn_menu = menu;
+#endif
+
 	/* draw contents */
 	for (i = 0; i < menu->nitems; i++)
 	{
@@ -784,4 +793,146 @@ SpinControl_Draw(menulist_s *s)
 			y + 10, buffer);
 	}
 }
+
+#ifdef __EMSCRIPTEN__
+
+/*
+ * The mouse in the menus. The menus are drawn by the code above and the
+ * mouse only has to find what was drawn: the menu that Menu_Draw drew
+ * last, and the rows and pictures of it, where they are on the screen.
+ */
+
+menuframework_s *
+Menu_LastDrawn(void)
+{
+	return drawn_menu;
+}
+
+void
+Menu_ForgetDrawn(void)
+{
+	drawn_menu = NULL;
+}
+
+/*
+ * Where an item is on the screen, in pixels, as it is drawn: a picture
+ * where its picture is, a text field in its frame, and a row of text
+ * (two when a choice has two lines) across the screen at its height.
+ * False for what the cursor skips: a separator, and an inactive item.
+ */
+qboolean
+Menu_ItemRect(menuframework_s *m, int index, int *x, int *y, int *w, int *h)
+{
+	const float scale = SCR_GetMenuScale();
+	menucommon_s *item;
+
+	if (!m || index < 0 || index >= m->nitems)
+	{
+		return false;
+	}
+
+	item = (menucommon_s *)m->items[index];
+
+	if (item->type == MTYPE_SEPARATOR || (item->flags & QMF_INACTIVE))
+	{
+		return false;
+	}
+
+	if (item->type == MTYPE_BITMAP)
+	{
+		int pic_w = 0;
+		int pic_h = 0;
+
+		Draw_GetPicSize(&pic_w, &pic_h, (char *)item->name);
+		*x = item->x * scale;
+		*y = item->y * scale;
+		*w = pic_w * scale;
+		*h = pic_h * scale;
+		return true;
+	}
+
+	*x = 0;
+	*w = VID_WIDTH;
+
+	if (item->type == MTYPE_FIELD)
+	{
+		*y = (m->y + item->y - 4) * scale;
+		*h = 16 * scale;
+	}
+	else
+	{
+		int lines = 1;
+
+		if (item->type == MTYPE_SPINCONTROL)
+		{
+			const menulist_s *l = (menulist_s *)item;
+
+			if (l->itemnames[l->curvalue] && strchr(l->itemnames[l->curvalue], '\n'))
+			{
+				lines = 2;
+			}
+		}
+
+		*y = (m->y + item->y) * scale;
+		*h = lines * 10 * scale;
+	}
+
+	return true;
+}
+
+/*
+ * The item under a point of the screen, or -1.
+ */
+int
+Menu_ItemAt(menuframework_s *m, int px, int py)
+{
+	int i;
+
+	for (i = 0; m && i < m->nitems; i++)
+	{
+		int x, y, w, h;
+
+		if (Menu_ItemRect(m, i, &x, &y, &w, &h) &&
+			px >= x && px < x + w && py >= y && py < y + h)
+		{
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+/*
+ * Sets a slider to the value that a point on its track means (the track
+ * is drawn from the right column, a character wide a step of the range).
+ */
+void
+Slider_SetFromX(menuslider_s *s, int px)
+{
+	const float scale = SCR_GetMenuScale();
+	const int x = s->generic.parent->x + s->generic.x;
+	const float left = x + (RCOLUMN_OFFSET * scale) + 8;
+	const float width = (SLIDER_RANGE * scale - 1) * 8;
+	const float step = (s->slidestep) ? s->slidestep : 0.1f;
+	float range = (px - left) / width;
+	float value = Cvar_VariableValue(s->cvar);
+	float sign = 1.0f;
+
+	if (s->abs && value < 0)	// absolute value treatment
+	{
+		sign = -1.0f;
+	}
+
+	range = ClampCvar(0.0f, 1.0f, range);
+	value = s->minvalue + range * (s->maxvalue - s->minvalue);
+	value = s->minvalue + (int)((value - s->minvalue) / step + 0.5f) * step;
+	Cvar_SetValue(s->cvar, ClampCvar(s->minvalue, s->maxvalue, value) * sign);
+
+	if (s->generic.callback)
+	{
+		s->generic.callback(s);
+	}
+}
+
+#endif
 

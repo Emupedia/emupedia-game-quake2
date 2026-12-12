@@ -543,6 +543,12 @@ void CL_TrapParticles (entity_t *ent);
 void M_Init (void);
 void M_Keydown (int key);
 void M_Draw (void);
+#ifdef __EMSCRIPTEN__
+/* the mouse in the menus (the page of the Emupedia shell): where it is, in pixels of the screen,
+   and whether the page holds it (then the menu draws the arrow); and the menu told it moved */
+void IN_GetMenuMouse(int *x, int *y, qboolean *locked);
+void M_MouseMove(int x, int y, qboolean dragging);
+#endif
 void M_Menu_Main_f (void);
 void M_ForceMenuOff (void);
 void M_AddToServerList (netadr_t adr, char *info);

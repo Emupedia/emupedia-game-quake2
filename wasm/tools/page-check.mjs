@@ -139,6 +139,82 @@ try {
 	await sleep(800);
 	check(await chrome.evaluate("window.__quake2.engine.cvar('vid_maxfps')") === 999, 'Display rate takes the cap off');
 
+	// the mouse in the game's own menus: the item under the pointer is the one the menu's cursor is on, a click chooses it, the right button goes back, the wheel goes up and down, a slider
+	// is set where its track is clicked, and the browser's pointer is seen over a menu and not over the game. The events are sent to the page, not to the system
+	const menuState = async () => {
+		const text = await chrome.evaluate("window.__quake2.module.ccall('Wasm_MenuState', 'string', [], [])");
+		const m = /menu=(\d) cursor=(-?\d+) mouse=(-?\d+),(-?\d+),(\d) items=(.*)/.exec(text);
+		const items = m[6] ? m[6].split(';').map((s) => { const [i, rect] = s.split(':'); const [x, y, w, h] = rect.split(',').map(Number); return { i: Number(i), x, y, w, h }; }) : [];
+		return { open: m[1] === '1', cursor: Number(m[2]), mouse: [Number(m[3]), Number(m[4])], locked: m[5] === '1', items };
+	};
+	// a point of the screen (pixels of the picture) as a point of the page (CSS pixels)
+	const onPage = ([bx, by]) => json(`(() => { const c = document.getElementById('canvas'), r = c.getBoundingClientRect(); return [r.left + ${bx} * r.width / c.width, r.top + ${by} * r.height / c.height]; })()`);
+	const pointer = async (type, at, more = {}) => { const [x, y] = await onPage(at); await chrome.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...more }); };
+	const centre = (item) => [item.x + item.w / 2, item.y + item.h / 2];
+	const click = async (at, button = 'left') => {
+		await pointer('mouseMoved', at);
+		await pointer('mousePressed', at, { button, buttons: button === 'left' ? 1 : 2, clickCount: 1 });
+		await pointer('mouseReleased', at, { button, buttons: 0, clickCount: 1 });
+		await sleep(700);
+	};
+	const pointerOver = () => chrome.evaluate("getComputedStyle(document.getElementById('canvas')).cursor");
+	say('opening the first menu of the game');
+	check(await pointerOver() === 'none', 'over the game the browser shows no pointer', await pointerOver());
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
+	await sleep(1200);
+	let menu = await menuState();
+	check(menu.open && menu.items.length === 5 && menu.items.every((i) => i.w > 0 && i.h > 0), 'the first menu is open with its five pictures, each of a size', `${menu.items.length} items`);
+	check(await pointerOver() !== 'none', 'over a menu the browser shows its pointer', await pointerOver());
+	const [game, , options, , quit] = menu.items;
+	await pointer('mouseMoved', centre(quit));
+	await sleep(500);
+	menu = await menuState();
+	check(menu.cursor === quit.i, 'the item under the pointer is the one the menu has chosen', `cursor ${menu.cursor}, wanted ${quit.i}`);
+	await pointer('mouseMoved', centre(game));
+	await sleep(500);
+	check((await menuState()).cursor === game.i, 'and it follows the pointer');
+	await pointer('mouseMoved', [menu.items[0].x + 2, 3]);                    // (over nothing: the choice stays)
+	await sleep(300);
+	check((await menuState()).cursor === game.i, 'over nothing the choice stays');
+	await click(centre(options));
+	menu = await menuState();
+	check(menu.open && menu.items.length > 8, 'a click on Options opens its menu', `${menu.items.length} items`);
+	// the first row of Options is the volume of the effects, a slider: a click at the far end of its track sets it there, one at the near end sets it back
+	// (the menu is in the middle of the screen, the track starts a column and a character right of it and is as long as the menu draws it)
+	const volume = menu.items[0], scale = volume.h / 10;
+	const left = (await chrome.evaluate('document.getElementById("canvas").width')) / 2 + 16 * scale + 8, width = (10 * scale - 1) * 8;
+	await click([left + width * 0.9, volume.y + volume.h / 2]);
+	const high = await chrome.evaluate("window.__quake2.engine.cvar('s_volume')");
+	await click([left + width * 0.1, volume.y + volume.h / 2]);
+	const low = await chrome.evaluate("window.__quake2.engine.cvar('s_volume')");
+	check(high > 0.75 && low < 0.25, 'a click on a slider\'s track sets it there', `s_volume ${high.toFixed(2)} then ${low.toFixed(2)}`);
+	await chrome.evaluate("window.__quake2.engine.command('s_volume 0.7')");
+	await look('9-menu-options');
+	await click([menu.items[0].x + 4, menu.items[0].y - 3 * scale], 'right');
+	menu = await menuState();
+	check(menu.open && menu.items.length === 5, 'the right button goes back to the first menu', `${menu.items.length} items`);
+	await pointer('mouseMoved', centre(game));
+	await sleep(400);
+	await pointer('mouseWheel', centre(game), { deltaX: 0, deltaY: 100 });
+	await sleep(500);
+	const wheeled = (await menuState()).cursor;
+	check(wheeled !== game.i, 'the wheel goes down the menu', `${game.i} to ${wheeled}`);
+	// the page holds the mouse (the shell's Capture mouse: the browser shows no pointer and only movements arrive): the menu draws an arrow, which the movements take about
+	await chrome.evaluate("Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => document.getElementById('canvas') })");
+	await pointer('mouseMoved', centre(game));
+	await sleep(300);
+	const before = await menuState();
+	await pointer('mouseMoved', [centre(game)[0] + 40, centre(game)[1] + 25]);
+	await sleep(500);
+	const after = await menuState();
+	check(after.locked && Math.abs(after.mouse[0] - before.mouse[0] - 40) <= 2 && Math.abs(after.mouse[1] - before.mouse[1] - 25) <= 2, 'while the page holds the mouse its movements take the menu\'s own pointer about', `${before.mouse} to ${after.mouse}`);
+	await look('10-menu-held-mouse');
+	await chrome.evaluate("delete document.pointerLockElement");
+	await click(centre(game), 'right');
+	menu = await menuState();
+	check(!menu.open, 'the right button on the first menu leaves the menus');
+	check(await pointerOver() === 'none', 'and the game has no pointer again', await pointerOver());
+
 	// the keys: the engine's own bindings are the rows of Redefine keyboard keys
 	const keysNow = () => json('window.__quake2.keys.read()');
 	const bound = await keysNow();

@@ -27,6 +27,7 @@
  */
 
 #include "../../client/header/client.h"
+#include "../../client/menu/header/qmenu.h"
 #include "header/syncfs.h"
 
 #include <emscripten.h>
@@ -67,6 +68,34 @@ EMSCRIPTEN_KEEPALIVE float Wasm_CvarValue(const char *name)
 EMSCRIPTEN_KEEPALIVE const char *Wasm_CvarString(const char *name)
 {
 	return Cvar_VariableString(name);
+}
+
+/* For the checks of the page: whether a menu is open, which item its cursor is on, where the mouse is
+   (and whether the page holds it), and where each item that the mouse can reach is on the screen, in
+   pixels: "menu=1 cursor=2 mouse=640,360,0 items=0:300,140,180,40;1:300,188,180,40". */
+EMSCRIPTEN_KEEPALIVE const char *Wasm_MenuState(void)
+{
+	static char text[4096];
+	menuframework_s *m = Menu_LastDrawn();
+	int mouse_x, mouse_y;
+	qboolean locked;
+	size_t used;
+
+	IN_GetMenuMouse(&mouse_x, &mouse_y, &locked);
+	used = (size_t)snprintf(text, sizeof(text), "menu=%d cursor=%d mouse=%d,%d,%d items=",
+		cls.key_dest == key_menu, m ? m->cursor : -1, mouse_x, mouse_y, locked ? 1 : 0);
+
+	for (int i = 0; m && i < m->nitems && used < sizeof(text) - 64; i++)
+	{
+		int x, y, w, h;
+
+		if (Menu_ItemRect(m, i, &x, &y, &w, &h))
+		{
+			used += (size_t)snprintf(text + used, sizeof(text) - used, "%s%d:%d,%d,%d,%d", text[used - 1] == '=' ? "" : ";", i, x, y, w, h);
+		}
+	}
+
+	return text;
 }
 
 /* Every key that does something, one a line: the engine's name for the key, a tab, and its command. */

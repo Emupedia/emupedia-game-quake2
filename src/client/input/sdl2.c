@@ -94,6 +94,65 @@ typedef enum
 // IN_Update() called at the beginning of a frame to the
 // actual movement functions called at a later time.
 static float mouse_x, mouse_y;
+
+#ifdef __EMSCRIPTEN__
+/*
+ * The mouse in the menus (the page of the Emupedia shell): where it is, in pixels of the screen.
+ * Where the browser shows a pointer it is that pointer's place. Where the page holds the mouse
+ * (pointer lock: no pointer is shown, only movements arrive) it is where the movements have taken
+ * it from where it was, and M_Draw shows an arrow there.
+ */
+#include <emscripten.h>
+
+static int menu_mouse_x = -1, menu_mouse_y = -1;
+
+static qboolean
+IN_PointerIsLocked(void)
+{
+	return EM_ASM_INT({ return document.pointerLockElement ? 1 : 0; }) ? true : false;
+}
+
+static int
+IN_Clamp(int value, int max)
+{
+	return (value < 0) ? 0 : (value > max) ? max : value;
+}
+
+static void
+IN_MenuMouseMotion(int x, int y, int xrel, int yrel, qboolean dragging)
+{
+	if (menu_mouse_x < 0)
+	{
+		/* the first time: the middle of the screen, where a held mouse starts */
+		menu_mouse_x = viddef.width / 2;
+		menu_mouse_y = viddef.height / 2;
+	}
+
+	if (IN_PointerIsLocked())
+	{
+		menu_mouse_x += xrel;
+		menu_mouse_y += yrel;
+	}
+	else
+	{
+		menu_mouse_x = x;
+		menu_mouse_y = y;
+	}
+
+	menu_mouse_x = IN_Clamp(menu_mouse_x, viddef.width - 1);
+	menu_mouse_y = IN_Clamp(menu_mouse_y, viddef.height - 1);
+	M_MouseMove(menu_mouse_x, menu_mouse_y, dragging);
+}
+
+void
+IN_GetMenuMouse(int *x, int *y, qboolean *locked)
+{
+	*x = (menu_mouse_x < 0) ? viddef.width / 2 : menu_mouse_x;
+	*y = (menu_mouse_y < 0) ? viddef.height / 2 : menu_mouse_y;
+	*locked = IN_PointerIsLocked();
+}
+#endif
+
 static unsigned char joy_escbutton = SDL_CONTROLLER_BUTTON_START;
 static int joystick_left_x, joystick_left_y, joystick_right_x, joystick_right_y;
 static qboolean mlooking;
@@ -894,6 +953,14 @@ IN_Update(void)
 						return;
 				}
 
+#ifdef __EMSCRIPTEN__
+				if (cls.key_dest == key_menu && event.type == SDL_MOUSEBUTTONDOWN)
+				{
+					/* the click is on the item the pointer is over now */
+					IN_MenuMouseMotion(event.button.x, event.button.y, 0, 0, false);
+				}
+#endif
+
 				Key_Event(key, (event.type == SDL_MOUSEBUTTONDOWN), true);
 				break;
 
@@ -903,6 +970,14 @@ IN_Update(void)
 					mouse_x += event.motion.xrel;
 					mouse_y += event.motion.yrel;
 				}
+#ifdef __EMSCRIPTEN__
+				else if (cls.key_dest == key_menu)
+				{
+					IN_MenuMouseMotion(event.motion.x, event.motion.y,
+						event.motion.xrel, event.motion.yrel,
+						(event.motion.state & SDL_BUTTON_LMASK) != 0);
+				}
+#endif
 				break;
 
 			case SDL_TEXTINPUT:
@@ -1237,6 +1312,26 @@ IN_Update(void)
 		want_grab = (vid_fullscreen->value || in_grab->value == 1 ||
 			(in_grab->value == 2 && windowed_mouse->value));
 	}
+
+#ifdef __EMSCRIPTEN__
+	{
+		/* In a menu the mouse is let go and its pointer is seen: the menu follows it. (The page may
+		   hold it all the same, and then the menu draws an arrow of its own, see M_Draw.) */
+		static int pointer_shown = -1;
+		const int in_menu = (cls.key_dest == key_menu);
+
+		if (in_menu)
+		{
+			want_grab = false;
+		}
+
+		if (pointer_shown != in_menu)
+		{
+			SDL_ShowCursor(in_menu ? SDL_ENABLE : SDL_DISABLE);
+			pointer_shown = in_menu;
+		}
+	}
+#endif
 
 	// calling GLimp_GrabInput() each frame is a bit ugly but simple and should work.
 	// The called SDL functions return after a cheap check, if there's nothing to do.

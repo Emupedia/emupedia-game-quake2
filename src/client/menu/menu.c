@@ -300,8 +300,23 @@ Key_GetMenuKey(int key)
 		case K_SHOULDER_RIGHT:
 			return K_RIGHTARROW;
 
-		case K_MOUSE1:
+#ifdef __EMSCRIPTEN__
+		/* the mouse works the menus: the right button goes back and the wheel
+		   goes up and down (a click is Enter, on the item under the pointer) */
 		case K_MOUSE2:
+			return K_ESCAPE;
+
+		case K_MWHEELUP:
+			return K_UPARROW;
+
+		case K_MWHEELDOWN:
+			return K_DOWNARROW;
+#endif
+
+		case K_MOUSE1:
+#ifndef __EMSCRIPTEN__
+		case K_MOUSE2:
+#endif
 		case K_MOUSE3:
 		case K_MOUSE4:
 		case K_MOUSE5:
@@ -333,6 +348,47 @@ Key_GetMenuKey(int key)
 
 	return key;
 }
+
+#ifdef __EMSCRIPTEN__
+/*
+ * A click of the left button on the item under the pointer (M_MouseMove has
+ * put the cursor on it): a slider is set where the click is on its track,
+ * a list of choices goes to the next one and, after the last, to the first
+ * (a yes and no could not be turned back otherwise). Anything else is
+ * chosen, as Enter does. Returns false when it is for Menu_SelectItem.
+ */
+static qboolean
+M_ClickItem(menuframework_s *m)
+{
+	menucommon_s *item = Menu_ItemAtCursor(m);
+
+	if (item && item->type == MTYPE_SLIDER)
+	{
+		int x, y;
+		qboolean locked;
+
+		IN_GetMenuMouse(&x, &y, &locked);
+		Slider_SetFromX((menuslider_s *)item, x);
+		return true;
+	}
+
+	if (item && item->type == MTYPE_SPINCONTROL)
+	{
+		const menulist_s *l = (menulist_s *)item;
+		int count = 0;
+
+		while (l->itemnames[count])
+		{
+			count++;
+		}
+
+		Menu_SlideItem(m, (l->curvalue >= count - 1) ? -count : 1);
+		return true;
+	}
+
+	return false;
+}
+#endif
 
 const char *
 Default_MenuKey(menuframework_s *m, int key)
@@ -405,6 +461,13 @@ Default_MenuKey(menuframework_s *m, int key)
 	case K_ENTER:
 		if (m)
 		{
+#ifdef __EMSCRIPTEN__
+			if (key == K_MOUSE1 && M_ClickItem(m))
+			{
+				sound = menu_move_sound;
+				break;
+			}
+#endif
 			Menu_SelectItem(m);
 		}
 		sound = menu_move_sound;
@@ -6748,6 +6811,100 @@ M_Init(void)
 	}
 }
 
+#ifdef __EMSCRIPTEN__
+/*
+ * The pointer in the menus (IN_MenuMouseMotion of sdl2.c tells it where it
+ * is): the item under it is the one the menu's cursor is on, and with the
+ * left button held a slider follows it.
+ */
+void
+M_MouseMove(int x, int y, qboolean dragging)
+{
+	menuframework_s *m = Menu_LastDrawn();
+	menucommon_s *item;
+	int i;
+
+	if (!m)
+	{
+		return;
+	}
+
+	item = Menu_ItemAtCursor(m);
+
+	if (dragging && item && item->type == MTYPE_SLIDER)
+	{
+		Slider_SetFromX((menuslider_s *)item, x);
+		return;
+	}
+
+	i = Menu_ItemAt(m, x, y);
+
+	if (i >= 0 && i != m->cursor)
+	{
+		Field_ResetCursor(m);
+		m->cursor = i;
+	}
+}
+
+/*
+ * The arrow of the mouse, for when the page holds the mouse and the browser
+ * shows no pointer of its own. Boxes of one pixel of the menu: black round
+ * white, with its tip at the point.
+ */
+static void
+M_DrawMouseCursor(int px, int py)
+{
+	static const char *arrow[] = {
+		"X          ",
+		"XX         ",
+		"X.X        ",
+		"X..X       ",
+		"X...X      ",
+		"X....X     ",
+		"X.....X    ",
+		"X......X   ",
+		"X.......X  ",
+		"X........X ",
+		"X.....XXXXX",
+		"X..X..X    ",
+		"X.X X..X   ",
+		"XX  X..X   ",
+		"X    X..X  ",
+		"     X..X  ",
+		"      XX   "
+	};
+	const float scale = SCR_GetMenuScale();
+	const int rows = sizeof(arrow) / sizeof(arrow[0]);
+	int row, col;
+
+	for (row = 0; row < rows; row++)
+	{
+		const int y0 = py + (int)(row * scale);
+		const int h = py + (int)((row + 1) * scale) - y0;
+
+		for (col = 0; arrow[row][col]; )
+		{
+			const char cell = arrow[row][col];
+			int end = col;
+
+			while (arrow[row][end] == cell)
+			{
+				end++;
+			}
+
+			if (cell != ' ')
+			{
+				const int x0 = px + (int)(col * scale);
+
+				Draw_Fill(x0, y0, px + (int)(end * scale) - x0, h, (cell == 'X') ? 0 : 15);
+			}
+
+			col = end;
+		}
+	}
+}
+#endif
+
 void
 M_Draw(void)
 {
@@ -6772,8 +6929,26 @@ M_Draw(void)
 
 	if (m_active.draw)
 	{
+#ifdef __EMSCRIPTEN__
+		Menu_ForgetDrawn();
+#endif
 		m_active.draw();
 	}
+
+#ifdef __EMSCRIPTEN__
+	{
+		/* the page holds the mouse, so the browser shows no pointer: the menu draws one */
+		int mouse_x, mouse_y;
+		qboolean locked;
+
+		IN_GetMenuMouse(&mouse_x, &mouse_y, &locked);
+
+		if (locked)
+		{
+			M_DrawMouseCursor(mouse_x, mouse_y);
+		}
+	}
+#endif
 
 	/* delay playing the enter sound until after the
 	   menu has been drawn, to avoid delay while
