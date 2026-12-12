@@ -112,7 +112,15 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, 
 			texts: { askLeave: ASK_LEAVE },
 			menu: {
 				// the rows that have an icon of the shell's table (shell/web/bar.js, ICON) by the game's choice: its About row has the ring and the II of its logo, and the Game row takes it too
-				icons: { [ABOUT_LABEL]: 'quake' },
+				// (and the game's own rows, with the icons that the other games give to rows of the same kind: Music and Sound FX as in Half-Life, Raptor and Tyrian; a sensitivity or a speed is a gauge,
+				// a dead zone the contrast, an inversion the arrows up and down, the filter the effects)
+				icons: {
+					[ABOUT_LABEL]: 'quake',
+					Music: 'note', 'Sound FX': 'sparkles',
+					'Mouse sensitivity': 'gauge', 'Reverse mouse': 'vmove', 'Free look': 'eye', 'Mouse filter': 'effects',
+					'Always run': 'ffwd',
+					'Yaw speed': 'gauge', 'Pitch speed': 'gauge', 'Invert pitch': 'vmove', 'Forward sensitivity': 'gauge', 'Side sensitivity': 'gauge', 'Dead zone': 'contrast', Response: 'bolt', Rumble: 'hand'
+				},
 				howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore },
 				// Mouse controls, Keyboard controls and Gamepad controls start with the game's own settings of these (control-rows.js), on the cvars that the game's own screens write
 				mouse: { rows: rows.mouse },

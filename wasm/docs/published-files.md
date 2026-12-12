@@ -22,7 +22,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `quake2/ref_gles3.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f12a4dd32b330066df77094aba31711c193c207d8e196f9231f788940e94af8c |
 | `quake2/ref_soft.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 81a965898169565625ec34776db209a29b7bd0d31c3938ffa1cafd61f2acdc62 |
 | `saved-data.js` | wasm/web/saved-data.js | copied | 6524292c992fb046cf9b6eac7d2e0d36cd56d6f74585d8fd4f3432ca87afca7c |
-| `shell-config.js` | wasm/web/shell-config.js | copied | b581c0aba46a5d4f0aaffa47e1ec4ff6b2492c7b5ca41e9f56fcfb49ed80a4bd |
+| `shell-config.js` | wasm/web/shell-config.js | copied | d95fc72eac86c336855d93a850e9de8dc4357cf0f4c5da00c1fca305060ff081 |
 | `shell/aspect.js` | wasm/shell at 79da314 | copied | 478f1d5d5b67f5e8225e26d830858709630f1344c036808f8898e377993e765a |
 | `shell/bar.js` | wasm/shell at 79da314 | copied | 61e74089a107e9a5a3c0cc710219e0a0305824c8e8dfba88340d080fd16e0aa0 |
 | `shell/canvas-shell.js` | wasm/shell at 79da314 | copied | 36a79869d93fbd9fb064dca90bb9a862b3e916442f9eb08748a7563b3cff5580 |

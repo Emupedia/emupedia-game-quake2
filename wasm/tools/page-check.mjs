@@ -324,8 +324,21 @@ try {
 		const text = await chrome.evaluate("document.getElementById('bar-panel').innerText");
 		const missing = wanted.filter((t) => !text.includes(t));
 		check(!missing.length, `${list} has the game's own settings`, missing.length ? `missing: ${missing.join(', ')}` : '');
+		// the shell gives a row its icon by its label, and a game names the icons of its own rows (menu.icons of shell-config.js): in the other games every row has one
+		const bare = await json("[...document.querySelectorAll('#bar-panel .prow, #bar-panel .prange')].filter((e) => !e.querySelector('.ico')).map((e) => e.querySelector('.rl')?.textContent.trim())");
+		check(!bare.length, `every row of ${list} has an icon`, bare.join(', '));
 		await goBack();                                                     // (to Controls)
 	}
+
+	// Sound: Master, Music and Sound FX have an icon each (the shell had one for Master only: a game names the others), and their sliders are as wide as each other, which they were not
+	// while the label of one row was indented by an icon and the others were not
+	await toRoot();
+	check(await clickRow('Sound'), 'the settings panel has Sound');
+	await sleep(500);
+	const mix = await json("[...document.querySelectorAll('#bar-panel .prange')].map((e) => ({ label: e.querySelector('.rl')?.textContent.trim(), icon: !!e.querySelector('.ico'), width: Math.round(e.querySelector('input').getBoundingClientRect().width) }))");
+	check(mix.length === 3 && mix.every((r) => r.icon), 'Master, Music and Sound FX each have an icon', mix.map((r) => `${r.label}${r.icon ? '' : ' (none)'}`).join(', '));
+	check(new Set(mix.map((r) => r.width)).size === 1, 'and the three sliders are as wide', mix.map((r) => `${r.label} ${r.width}`).join(', '));
+	await look('7a-sound');
 
 	// the icon of the game: the outline of its logo (the shell's table of icons has it, and shell-config.js names it), on the Game row and on the About Quake II row
 	const logo = /^  quake: '<path[^>]* d="([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'docs', 'shell', 'bar.js'), 'utf8'))?.[1];
