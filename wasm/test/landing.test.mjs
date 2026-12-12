@@ -1,0 +1,128 @@
+// The landing page: its entries (games.js), the hotkeys and tags of its menu (landing-menu.js), and what choosing does (landing.js), with a small stand-in for the document.
+//
+//   node --test wasm/test/*.test.mjs
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { TOTAL_BYTES } from '../web/data.js';
+import { ENTRIES, GROUPS, noteOf, sizeLabel } from '../web/games.js';
+import { createLanding } from '../web/landing.js';
+import { groupItem, hotkeysOf, menuItem, pressedEntry } from '../web/landing-menu.js';
+
+// the few things of the DOM the menu uses: elements with children, a class, dataset, attributes and listeners
+function makeDocument() {
+	const listeners = {};
+	const element = (tag) => {
+		const children = [];
+		const handlers = {};
+		const attributes = {};
+		const node = {
+			tag, children, dataset: {}, className: '', textContent: '', disabled: false, title: '', hidden: false, type: '',
+			classList: { toggle(name, on) { node.toggled = { ...(node.toggled ?? {}), [name]: !!on }; } },
+			append(...nodes) { children.push(...nodes); },
+			setAttribute(name, value) { attributes[name] = String(value); },
+			getAttribute: (name) => attributes[name] ?? null,
+			addEventListener(type, fn) { (handlers[type] ??= []).push(fn); },
+			dispatch(type, event) { for (const fn of handlers[type] ?? []) fn(event); },
+			querySelector(selector) { return all(node).find((n) => matches(n, selector)) ?? null; },
+			querySelectorAll(selector) { return all(node).filter((n) => matches(n, selector)); }
+		};
+		return node;
+	};
+	const all = (node) => node.children.flatMap((child) => (typeof child === 'object' ? [child, ...all(child)] : []));
+	const matches = (node, selector) => {
+		if (selector === 'button') return node.tag === 'button';
+		if (selector === '.menu') return node.className === 'menu';
+		const id = /^button\[data-id="(.+)"\]$/.exec(selector)?.[1];
+		return id !== undefined ? node.tag === 'button' && node.dataset.id === id : false;
+	};
+	return {
+		createElement: element,
+		addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+		press(event) { for (const fn of listeners.keydown ?? []) fn(event); },
+		element
+	};
+}
+const textOf = (node) => (typeof node === 'string' ? node : node.textContent + (node.children ?? []).map(textOf).join(''));
+
+test('every name has the first letter of it that is not another\'s as its hotkey', () => {
+	const keys = hotkeysOf(['Quake II', 'Ground Zero', 'The Reckoning', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
+	assert.deepEqual(keys.map((k) => k.key), ['q', 'g', 't', 'd', 'c', 'a']);
+	assert.deepEqual(keys.map((k) => k.at), [0, 0, 0, 0, 0, 1], 'Capture the Flag has C taken: its A is the next');
+	assert.equal(hotkeysOf(['--', 'a'])[0], null, 'a name with no letter has none');
+});
+
+test('the entries: the game first, the others grayed with their reasons, and nothing named twice', () => {
+	assert.equal(ENTRIES[0].id, 'quake2');
+	assert.ok(!ENTRIES[0].disabled && ENTRIES[0].bytes === TOTAL_BYTES, 'the game is the one that starts, and has its download size');
+	assert.deepEqual(ENTRIES.slice(1).map((e) => e.name), ['Ground Zero', 'The Reckoning', 'Deathmatch', 'Cooperative', 'Capture the Flag']);
+	assert.ok(ENTRIES.slice(1).every((e) => e.disabled && e.title), 'each says why it cannot start');
+	assert.equal(new Set(ENTRIES.map((e) => e.id)).size, ENTRIES.length);
+	assert.equal(new Set(ENTRIES.map((e) => e.name)).size, ENTRIES.length);
+	assert.ok(ENTRIES.every((e) => GROUPS[e.group]), 'each is in a group that has a name');
+	assert.equal(noteOf(ENTRIES[0]), `The full game (${sizeLabel(TOTAL_BYTES)})`);
+	assert.equal(noteOf(ENTRIES[3]), 'Multiplayer is coming later');
+});
+
+test('a tag has the name with the hotkey\'s letter underlined, and the note beside it', () => {
+	const document = makeDocument();
+	const item = menuItem(document, { id: 'ctf', title: 'Quake II: Capture the Flag', name: 'Capture the Flag', note: 'soon', disabled: 'soon' }, { key: 'a', at: 1 });
+	const [button, note] = item.children;
+	assert.equal(button.dataset.id, 'ctf');
+	assert.equal(button.title, 'Quake II: Capture the Flag');
+	assert.equal(button.getAttribute('aria-keyshortcuts'), 'a');
+	assert.ok(button.disabled);
+	const name = button.children[0];
+	assert.deepEqual(name.children.map((c) => [c.className, c.textContent]), [['', 'C'], ['hot', 'a'], ['', 'pture the Flag']]);
+	assert.equal(textOf(name), 'Capture the Flag');
+	assert.deepEqual([note.className, note.textContent], ['note', 'soon']);
+	assert.equal(groupItem(document, 'Multiplayer').className, 'group');
+});
+
+test('a key press chooses the entry with that hotkey, and only a plain key', () => {
+	const entries = [{ id: 'quake2', key: 'q' }, { id: 'ctf', key: 'a' }];
+	assert.equal(pressedEntry(entries, { key: 'q' }), 'quake2');
+	assert.equal(pressedEntry(entries, { key: 'Q' }), 'quake2');
+	assert.equal(pressedEntry(entries, { key: 'q', ctrlKey: true }), null);
+	assert.equal(pressedEntry(entries, { key: 'q', repeat: true }), null);
+	assert.equal(pressedEntry(entries, { key: 'q', target: { tagName: 'INPUT' } }), null);
+	assert.equal(pressedEntry(entries, { key: 'Enter' }), null);
+	assert.equal(pressedEntry(entries, { key: 'z' }), null);
+});
+
+test('the landing page lists the entries in their groups, starts the game on a click or its hotkey, and ignores the grayed ones', async () => {
+	const document = makeDocument();
+	const root = document.element('main');
+	const menu = document.element('ul');
+	menu.className = 'menu';
+	root.append(menu);
+	const started = [];
+	let finish;
+	const landing = createLanding({ document, root, entries: ENTRIES, start: (id) => { started.push(id); return new Promise((resolve) => { finish = resolve; }); } });
+	const items = menu.children.map((li) => li.className === 'group' ? `[${li.textContent}]` : li.children[0].dataset.id);
+	assert.deepEqual(items, ['[The game]', 'quake2', '[Mission packs]', 'rogue', 'xatrix', '[Multiplayer]', 'deathmatch', 'coop', 'ctf']);
+	const button = (id) => menu.querySelector(`button[data-id="${id}"]`);
+	assert.ok(!button('quake2').disabled && ['rogue', 'xatrix', 'deathmatch', 'coop', 'ctf'].every((id) => button(id).disabled));
+
+	menu.dispatch('click', { target: { closest: () => button('ctf') } });
+	menu.dispatch('click', { target: { closest: () => button('rogue') } });
+	assert.deepEqual(started, [], 'a grayed entry starts nothing');
+	document.press({ key: 'a', preventDefault() {} });
+	assert.deepEqual(started, [], 'nor does its hotkey');
+
+	let prevented = false;
+	document.press({ key: 'q', preventDefault() { prevented = true; } });
+	assert.deepEqual(started, ['quake2']);
+	assert.ok(prevented);
+	assert.ok(button('quake2').disabled, 'the entries are grayed while the game comes');
+	menu.dispatch('click', { target: { closest: () => button('quake2') } });
+	assert.deepEqual(started, ['quake2'], 'and it is not started twice');
+	finish();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.ok(!button('quake2').disabled, 'back as it was when the start came to nothing (the landing page is still there)');
+
+	landing.hide();
+	assert.ok(root.hidden);
+	document.press({ key: 'q', preventDefault() {} });
+	assert.deepEqual(started, ['quake2'], 'with the landing page gone the hotkeys do nothing');
+});

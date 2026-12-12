@@ -8,6 +8,8 @@ import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
 import { createSavedData } from './saved-data.js';
 import { quake2Shell } from './shell-config.js';
+import { ENTRIES } from './games.js';
+import { createLanding } from './landing.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas'), mount = $('shell-mount'), loader = $('loader'), status = $('loader-status'), progress = $('loader-progress');
@@ -67,11 +69,16 @@ engine.setSize = (width, height) => size.ask(width, height);
 // (for the checks of wasm/tools: the engine and the shell, where they can be asked)
 globalThis.__quake2 = { get module() { return M; }, engine, keys, data, get shell() { return shell; } };
 
-// ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is WebGL 2, or the software one where there is none)
-const query = location.search.length > 1 ? location.search.slice(1).split('&').map(decodeURIComponent) : [];
+// ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is WebGL 2, or the software one where there is none). An address with arguments
+// starts the game at once, with no landing page (?play says that and nothing else)
+const direct = location.search.length > 1;
+const query = direct ? location.search.slice(1).split('&').map(decodeURIComponent).filter((argument) => argument !== 'play') : [];
 const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2') ? 'gles3' : 'soft';
 
 const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', keys, data, halt }), mount });
+
+// the landing page: the entries in the look of the game's own menu; choosing the game starts it (run), and the other entries are grayed with their reasons (games.js)
+const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: () => run() });
 
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {
@@ -80,6 +87,7 @@ function fail(message) {
 	progress.hidden = true;
 	status.textContent = message;
 	status.classList.add('error');
+	if (!direct) landing.show();                           // (the menu again, to try once more)
 }
 
 // what the engine offers the player to keep: a recorded demo
@@ -95,6 +103,8 @@ function exportFile(path) {
 }
 
 async function run() {
+	loader.hidden = false;
+	status.classList.remove('error');
 	if (typeof WebAssembly !== 'object' || typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
 	progress.hidden = false;
 	status.textContent = 'Downloading the game files, once…';
@@ -110,6 +120,7 @@ async function run() {
 	status.textContent = 'Starting Quake II…';
 	progress.hidden = true;
 	loader.hidden = true;
+	landing.hide();
 	mount.hidden = false;
 	shell.show();
 	shell.start();
@@ -189,4 +200,8 @@ async function run() {
 	}
 }
 
-run();
+// with arguments in the address the game starts at once; without, the landing page waits for a choice
+if (direct) {
+	landing.hide();
+	run();
+}

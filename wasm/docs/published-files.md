@@ -11,11 +11,15 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `draw-size.js` | wasm/web/draw-size.js | copied | 8491a0b804d2310ed00d566d8b8ad46cff3564e60b012c24586117d713680a19 |
 | `engine-keys.js` | wasm/web/engine-keys.js | copied | e76961e234e4b8b20f06303bf272ae61cf3c5b759f0e34bd17ce98013444036e |
 | `favicon.ico` | wasm/web/favicon.ico | copied | ffb3984566d9dcd267e98e5606a093f595334833ef44028933cfdc7216a001e3 |
-| `host.js` | wasm/web/host.js | copied | 912754cd628cc44cf9164b95ce014a4ea55d8be2ff3df5210afa54e14e542634 |
-| `index.html` | wasm/web/index.html | copied | 339ed4e272c3e8deed6326fb15a91ac23143f867b8f48a737b2ebbabec5aa79c |
+| `games.js` | wasm/web/games.js | copied | 880598d246d79bc46694dcb1959d3aaeae5977262e737d9ca1b21f920f03046d |
+| `host.js` | wasm/web/host.js | copied | 761934c51931cff606da29ba72f91fed04ed84d881579f8a685f4176d9b9c4f9 |
+| `index.html` | wasm/web/index.html | copied | 513bb9824a1cc91d25a1f7fa9bb4856e6e17626bca2d1c0db4219d74177aa0b8 |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
+| `landing-bg.jpg` | wasm/web/landing-bg.jpg | copied | faeadbe291ac29783ed737062e24474d19383229a5c99fd2b542b899c71c858a |
+| `landing-menu.js` | wasm/web/landing-menu.js | copied | b9b71204404638dca2d809e1f9a30d12e7a69a3f457d26c2df0f93c1a1a214a0 |
+| `landing.js` | wasm/web/landing.js | copied | 3d738c0e1340a2d147893a40dc8a9988ae3d132bff6673a8cebd5e79a98f62c9 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
-| `quake2.css` | wasm/web/quake2.css | copied | 04ae0694fc62d265a041e17b714f8f948859bdf712d283a67785b48038b8dab3 |
+| `quake2.css` | wasm/web/quake2.css | copied | f8b0320b5c26a84e8e27281e8128913a503d044de957a14add16bee520477884 |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/quake2.js` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 6e7828db5981ed4aafac951f8530573ac3497f3c6a91edd64d8ec61af6209f6b |
 | `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 5445b5061b19c5f4d93f105935de2f5234d77f4500dacbdf7b0c1bff0059590d |

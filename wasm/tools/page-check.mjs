@@ -30,7 +30,9 @@ const { fitBox } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', '
 
 const site = live ? null : createServer({ docs: path.join(root, 'docs'), data });
 if (site) await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
-const pageUrl = live ?? `http://127.0.0.1:${site.address().port}${SITE}`;
+// (the address of the landing page; the game itself is started at once by the same with ?play, as the checks do after the first)
+const landingUrl = live ?? `http://127.0.0.1:${site.address().port}${SITE}`;
+const pageUrl = `${landingUrl}?play`;
 const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,800'] });
 
 let bad = 0;
@@ -72,9 +74,24 @@ const draws = async (name, what) => {
 
 try {
 	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
-	say('loading the page: it takes the game files and starts the engine');
-	await chrome.navigate(pageUrl);
+	// The landing page: the entries in the look of the game's own menu, with the game to start and the others grayed with their reasons, and nothing downloaded or started until a choice is made
+	say('loading the landing page');
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("!!document.querySelector('#landing .menu button')", 60000, 'the landing page');
+	const listed = await json("[...document.querySelectorAll('#landing .menu li')].map((li) => li.className === 'group' ? { group: li.textContent } : { name: li.querySelector('.name').textContent, hot: li.querySelector('.hot')?.textContent, disabled: li.querySelector('button').disabled, note: li.querySelector('.note')?.textContent })");
+	check(JSON.stringify(listed.map((e) => e.group ?? e.name)) === JSON.stringify(['The game', 'Quake II', 'Mission packs', 'Ground Zero', 'The Reckoning', 'Multiplayer', 'Deathmatch', 'Cooperative', 'Capture the Flag']), 'the landing page lists the game, the mission packs and the multiplayer modes', listed.map((e) => e.group ?? e.name).join(', '));
+	const entries = listed.filter((e) => e.name);
+	check(!entries[0].disabled && entries.slice(1).every((e) => e.disabled && /coming later/.test(e.note)), 'Quake II can be started and the others say that they are coming', entries.map((e) => `${e.name}${e.disabled ? ' (grayed)' : ''}`).join(', '));
+	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QGTDCA', 'each has the letter of its hotkey underlined', entries.map((e) => e.hot).join(''));
+	check(await chrome.evaluate("document.title === 'Quake II' && !window.__quake2.module && document.querySelector('#shell-mount').hidden && document.getElementById('loader').hidden"), 'nothing is started or downloaded before a choice');
+	await look('0-landing');
+	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))");                  // (a grayed entry's hotkey does nothing)
+	await sleep(700);
+	check(await chrome.evaluate("document.getElementById('loader').hidden && !window.__quake2.module"), 'the hotkey of a grayed entry starts nothing');
+	say('choosing Quake II: it takes the game files and starts the engine');
+	await chrome.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))");                  // (the hotkey of Quake II)
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine');
+	check(await chrome.evaluate("document.getElementById('landing').hidden === true"), 'the landing page goes when the game starts');
 	check(await chrome.evaluate("document.getElementById('loader').hidden === true && document.querySelector('#shell-mount').hidden === false"), 'the loading line goes and the shell shows its stage');
 	await sleep(10000);
 	await draws('1-start', 'the engine draws the game');

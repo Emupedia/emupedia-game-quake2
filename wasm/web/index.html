@@ -9,6 +9,8 @@
   <title>Quake II</title>
   <link rel="icon" href="favicon.ico">
   <link rel="apple-touch-icon" href="quake2-icon.png">
+  <!-- a page address with arguments (they are the engine's: ?+set&r_mode&5) starts the game at once, with no landing page: the page says so before it is drawn -->
+  <script>if (location.search.length > 1) document.documentElement.classList.add('direct');</script>
   <!-- the shell's style sheet first: the page's own comes after it and wins where both say something -->
   <link rel="stylesheet" href="shell/style.css">
   <link rel="stylesheet" href="quake2.css">
@@ -16,12 +18,20 @@
   <script src="quake2/quake2.js"></script>
 </head>
 <body>
-  <main>
-    <section id="loader" class="panel loading">
-      <p id="loader-status" class="status" role="status">Loading Quake II…</p>
-      <progress id="loader-progress" max="1" hidden></progress>
-    </section>
+  <!-- the landing page: the entries in the look of the game's own main menu (landing.js makes them, from games.js) -->
+  <main id="landing" class="landing">
+    <div class="scene" aria-hidden="true"></div>
+    <div class="board">
+      <div class="plaque" aria-hidden="true"><img src="quake2-icon.png" alt="" width="64" height="64"><span>Quake<b>II</b></span></div>
+      <nav aria-label="Quake II">
+        <ul class="menu"></ul>
+      </nav>
+    </div>
   </main>
+  <section id="loader" class="panel loading" hidden>
+    <p id="loader-status" class="status" role="status">Loading Quake II…</p>
+    <progress id="loader-progress" max="1" hidden></progress>
+  </section>
   <!-- where the shell puts its stage (the game's canvas, the game bar, the settings panel) once the game starts; the canvas is moved into it -->
   <div id="shell-mount" hidden><canvas id="canvas"></canvas></div>
   <noscript>Quake II needs JavaScript.</noscript>
