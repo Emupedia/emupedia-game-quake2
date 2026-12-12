@@ -32,7 +32,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `quake2/game_xatrix.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f24925d02aec04092e8080c4636ba03e19fc30d49403ac64b2ad60751ce0f2db |
 | `quake2/quake2.js` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | d92105c38f27cbb14b1a9dec71efdc19bdcfd7ebad4d9b009714c47bf254515d |
 | `quake2/quake2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | aa2224ed6ffb8bdf763d5a80b3fbee7bc79a8a78b1748bc082d224a0ea44e710 |
-| `quake2/ref_gles3.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 2b43c9ee93d1e8901db472a4c47a77479d17c1fdcf07a74a87bd8196e92f7b79 |
+| `quake2/ref_gles3.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | c50587466cba4c693d2777385e988fd55227c18e07f36ef7b9a2c3eded3f24fa |
 | `quake2/ref_soft.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 81a965898169565625ec34776db209a29b7bd0d31c3938ffa1cafd61f2acdc62 |
 | `saved-data.js` | wasm/web/saved-data.js | copied | 9b714a258e02f993bf15efbc97262976987e0e3ed7f0a95cb838d376478f9a91 |
 | `shell-config.js` | wasm/web/shell-config.js | copied | d681f1f9e4faebf6a10dfd38aff60bf5c39fd2a03b702c8a0922c37e6343c9c5 |

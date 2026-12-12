@@ -211,15 +211,27 @@ static const char* fragmentSrc2D = MULTILINE_STRING(
 		{
 			vec4 texel = texture(tex, passTexCoord);
 			// the gl1 renderer used glAlphaFunc(GL_GREATER, 0.666);
-			// and glEnable(GL_ALPHA_TEST); for 2D rendering
-			// this should do the same
-			if(texel.a <= 0.666)
+			// and glEnable(GL_ALPHA_TEST); for 2D rendering, which makes
+			// the edge of a picture that is shown larger than it is drawn
+			// (the menus are, as large as the window lets them be) a
+			// staircase of hard steps. The pixels of the pictures of the game
+			// are there or not (alpha 1 or 0) and the filter makes the alpha
+			// go from one to the other over the pixels of the edge, so the
+			// picture is cut where the alpha is 0.5 and the cut is made one
+			// screen pixel wide: the coverage goes from 0 to 1 over the
+			// distance (fwidth) in which the alpha changes by as much as it
+			// does from one screen pixel to the next, and drawTexturedRectangle
+			// blends with it. Inside the picture, where the alpha is 1,
+			// nothing changes.
+			float edge = max(fwidth(texel.a), 0.001);
+			float coverage = clamp((texel.a - 0.5) / edge + 0.5, 0.0, 1.0);
+			if(coverage <= 0.0)
 				discard;
 
 			// apply gamma correction and intensity
 			texel.rgb *= intensity2D;
 			outColor.rgb = pow(texel.rgb, vec3(gamma));
-			outColor.a = texel.a; // I think alpha shouldn't be modified by gamma and intensity
+			outColor.a = coverage; // I think alpha shouldn't be modified by gamma and intensity
 		}
 );
 

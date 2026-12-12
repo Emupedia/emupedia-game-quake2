@@ -508,6 +508,36 @@ try {
 	let menu = await menuState();
 	check(menu.open && menu.items.length === 5 && menu.items.every((i) => i.w > 0 && i.h > 0), 'the first menu is open with its five pictures, each of a size', `${menu.items.length} items`);
 	check(await pointerOver() !== 'none', 'over a menu the browser shows its pointer', await pointerOver());
+	// the tags of the menu shown larger than they are drawn, by a scale that is not a whole number: the top edge of a tag is as the picture has it (dark in its first row, lighter under it), where the picture
+	// used to be wrapped round and the filter took in its bottom row, which is a bright rim (a line brighter than the plate along the top). Looked at on the engine's own picture: the column a quarter of the way along
+	// the second tag (Multiplayer: the one that is not chosen has the bright last row, 107, the chosen one's last row is dark), from two rows above it down; the rows at its top are not brighter than the
+	// plate a few pixels lower
+	say('the top edge of a tag, drawn larger than it is');
+	const menuCommand = (line) => chrome.evaluate("window.__quake2.engine.command(" + JSON.stringify(line) + ")");
+	// (a menu works out where its items go when it is entered, so it is left and entered again for a new scale; the scale is a quarter of the picture's height at most, which is 2.94 in a window of 705)
+	await menuCommand('menu_main');
+	await running(4);
+	await menuCommand('r_menuscale 3.5');
+	await menuCommand('menu_main');
+	await running(8);
+	const bigMenu = await menuState(), bigTag = bigMenu.items[1];
+	const [edgeX, edgeY] = await onPage([bigTag.x + bigTag.w * 0.28, bigTag.y]);
+	const shotOfEdge = (await chrome.send('Page.captureScreenshot', { format: 'png' })).data;
+	const column = await chrome.evaluate(`(async () => {
+		const image = new Image(); image.src = 'data:image/png;base64,${shotOfEdge}'; await image.decode();
+		const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0);
+		const k = image.width / innerWidth, out = [];     // (the screenshot has as many pixels to a CSS pixel as the page's device has)
+		for (let i = 0; i < 24; i++) { const d = g.getImageData(Math.round(${edgeX} * k), Math.round(${edgeY} * k) - 2 + i, 1, 1).data; out.push(Math.round((d[0] + d[1] + d[2]) / 3)); }
+		return out;
+	})()`);
+	await menuCommand('menu_main');
+	await running(4);
+	await menuCommand('r_menuscale -1');
+	await menuCommand('menu_main');
+	await running(8);
+	menu = await menuState();
+	const factor = bigTag.h / 32, rim = Math.max(column[2], column[3]), plate = [...column.slice(8, 15)].sort((a, b) => a - b)[3];
+	check(factor > 1.5 && Math.abs(factor - Math.round(factor)) > 0.05 && rim <= plate + 6, 'the top of a tag is not brighter than its plate (no row of the picture wrapped round into it)', `scale ${factor.toFixed(2)}, the first rows ${column[2]}, ${column[3]}, the plate ${plate}; ${column.join(' ')}`);
 	const [game, , options, , quit] = menu.items;
 	await pointer('mouseMoved', centre(quit));
 	await running(4);

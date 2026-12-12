@@ -508,6 +508,17 @@ GL3_LoadPic(char *name, byte *pic, int width, int realwidth,
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	}
+
+	/* A picture is drawn once, from edge to edge. With the default wrapping
+	   (GL_REPEAT) the filter at its top edge mixes in its bottom row, and the
+	   other way round, which is a line of the wrong colour all along that edge:
+	   the tags of the main menu are dark in their top row and have a bright rim
+	   in their bottom one, and had a bright line along the top. */
+	if (image->type == it_pic)
+	{
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	}
 #if 0 // TODO: the scrap could allow batch rendering 2D stuff? not sure it's worth the hassle..
 	/* load little pics into the scrap */
 	if (!nolerp && (image->type == it_pic) && (bits == 8) &&

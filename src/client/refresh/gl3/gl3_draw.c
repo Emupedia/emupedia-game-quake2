@@ -117,7 +117,16 @@ drawTexturedRectangle(float x, float y, float w, float h,
 	GL3_BindVBO(vbo2D);
 	glBufferData(GL_ARRAY_BUFFER, sizeof(vBuf), vBuf, GL_STREAM_DRAW);
 
+	// the 2D shader (fragmentSrc2D) gives the pixels at the edge of a picture a coverage between
+	// 0 and 1, so that the edge is smooth when the picture is shown larger than it is drawn: the
+	// colour is blended by it, and the alpha of the framebuffer is left as it is
+	glEnable(GL_BLEND);
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDisable(GL_BLEND);
 
 	//glMultiDrawArrays(mode, first, count, drawcount) ??
 }
@@ -234,7 +243,14 @@ GL3_Draw_TileClear(int x, int y, int w, int h, const char *pic)
 	GL3_UseProgram(gl3state.si2D.shaderProgram);
 	GL3_Bind(image->texnum);
 
+	// pictures are clamped to their edges (GL3_LoadPic), and this one is tiled
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
 	drawTexturedRectangle(x, y, w, h, x/64.0f, y/64.0f, (x+w)/64.0f, (y+h)/64.0f);
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
 void
