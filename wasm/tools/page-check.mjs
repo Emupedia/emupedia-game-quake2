@@ -18,7 +18,7 @@ const data = path.resolve(option('data', path.join(root, '..', 'game-files.git')
 const port = Number(option('port', 9441));
 const shots = option('shots', null);
 const live = option('url', null);
-if (!live && !fs.existsSync(path.join(data, 'baseq2', 'pak0.pak'))) {
+if (!live && !fs.existsSync(path.join(data, 'baseq2', 'pak0.pak.000'))) {
 	console.error(`The game files are not in ${data}: pass --data=<folder>.`);
 	process.exit(2);
 }
