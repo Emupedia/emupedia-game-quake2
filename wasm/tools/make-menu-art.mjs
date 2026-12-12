@@ -77,6 +77,32 @@ export function encodePng({ width, height, rgba }) {
 	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
+/** The picture of a PNG with 8 bits for each of red, green, blue and alpha (what encodePng writes): { width, height, rgba }. */
+export function decodePng(bytes) {
+	let at = 8, width = 0, height = 0;
+	const parts = [];
+	while (at < bytes.length) {
+		const length = bytes.readUInt32BE(at), type = bytes.toString('latin1', at + 4, at + 8), data = bytes.subarray(at + 8, at + 8 + length);
+		if (type === 'IHDR') { width = data.readUInt32BE(0); height = data.readUInt32BE(4); if (data[8] !== 8 || data[9] !== 6) throw new Error('only 8 bits of red, green, blue and alpha'); }
+		if (type === 'IDAT') parts.push(data);
+		at += 12 + length;
+	}
+	const raw = zlib.inflateSync(Buffer.concat(parts)), stride = width * 4, rgba = Buffer.alloc(stride * height);
+	for (let y = 0; y < height; y++) {
+		const filter = raw[y * (stride + 1)], line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+		for (let x = 0; x < stride; x++) {
+			const left = x >= 4 ? rgba[y * stride + x - 4] : 0, up = y ? rgba[(y - 1) * stride + x] : 0, corner = x >= 4 && y ? rgba[(y - 1) * stride + x - 4] : 0;
+			let value = line[x];
+			if (filter === 1) value += left;
+			else if (filter === 2) value += up;
+			else if (filter === 3) value += (left + up) >> 1;
+			else if (filter === 4) { const p = left + up - corner, pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - corner); value += pa <= pb && pa <= pc ? left : pb <= pc ? up : corner; }
+			rgba[y * stride + x] = value & 255;
+		}
+	}
+	return { width, height, rgba };
+}
+
 /** A picture made of columns of another, in the order given. */
 function fromColumns({ width, height, rgba }, columns) {
 	const out = Buffer.alloc(columns.length * height * 4);
@@ -84,9 +110,81 @@ function fromColumns({ width, height, rgba }, columns) {
 	return { width: columns.length, height, rgba: out };
 }
 
-/** The three pieces of a tag side by side: columns 0 to LEFT, FILLER columns from after the hole, and the last RIGHT columns. */
+/**
+ * The column that the middle of a plate is made of, over and over: the plate of the tag and nothing else, with no lettering and no mottle. The columns after the hole are bare plate (the first letter
+ * begins after them: the FILLER columns that came right after the hole had the dark edge of its shadow in the last two, which came back every 8 pixels in the middle of a tag), but the plate has
+ * shades of a few levels of the palette in them (44, 47 and 39 of 255 in grey) in blotches, which repeated as well. So each row of the picture keeps the colour that it has most often in the columns
+ * PLATE_COLUMNS: the rows between the two edges, the one that they have most often all together (a plate that is as flat as it is under its lettering), and the rows of the two edges their own.
+ */
+const PLATE_COLUMNS = [LEFT + 2, LEFT + 3, LEFT + 4, LEFT + 5];
+export function plateColumn({ width, height, rgba }) {
+	const mode = (pixels) => {
+		const count = new Map();
+		for (const key of pixels) count.set(key, (count.get(key) ?? 0) + 1);
+		return [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0];
+	};
+	const at = (x, y) => rgba.readUInt32BE((y * width + x) * 4);
+	const rows = Array.from({ length: height }, (_, y) => PLATE_COLUMNS.map((x) => at(x, y)));
+	const inside = mode(rows.slice(1, height - 1).flat());
+	const column = Buffer.alloc(height * 4);
+	rows.forEach((row, y) => column.writeUInt32BE(y === 0 || y === height - 1 ? mode(row) : inside, y * 4));
+	return column;
+}
+
+/** The three pieces of a tag side by side: columns 0 to LEFT, FILLER copies of the one column of the plate (plateColumn: the middle when the strip of the plate is not there), and the last RIGHT columns. */
 export function tagSlices(tag) {
-	return fromColumns(tag, [...Array(LEFT).keys(), ...Array.from({ length: FILLER }, (_, i) => LEFT + i), ...Array.from({ length: RIGHT }, (_, i) => tag.width - RIGHT + i)]);
+	const { width, height, rgba } = fromColumns(tag, [...Array(LEFT).keys(), ...Array(FILLER).fill(0), ...Array.from({ length: RIGHT }, (_, i) => tag.width - RIGHT + i)]);
+	const column = plateColumn(tag);
+	for (let y = 0; y < height; y++) for (let i = 0; i < FILLER; i++) column.copy(rgba, (y * width + LEFT + i) * 4, y * 4, y * 4 + 4);
+	return { width, height, rgba };
+}
+
+/**
+ * The middle of a plate, as long as a plate can be and never the same twice: the metal of the game's tags is two greys a hair apart (47, 43, 43 and 47, 47, 47) in blotches that run along the
+ * plate, and most of the bottom of it is the second. Cut from the picture of a tag, the middle of a nine-slice repeats every few pixels (the ticks of a letter's shadow, and the blotches, came back
+ * every 8), and a flat middle has none of the metal. So the blotches are made again, the way the game's pictures have them: each pixel is the one grey or the other with the odds that the game's tags
+ * have for it, given the pixel to its left and the one above it and how far down the plate it is (the odds are counted in the pictures of the tags, where no letter is: BANDS bands from the top to the
+ * bottom edge), from the top left to the bottom right with a generator of numbers that always gives the same ones (seed). The two edges are the plate's own (plateColumn).
+ */
+const WARM = 0, NEUTRAL = 1, BANDS = 8;
+export function plateStrip(tags, { width = 480, seed = 1 } = {}) {
+	const { height } = tags[0];
+	const kind = ({ width: w, rgba }, x, y) => {
+		if (x < 0 || y < 0 || x >= w || y >= height) return -1;
+		const i = (y * w + x) * 4;
+		if (rgba[i + 3] !== 255 || rgba[i] !== 47) return -1;
+		return rgba[i + 1] === 43 && rgba[i + 2] === 43 ? WARM : rgba[i + 1] === 47 && rgba[i + 2] === 47 ? NEUTRAL : -1;
+	};
+	const band = (y) => Math.min(BANDS - 1, Math.floor(((y - 1) * BANDS) / (height - 2)));
+	const base = Array.from({ length: BANDS }, () => [0, 0]), context = Array.from({ length: BANDS * 4 }, () => [0, 0]);
+	for (const tag of tags) for (let y = 2; y < height - 1; y++) for (let x = 1; x < tag.width; x++) {
+		const c = kind(tag, x, y), l = kind(tag, x - 1, y), u = kind(tag, x, y - 1);
+		if (c < 0) continue;
+		base[band(y)][c]++;
+		if (l >= 0 && u >= 0) context[band(y) * 4 + l * 2 + u][c]++;
+	}
+	const odds = (b, l, u) => {                                          // (the chance of the second grey: the counts, drawn towards the odds of the band where they are few)
+		const [w, n] = context[b * 4 + l * 2 + u], prior = (base[b][NEUTRAL] + 1) / (base[b][WARM] + base[b][NEUTRAL] + 2);
+		return (n + 4 * prior) / (w + n + 4);
+	};
+	let state = seed >>> 0;
+	const random = () => {                                               // (mulberry32)
+		state = (state + 0x6d2b79f5) >>> 0;
+		let t = state;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+	const grey = [Buffer.from([47, 43, 43, 255]), Buffer.from([47, 47, 47, 255])];
+	const edges = plateColumn(tags[0]), rgba = Buffer.alloc(width * height * 4), cells = Array.from({ length: height }, () => new Uint8Array(width));
+	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+		const at = (y * width + x) * 4;
+		if (y === 0 || y === height - 1) { edges.copy(rgba, at, y * 4, y * 4 + 4); continue; }
+		const l = x ? cells[y][x - 1] : WARM, u = y > 1 ? cells[y - 1][x] : WARM;
+		cells[y][x] = random() < odds(band(y), l, u) ? NEUTRAL : WARM;
+		grey[cells[y][x]].copy(rgba, at);
+	}
+	return { width, height, rgba };
 }
 
 /** The characters of a font picture of 16 by 16 characters, from `first` on, side by side (the pieces of the slider are the characters 128 to 131 of conchars.pcx, 8 pixels square). */
@@ -127,6 +225,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 		console.log(`${name}: ${image.width} x ${image.height}`);
 	};
 	write('tag-slices.png', tagSlices(picture('m_main_multiplayer')));
+	write('tag-plate.png', plateStrip(['game', 'multiplayer', 'options', 'video', 'quit'].map((name) => picture(`m_main_${name}`)), { seed: 1998 }));
 	write('plaque.png', picture('m_main_plaque'));
 	write('idlogo.png', picture('m_main_logo'));
 	write('slider.png', characters(picture('conchars'), 128, 4));

@@ -54,28 +54,69 @@ function coverageOf(document, text, width, pressed) {
 	return coverage;
 }
 
-/** The plate of a tag as wide as asked: the left end, the middle as often as it takes (the last time cut short), the right end. */
-function drawPlate(context, slices, width) {
-	const { left, filler, right } = SLICES;
+// how far into the middle the blotches of the metal thin out towards the left end (round the hole, where the game's plates have hardly any) and thicken towards the right end (which is all of the
+// second grey), in pixels
+export const FADE = { left: 20, right: 24 };
+
+// a number from 0 up to 1 for a place on a plate and a purpose (the same one every time: the plate of a tag is drawn twice, and again whenever the page is)
+function chance(x, y, salt) {
+	let h = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ Math.imul(salt, 2246822519);
+	h = Math.imul(h ^ (h >>> 13), 1274126177);
+	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * The blotches of the middle of a plate, put right at its two ends so that the middle runs into them without a seam: data is the picture of the middle (RGBA, `middle` pixels wide), of which only
+ * the pixels of the plate's two greys (47, 43, 43 and 47, 47, 47) are touched. Over the first FADE.left columns the second grey is kept with the chance of how far in the column is (a plate that
+ * begins with the first grey, as the game's do), and over the last FADE.right the first grey becomes the second with the chance of how near the end the column is (a plate that ends in the second).
+ */
+export function blendEnds(data, middle) {
+	const rows = data.length / 4 / middle;
+	for (let y = 0; y < rows; y++) {
+		for (let i = 0; i < middle; i++) {
+			const at = (y * middle + i) * 4;
+			if (data[at] !== 47 || data[at + 3] !== 255 || data[at + 1] !== data[at + 2] || (data[at + 1] !== 43 && data[at + 1] !== 47)) continue;
+			const second = data[at + 1] === 47, toEnd = middle - i;
+			if (second && i < FADE.left && chance(i, y, 1) >= (i + 1) / (FADE.left + 1)) data[at + 1] = data[at + 2] = 43;
+			else if (!second && toEnd <= FADE.right && chance(i, y, 2) < 1 - toEnd / (FADE.right + 1)) data[at + 1] = data[at + 2] = 47;
+		}
+	}
+}
+
+/**
+ * The plate of a tag as wide as asked: the left end, the middle, the right end. The middle is the start of the strip of the plate (tag-plate.png: the metal of the game's tags in a strip that is
+ * longer than any tag, which never repeats itself, so the middle of a long plate is as smooth as the game's), run into the two ends (blendEnds); where there is no strip, or it is too short, it is
+ * the one column of the plate (the middle of tag-slices.png) as often as it takes, the last time cut short.
+ */
+function drawPlate(context, slices, width, strip) {
+	const { left, filler, right } = SLICES, middle = width - left - right;
 	context.drawImage(slices, 0, 0, left, TAG_HEIGHT, 0, 0, left, TAG_HEIGHT);
-	for (let x = left; x < width - right; x += filler) {
-		const part = Math.min(filler, width - right - x);
-		context.drawImage(slices, left, 0, part, TAG_HEIGHT, x, 0, part, TAG_HEIGHT);
+	if (strip && strip.width >= middle) {
+		context.drawImage(strip, 0, 0, middle, TAG_HEIGHT, left, 0, middle, TAG_HEIGHT);
+		const picture = context.getImageData(left, 0, middle, TAG_HEIGHT);
+		blendEnds(picture.data, middle);
+		context.putImageData(picture, left, 0);
+	} else {
+		for (let x = left; x < width - right; x += filler) {
+			const part = Math.min(filler, width - right - x);
+			context.drawImage(slices, left, 0, part, TAG_HEIGHT, x, 0, part, TAG_HEIGHT);
+		}
 	}
 	context.drawImage(slices, left + filler, 0, right, TAG_HEIGHT, width - right, 0, right, TAG_HEIGHT);
 }
 
 /**
  * Draws the tag with this name (in capitals) on the canvas, which becomes as large as the picture of the tag, and returns its width. slices: tag-slices.png as an image (or anything drawImage
- * takes). pressed: the look of the chosen tag. The face has to be loaded: see loadFace.
+ * takes). pressed: the look of the chosen tag. strip: tag-plate.png as an image, the middle of the plate (without it the middle is the one column of the plate). The face has to be loaded: see
+ * loadFace.
  */
-export function drawTag(document, canvas, text, slices, pressed = false) {
+export function drawTag(document, canvas, text, slices, pressed = false, strip = null) {
 	const width = tagWidth(text);
 	canvas.width = width;
 	canvas.height = TAG_HEIGHT;
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	context.clearRect(0, 0, width, TAG_HEIGHT);
-	drawPlate(context, slices, width);
+	drawPlate(context, slices, width, strip);
 
 	const cover = coverageOf(document, text, width, pressed), cut = pressed ? CUTS.pressed : CUTS.raised;
 	const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= TAG_HEIGHT ? 0 : cover[y * width + x]);
@@ -120,8 +161,8 @@ function loadImage(document, url) {
  * focus), and the class `tagged` (the style sheet hides the button's own look and text, and the text stays for a screen reader and the keyboard). A button keeps its own look if this fails.
  * menu: the element with the buttons; each button has the name in its .name.
  */
-export async function paintTags(document, menu, slicesUrl = 'tag-slices.png') {
-	const [slices] = await Promise.all([loadImage(document, slicesUrl), loadFace(document)]);
+export async function paintTags(document, menu, slicesUrl = 'tag-slices.png', stripUrl = 'tag-plate.png') {
+	const [slices, strip] = await Promise.all([loadImage(document, slicesUrl), loadImage(document, stripUrl).catch(() => null), loadFace(document)]);
 	for (const button of menu.querySelectorAll('button')) {
 		const text = (button.querySelector('.name')?.textContent ?? '').toUpperCase();
 		let width = 0;
@@ -129,7 +170,7 @@ export async function paintTags(document, menu, slicesUrl = 'tag-slices.png') {
 			const canvas = document.createElement('canvas');
 			canvas.className = pressed ? 'tag-art pressed' : 'tag-art';
 			canvas.setAttribute('aria-hidden', 'true');
-			width = drawTag(document, canvas, text, slices, pressed);
+			width = drawTag(document, canvas, text, slices, pressed, strip);
 			button.append(canvas);
 		}
 		button.style.setProperty('--tag-w', width);

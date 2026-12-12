@@ -192,5 +192,6 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `shell/zip.js` | wasm/shell at d88329b | copied | de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc |
 | `slider-art.js` | wasm/web/slider-art.js | copied | d34086d73ced48d3dd63b3943815dd8f4330da94bb7375f86f14ed7498054820 |
 | `slider.png` | wasm/web/slider.png | copied | db2064b107e766a7e8eb564cf2eaec18bfea263be8d46f2efbd3bc72004ad7dd |
-| `tag-art.js` | wasm/web/tag-art.js | copied | d67c7e446dfeb639168674a8f86dd07313b29fddc3bbd92c5e6587b689172ae0 |
-| `tag-slices.png` | wasm/web/tag-slices.png | copied | a409dd8499ef660dc7d30d9c665b10e19322acc95c1dee73a2c17ad49a69319a |
+| `tag-art.js` | wasm/web/tag-art.js | copied | b9817e7c2ce5ccd41f2d8b00309dacf9a7dca65f016b7aa7d9ba3c5baf181fb4 |
+| `tag-plate.png` | wasm/web/tag-plate.png | copied | 17f8becbafa10ae54d1e20201bad0d7d904451b0d39f5601acc169d956ea83e9 |
+| `tag-slices.png` | wasm/web/tag-slices.png | copied | c73ceacab18bd3282c916366807794ccba5f40364d2ac698933c34aa483205c3 |

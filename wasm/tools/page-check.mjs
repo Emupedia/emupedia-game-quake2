@@ -154,6 +154,22 @@ try {
 	check(fonts.notes.length === 6 && fonts.notes.every(([text, count, white]) => count === letters(text) && white), 'every note is drawn with the game\'s white characters, one for each letter', JSON.stringify(fonts.notes.map((n) => n.slice(0, 2))));
 	check(fonts.groups.length === 3 && fonts.groups.every(([text, count, green]) => count === letters(text) && green), 'and every heading with its green ones', JSON.stringify(fonts.groups.map((n) => n.slice(0, 2))));
 	check(await chrome.evaluate("[...document.querySelectorAll('#landing .menu li.group')].every((g) => { const s = getComputedStyle(g); return s.borderBottomStyle === 'none' || parseFloat(s.borderBottomWidth) === 0 || s.borderBottomColor === 'rgba(0, 0, 0, 0)'; })"), 'no line is drawn under a heading (the game\'s menus have none)');
+	// the plate of a tag with no lettering has the metal of the game's tags and never the same twice: no repeat every 8 pixels (the middle that was cut from the game's picture had one), and the blotches
+	// thin out at the left end and thicken into the right, so that the middle has no seam with the ends
+	const plateLook = JSON.parse(await chrome.evaluate(`(async () => {
+		const tag = await import('./tag-art.js');
+		const load = (url) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
+		const [slices, strip] = await Promise.all([load('tag-slices.png'), load('tag-plate.png')]);
+		const canvas = document.createElement('canvas');
+		tag.drawTag(document, canvas, ' '.repeat(16), slices, false, strip);
+		const w = canvas.width, d = canvas.getContext('2d').getImageData(0, 0, w, 32).data;
+		const second = (x, y) => (d[(y * w + x) * 4 + 1] === 47 ? 1 : 0);
+		const density = (x0, x1) => { let n = 0, t = 0; for (let y = 3; y < 29; y++) for (let x = x0; x < x1; x++) { n += second(x, y); t++; } return n / t; };
+		let different = 0, total = 0;
+		for (let y = 3; y < 29; y++) for (let x = 40; x + 8 < w - 40; x++) { total++; if (d[(y * w + x) * 4 + 1] !== d[(y * w + x + 8) * 4 + 1]) different++; }
+		return JSON.stringify({ width: w, lag8: Number((different / total).toFixed(3)), left: Number(density(11, 19).toFixed(3)), middle: Number(density(60, w - 60).toFixed(3)), right: Number(density(w - 19, w - 11).toFixed(3)) });
+	})()`));
+	check(plateLook.lag8 > 0.03 && plateLook.left < plateLook.middle && plateLook.middle < plateLook.right, 'a plate with no lettering has the game\'s metal, never the same twice, thin at the left end and running into the right', JSON.stringify(plateLook));
 	check(fonts.box.length === 4 && fonts.box[0][0] === 'Music' && fonts.box[2][0] === 'Cinematics' && fonts.box[0][1] && fonts.box[2][1] && !fonts.box[1][1] && !fonts.box[3][1], 'the boxes say Music and Cinematics in green and what each comes to in white', JSON.stringify(fonts.box));
 	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));
 	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end
