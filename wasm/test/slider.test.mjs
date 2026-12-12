@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BAND, CHANNEL, drawSlider, GROOVE, knobAt, paintSlider, PIECE, SWEEP_MS, sliderWidth, sweepAt, TILE } from '../web/slider-art.js';
+import { BAND, BOX_GROOVES, BOX_LIGHT, CHANNEL, drawBox, drawSlider, drawSwitch, GROOVE, knobAt, paintBoxes, paintSlider, paintSwitches, PIECE, SWEEP_MS, sliderWidth, SWITCH_GROOVES, sweepAt, TILE } from '../web/slider-art.js';
 
 // a canvas whose context says what it was asked to draw
 function makeCanvas() {
@@ -144,4 +144,96 @@ test('the bar draws at the start, moves with set, sweeps with wait until the nex
 test('a bar whose pieces do not load is an error, which the page answers by keeping its plain one', async () => {
 	const document = { createElement: () => { const image = { set src(value) { queueMicrotask(() => image.onerror()); } }; return image; } };
 	await assert.rejects(paintSlider(document, makeCanvas().canvas), /slider\.png did not load/);
+});
+
+// the checkboxes of the landing page: the loading bar's pieces, no knob, the middle of the groove lit when ticked
+test('a checkbox is the two ends and one piece of groove, as large as that, with no knob', () => {
+	const { calls, canvas } = makeCanvas();
+	drawBox(canvas, 'pieces', false);
+	assert.equal(canvas.width, 3 * TILE);
+	assert.equal(canvas.height, TILE);
+	assert.equal(BOX_GROOVES, 1);
+	const images = calls.filter((c) => c[0] === 'image');
+	assert.deepEqual(images.map(([, , sx, , , , dx]) => [sx / TILE, dx / TILE]), [[PIECE.left, 0], [PIECE.groove, 1], [PIECE.right, 2]], 'the left end, the groove, the right end, and no knob');
+	assert.ok(images.every((c) => c[1] === 'pieces' && c[4] === TILE && c[5] === TILE));
+	assert.equal(calls.filter((c) => c[0] === 'fill').length, 0, 'not ticked, no light: the groove is dark');
+	assert.equal(canvas.dataset.mode, 'dark');
+});
+
+test('a ticked checkbox has the middle of its groove lit in ember, bright in the centre and fading out towards the ends, and nothing outside the groove', () => {
+	const { calls, canvas } = makeCanvas();
+	drawBox(canvas, 'pieces', true);
+	assert.equal(canvas.dataset.mode, 'lit');
+	assert.equal(calls.filter((c) => c[0] === 'image').length, 3, 'still no knob');
+	assert.deepEqual(calls.find((c) => c[0] === 'rect').slice(1), [TILE, 0, TILE, TILE], 'cut off at the groove: the ends stay dark');
+	const fills = calls.filter((c) => c[0] === 'fill');
+	assert.equal(fills.length, 3, 'the channel, the row above it and the row below it');
+	const [channel, above, below] = fills;
+	assert.deepEqual(channel.slice(1, 5), [BOX_LIGHT.from, CHANNEL.top, BOX_LIGHT.to - BOX_LIGHT.from, CHANNEL.height]);
+	assert.equal(above[2], CHANNEL.top - 1);
+	assert.equal(below[2], CHANNEL.top + CHANNEL.height);
+	assert.ok(above[6] < 1 && below[6] < 1 && channel[6] === 1, 'fainter above and below');
+	const stops = channel[5];
+	assert.equal(stops[0][1], 'rgba(232,118,28,0)');
+	assert.equal(stops.at(-1)[1], 'rgba(232,118,28,0)');
+	assert.equal(stops.find(([at]) => at === 0.5)[1], '#ffd08a', 'bright in the middle');
+	assert.ok(BOX_LIGHT.from < TILE && BOX_LIGHT.to > 2 * TILE && (BOX_LIGHT.from + BOX_LIGHT.to) / 2 === 1.5 * TILE, 'centred on the groove, and wider than it, so that the edges of the groove are not the dark ends of the light');
+});
+
+// a document whose images load, and a checkbox that can be ticked
+function boxDocument() {
+	const labels = [];
+	return {
+		labels,
+		createElement(tag) {
+			if (tag === 'img') { const image = { set src(value) { queueMicrotask(() => image.onload()); } }; return image; }
+			const { canvas } = makeCanvas();
+			canvas.setAttribute = (name, value) => { canvas[name] = value; };
+			return canvas;
+		},
+		box(checked) {
+			const classes = new Set(), box = { checked, after(c) { box.next = c; }, listeners: {}, addEventListener(type, fn) { box.listeners[type] = fn; }, closest: () => ({ classList: { add: (c) => classes.add(c) } }), classes };
+			return box;
+		}
+	};
+}
+
+test('the page\'s checkboxes get a drawn box each, class box-art, that follows them; their labels say so, for the style sheet', async () => {
+	const document = boxDocument(), ticked = document.box(true), clear = document.box(false);
+	await paintBoxes(document, [ticked, clear]);
+	assert.equal(ticked.next.className, 'box-art');
+	assert.equal(ticked.next['aria-hidden'], 'true');
+	assert.equal(ticked.next.dataset.mode, 'lit');
+	assert.equal(clear.next.dataset.mode, 'dark');
+	assert.ok(ticked.classes.has('box-ready') && clear.classes.has('box-ready'));
+	clear.checked = true;
+	clear.listeners.change();
+	assert.equal(clear.next.dataset.mode, 'lit', 'a change of the checkbox redraws the box');
+	ticked.checked = false;
+	ticked.listeners.change();
+	assert.equal(ticked.next.dataset.mode, 'dark');
+	const failing = { createElement: () => { const image = { set src(value) { queueMicrotask(() => image.onerror()); } }; return image; } };
+	await assert.rejects(paintBoxes(failing, [ticked]), /slider\.png did not load/, 'pieces that do not load leave the browser\'s own boxes');
+});
+
+test('the toggle that is kept as an example still works: four pieces, the knob at the left and the groove dark, or at the right and the groove lit', async () => {
+	const off = makeCanvas(), on = makeCanvas();
+	drawSwitch(off.canvas, 'pieces', false);
+	drawSwitch(on.canvas, 'pieces', true);
+	assert.equal(SWITCH_GROOVES, 2);
+	assert.equal(off.canvas.width, 4 * TILE);
+	assert.equal(off.canvas.dataset.mode, 'off');
+	assert.equal(off.canvas.dataset.knob, String(TILE));
+	assert.equal(off.calls.filter((c) => c[0] === 'fill').length, 0, 'no light');
+	assert.equal(on.canvas.dataset.mode, 'fill');
+	assert.equal(on.canvas.dataset.knob, String(2 * TILE));
+	assert.equal(on.calls.filter((c) => c[0] === 'fill').length, 3, 'lit up to the knob');
+	const document = boxDocument(), box = document.box(true);
+	await paintSwitches(document, [box]);
+	assert.equal(box.next.className, 'switch');
+	assert.ok(box.classes.has('switch-ready'));
+	assert.equal(box.next.dataset.knob, String(2 * TILE));
+	box.checked = false;
+	box.listeners.change();
+	assert.equal(box.next.dataset.knob, String(TILE));
 });

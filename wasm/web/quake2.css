@@ -83,12 +83,19 @@
 .landing .extra { display: flex; align-items: center; gap: calc(var(--u) * 8); margin: calc(var(--u) * 20) 0 0; cursor: pointer; color: #a59f98; text-shadow: 0 1px 0 #000; }
 .landing .extra + .extra { margin-top: calc(var(--u) * 8); }
 .landing .extra input { margin: 0; width: calc(var(--u) * 11); height: calc(var(--u) * 11); accent-color: #b8a07a; cursor: inherit; }
-/* the box is a short slider, the pieces of the loading bar (slider-art.js, drawSwitch), 4 of them as many characters wide as the font's: the knob at the left and the groove dark when it is not ticked, at the right and the
-   groove lit when it is. The browser's box stays under it (it is what the label ticks, and what the keyboard reaches) and is only not seen; where the switch cannot be drawn the box is the browser's */
+/* the box is made of the pieces of the loading bar (slider-art.js, drawBox): its two ends and a piece of groove between them, 3 pieces of 8 pictures, as high as a character of the font and a whole number of
+   the screen's pixels to a picture one, the groove dark when it is not ticked and lit in the middle when it is. The browser's box stays under it (it is what the label ticks, and what the keyboard reaches)
+   and is only not seen; where the drawn box cannot be made the box is the browser's */
+.landing .extra.box-ready { position: relative; }
+.landing .extra.box-ready input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; }
+.landing .extra canvas.box-art { flex: none; display: block; width: calc(var(--tu) * 24); height: calc(var(--tu) * 8); image-rendering: pixelated; filter: var(--lit) drop-shadow(var(--tu) var(--tu) 0 #000c); }
+.landing .extra input:focus-visible + canvas.box-art { outline: 1px solid #e8761c; outline-offset: calc(var(--tu) * 2); }
+/* NOT USED, an example with the toggle of slider-art.js (drawSwitch, paintSwitches: 4 pieces, the knob at the left when it is not ticked and at the right, the groove lit up to it, when it is):
 .landing .extra.switch-ready { position: relative; }
 .landing .extra.switch-ready input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; }
 .landing .extra canvas.switch { flex: none; display: block; width: calc(var(--tu) * 32); height: calc(var(--tu) * 8); image-rendering: pixelated; filter: var(--lit) drop-shadow(var(--tu) var(--tu) 0 #000c); }
 .landing .extra input:focus-visible + canvas.switch { outline: 1px solid #e8761c; outline-offset: calc(var(--tu) * 2); }
+*/
 .landing .extra .note { margin-left: calc(var(--u) * 6); }
 .landing.busy .extra { opacity: .55; pointer-events: none; }
 

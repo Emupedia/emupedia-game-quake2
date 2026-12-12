@@ -8,7 +8,7 @@ import { gameBytes, TOTAL_BYTES } from '../web/data.js';
 import { ENTRIES, GROUPS, noteOf, sizeLabel } from '../web/games.js';
 import { createLanding } from '../web/landing.js';
 import { groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from '../web/landing-menu.js';
-import { LETTERING, SLICES, TAG_HEIGHT, tagWidth } from '../web/tag-art.js';
+import { GAME_TAGS, LETTERING, letteringOrigin, SLICES, TAG_HEIGHT, tagWidth } from '../web/tag-art.js';
 
 // the few things of the DOM the menu uses: elements with children, a class, dataset, attributes and listeners
 function makeDocument() {
@@ -207,6 +207,18 @@ test('the game is the chosen entry at first, the pointer and the keys move the c
 	assert.deepEqual(started, ['c'], 'Enter starts the chosen entry');
 	document.press({ key: 'ArrowUp', preventDefault() {} });
 	assert.deepEqual(chosen(), ['c'], 'and while the game comes the choice stays');
+});
+
+test('a tag with one of the game\'s five names is as wide as the game\'s picture of it and has its lettering where the artists put it; any other name has the grid and the rule', () => {
+	assert.deepEqual(Object.fromEntries(Object.keys(GAME_TAGS).map((name) => [name, tagWidth(name)])), { GAME: 99, MULTIPLAYER: 215, OPTIONS: 150, VIDEO: 118, QUIT: 100 });
+	for (const [name, hand] of Object.entries(GAME_TAGS)) assert.ok(Math.abs(hand.dx) <= 1 && Math.abs(hand.dy) <= 1 && hand.width > LETTERING.x + name.length * LETTERING.step, `${name}: a pixel either way of the grid and wide enough for its letters`);
+	assert.deepEqual(letteringOrigin('GAME'), { x: LETTERING.x - 1, baseline: LETTERING.baseline + 1 }, 'GAME is a pixel left of the grid and a pixel below it');
+	assert.deepEqual(letteringOrigin('MULTIPLAYER'), { x: LETTERING.x + 1, baseline: LETTERING.baseline });
+	assert.deepEqual(letteringOrigin('OPTIONS'), { x: LETTERING.x, baseline: LETTERING.baseline }, 'OPTIONS is on the grid');
+	assert.deepEqual(letteringOrigin('MISSION PACK 1'), { x: LETTERING.x, baseline: LETTERING.baseline }, 'a name of ours is on the grid');
+	assert.equal(tagWidth('MISSION PACK 1'), Math.ceil(LETTERING.x + 14 * LETTERING.step + LETTERING.tail), 'and as wide as the rule says');
+	const pressed = letteringOrigin('GAME', true);
+	assert.ok(Math.abs(pressed.x - (LETTERING.x - 1 + LETTERING.pressedShift)) < 1e-9 && Math.abs(pressed.baseline - (LETTERING.baseline + 1 + LETTERING.pressedDrop)) < 1e-9, 'pressed, the same place and the usual shift of a pressed tag');
 });
 
 test('the tags are as wide as the game\'s own five, to within two of its pixels', () => {

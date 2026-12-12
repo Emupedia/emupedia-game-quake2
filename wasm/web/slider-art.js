@@ -79,12 +79,43 @@ export function drawSlider(canvas, pieces, look, grooves = GROOVE) {
 	return knob;
 }
 
-/** The pieces of groove of a switch: the knob has the first piece to rest on, or the second, and the two ends round them. */
+/** The pieces of groove of a checkbox: one, between the two ends. */
+export const BOX_GROOVES = 1;
+/** Where the light of a ticked box is centred on and how wide it is, in the picture's pixels: it is cut off at the groove, so that the ends stay dark and the light fades out towards them. */
+export const BOX_LIGHT = { from: TILE / 2, to: TILE * 2.5 };
+
+/**
+ * A checkbox in the look of the loading bar: its left end, one piece of groove and its right end (3 pieces of 8 pictures, the canvas becomes as large as that), the groove dark when the box is not
+ * ticked and its middle lit in ember, bright in the centre and fading out towards the ends, as the light of a wait is, when it is. `on` is whether it is ticked.
+ */
+export function drawBox(canvas, pieces, on) {
+	canvas.width = sliderWidth(BOX_GROOVES);
+	canvas.height = TILE;
+	const context = canvas.getContext('2d');
+	const piece = (which, x) => context.drawImage(pieces, which * TILE, 0, TILE, TILE, x, 0, TILE, TILE);
+	context.clearRect(0, 0, canvas.width, TILE);
+	piece(PIECE.left, 0);
+	piece(PIECE.groove, TILE);
+	piece(PIECE.right, TILE * 2);
+	if (on) {
+		context.save();
+		context.beginPath();
+		context.rect(TILE, 0, BOX_GROOVES * TILE, TILE);
+		context.clip();
+		light(context, BOX_LIGHT.from, BOX_LIGHT.to, BAND_STOPS);
+		context.restore();
+	}
+	if (canvas.dataset) canvas.dataset.mode = on ? 'lit' : 'dark';           // (what is drawn, for whoever looks: the page check follows it)
+	return canvas.width;
+}
+
+/** The pieces of groove of the toggle of drawSwitch: the knob has the first piece to rest on, or the second, and the two ends round them. */
 export const SWITCH_GROOVES = 2;
 
 /**
- * A checkbox as the slider of the game's menus: the same ends, groove and knob as the loading bar, short, with the knob at its left and the groove dark when the box is not ticked, and at its
- * right, with the groove lit in ember up to it as the bar is lit, when it is. The canvas becomes as large as its picture (4 pieces of 8 pictures).
+ * NOT USED BY THE PAGE, kept as an example: a checkbox as a toggle, the same ends, groove and knob as the loading bar, short, with the knob at its left and the groove dark when the box is not
+ * ticked, and at its right, with the groove lit in ember up to it as the bar is lit, when it is. The canvas becomes as large as its picture (4 pieces of 8 pictures). The page's boxes are
+ * drawn by drawBox (no knob, the middle of the groove lit); paintSwitches below puts these on a page, and quake2.css has the rules for them in a comment.
  */
 export function drawSwitch(canvas, pieces, on) {
 	return drawSlider(canvas, pieces, on ? 1 : 'off', SWITCH_GROOVES);
@@ -100,9 +131,27 @@ function loadPieces(document, url) {
 }
 
 /**
- * Gives each checkbox of the list a switch drawn after it (a canvas, class `switch`) and the class `switch-ready` on its label; the style sheet then hides the box itself (it stays, for the
- * keyboard and a screen reader, and a click on the label or the switch still ticks it) and shows the switch. The switch follows the box: a change of it redraws. Rejects if slider.png does not
- * load: the boxes stay as the browser draws them then.
+ * Gives each checkbox of the list a box drawn after it (a canvas, class `box-art`, drawn by drawBox) and the class `box-ready` on its label; the style sheet then hides the browser's box itself
+ * (it stays, for the keyboard and a screen reader, and a click on the label or on the drawn box still ticks it) and shows the drawn one. The drawn box follows the checkbox: a change of it
+ * redraws. Rejects if slider.png does not load: the checkboxes stay as the browser draws them then.
+ */
+export async function paintBoxes(document, boxes, url = 'slider.png') {
+	const pieces = await loadPieces(document, url);
+	for (const box of boxes) {
+		const canvas = document.createElement('canvas');
+		canvas.className = 'box-art';
+		canvas.setAttribute('aria-hidden', 'true');
+		const draw = () => drawBox(canvas, pieces, box.checked);
+		draw();
+		box.after(canvas);
+		box.addEventListener('change', draw);
+		box.closest('label')?.classList.add('box-ready');
+	}
+}
+
+/**
+ * NOT USED BY THE PAGE, kept as an example (see drawSwitch): gives each checkbox of the list a toggle drawn after it (a canvas, class `switch`) and the class `switch-ready` on its label, as
+ * paintBoxes does with the boxes. Rejects if slider.png does not load.
  */
 export async function paintSwitches(document, boxes, url = 'slider.png') {
 	const pieces = await loadPieces(document, url);

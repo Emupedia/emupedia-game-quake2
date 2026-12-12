@@ -12,6 +12,20 @@ export const TAG_HEIGHT = 32;
 export const SLICES = { left: 11, filler: 8, right: 11 };
 /** The lettering: the size of the font, the distance between the left sides of two letters (the face is monospaced), where the first letter and the baseline are, and the plate after the last letter. */
 export const LETTERING = { size: 26.5, step: 16.6, x: 20.1, baseline: 22.7, tail: 12.9, pressedShift: -0.4, pressedDrop: 1.2 };
+/**
+ * The game's own five tags. Its artists set the lettering of each by hand and cut each plate to its own width: laid over the pictures, Courier New Bold at the size and step above falls on every letter
+ * of a tag alike (the pitch does not drift and no letter is out of line with the others), but the first letter of GAME is a pixel left of and a pixel below the page's grid, MULTIPLAYER's and VIDEO's a pixel
+ * right of it, QUIT's a pixel left of it, and OPTIONS' on it (the same in the pictures of the tags pressed), and the plates are 99, 215, 150, 118 and 100 wide where the page's rule gives 100, 216, 150, 116 and
+ * 100. So a tag with one of these names is drawn as the game's picture of it is: dx and dy are where its lettering starts, in pixels from the grid's, and width is the width of the plate.
+ * (Any other name has the grid and the rule, as there is nothing of the game's to follow.)
+ */
+export const GAME_TAGS = {
+	GAME: { dx: -1, dy: 1, width: 99 },
+	MULTIPLAYER: { dx: 1, dy: 0, width: 215 },
+	OPTIONS: { dx: 0, dy: 0, width: 150 },
+	VIDEO: { dx: 1, dy: 0, width: 118 },
+	QUIT: { dx: -1, dy: 0, width: 100 }
+};
 /** The height of a capital H in Courier New Bold for each unit of its size; another face is set to the same height (Courier Prime Bold's capitals are taller). */
 const CAP_RATIO = 0.58;
 /**
@@ -39,7 +53,7 @@ export const CUTS = {
 
 /** The width of the picture of a tag with this name, in the picture's own pixels. */
 export function tagWidth(text) {
-	return Math.ceil(LETTERING.x + text.length * LETTERING.step + LETTERING.tail);
+	return GAME_TAGS[text]?.width ?? Math.ceil(LETTERING.x + text.length * LETTERING.step + LETTERING.tail);
 }
 
 const clamp = (value) => (value < 0 ? 0 : value > 255 ? 255 : value);
@@ -52,6 +66,12 @@ function sizeOfFace(context) {
 	return cap > 0.3 && cap < 1 ? LETTERING.size * CAP_RATIO / cap : LETTERING.size;
 }
 
+/** Where the first letter of a tag with this name is set: the left of its first letter and the baseline, in the picture's own pixels (the grid, or where the game's artists put it: GAME_TAGS). */
+export function letteringOrigin(text, pressed = false) {
+	const hand = GAME_TAGS[text] ?? { dx: 0, dy: 0 };
+	return { x: LETTERING.x + hand.dx + (pressed ? LETTERING.pressedShift : 0), baseline: LETTERING.baseline + hand.dy + (pressed ? LETTERING.pressedDrop : 0) };
+}
+
 /** How much of each pixel the letters cover (0 to 1), at the size of the tag. */
 export function coverageOf(document, text, width, pressed) {
 	const canvas = document.createElement('canvas');
@@ -61,7 +81,7 @@ export function coverageOf(document, text, width, pressed) {
 	context.font = `700 ${sizeOfFace(context)}px ${FONT_FAMILY}`;
 	context.textBaseline = 'alphabetic';
 	context.fillStyle = '#fff';
-	const baseline = LETTERING.baseline + (pressed ? LETTERING.pressedDrop : 0), start = LETTERING.x + (pressed ? LETTERING.pressedShift : 0);
+	const { x: start, baseline } = letteringOrigin(text, pressed);
 	[...text].forEach((letter, index) => context.fillText(letter, start + index * LETTERING.step, baseline));
 	const bytes = context.getImageData(0, 0, width, TAG_HEIGHT).data, coverage = new Float32Array(width * TAG_HEIGHT);
 	for (let i = 0; i < coverage.length; i++) coverage[i] = bytes[i * 4 + 3] / 255;
