@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LETTERING, sizeTags, tagWidth } from '../web/tag-art.js';
+import { TAG_WIDTHS } from '../web/tag-widths.js';
 
 const web = fileURLToPath(new URL('../web/', import.meta.url));
 const css = fs.readFileSync(`${web}quake2.css`, 'utf8');
@@ -24,14 +25,15 @@ test('sizeTags gives each button the width of its tag, and the class of a plate,
 		const classes = new Set(), values = {};
 		return { classes, values, querySelector: (selector) => (selector === '.name' ? { textContent: name } : null), classList: { add: (c) => classes.add(c) }, style: { setProperty: (key, value) => { values[key] = value; } } };
 	};
-	const buttons = ['Game', 'Mission Pack 1', 'Capture the Flag', 'Quit'].map(make);
+	const buttons = ['Quake II', 'Mission Pack 1', 'Capture the Flag', 'Quit'].map(make);
 	sizeTags({ querySelectorAll: () => buttons });
-	assert.deepEqual(buttons.map((b) => b.values['--tag-w']), ['GAME', 'MISSION PACK 1', 'CAPTURE THE FLAG', 'QUIT'].map(tagWidth), 'the width is the tag\'s (the game\'s own five by hand, the rest by the rule), for the name in capitals');
+	assert.deepEqual(buttons.map((b) => b.values['--tag-w']), ['QUAKE II', 'MISSION PACK 1', 'CAPTURE THE FLAG', 'QUIT'].map(tagWidth), 'the width is the tag\'s (that of its pictures, or by the rule for a name that has none), for the name in capitals');
 	assert.ok(buttons.every((b) => b.classes.has('plate')));
-	assert.equal(buttons[0].values['--tag-w'], 99, 'the game\'s own tag for GAME is 99 wide');
+	assert.equal(buttons[0].values['--tag-w'], TAG_WIDTHS['QUAKE II'], 'the width of the pictures of Quake II');
+	assert.equal(buttons[3].values['--tag-w'], Math.ceil(LETTERING.x + 4 * LETTERING.step + LETTERING.tail), 'a name that has no pictures is as wide as the rule says');
 });
 
-test('the plate of a tag is as wide as its tag and as high, and its name is set as tag-art.js sets it', () => {
+test('the plate of a tag is as wide as its tag and as high, and its name is set as the pictures have it (LETTERING of tag-art.js)', () => {
 	const button = rule('.landing .menu button');
 	assert.match(button, /width: calc\(var\(--tag-w, \d+\) \* var\(--u\)\)/, 'as wide as --tag-w pictures');
 	assert.match(button, /height: calc\(var\(--u\) \* 32\)/, 'as high as a tag');

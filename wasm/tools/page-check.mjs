@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cinematicsBytes, MUSIC, musicBytes } from '../web/data.js';
+import { tagFile } from '../web/tag-art.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -271,18 +272,19 @@ try {
 	check(entries.map((e) => e.hot).join('').toUpperCase() === 'QTGDCA', 'each has a letter for its hotkey', entries.map((e) => e.hot).join(''));
 		// the entries are the dog tags of the game's menu (tag-art.js): two pictures each, as large as the game's own are (32 high), in the proportions of the button; the first is the chosen one, pressed
 		// in, with the game's ring turning beside it; and the plaque and the ring are pictures that came
-		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 30000, 'the tags drawn');
+		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 30000, 'the tags there');
 		const tags = await json(`[...document.querySelectorAll('#landing .menu button.tagged')].map((b) => {
-			const [raised, pressed] = [...b.querySelectorAll('canvas.tag-art')], box = b.getBoundingClientRect(), bright = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 110) n++; return n; };
-			return { name: b.querySelector('.name').textContent, sizes: [[raised.width, raised.height], [pressed.width, pressed.height]], ratio: (box.width / box.height) / (raised.width / raised.height), lit: [bright(raised), bright(pressed)], sel: b.classList.contains('sel'), shown: getComputedStyle(pressed).visibility };
+			const [raised, pressed] = [...b.querySelectorAll('img.tag-art')], box = b.getBoundingClientRect(), bright = (img) => { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 110) n++; return n; };
+			return { name: b.querySelector('.name').textContent, sources: [raised.getAttribute('src'), pressed.getAttribute('src')], sizes: [[raised.naturalWidth, raised.naturalHeight], [pressed.naturalWidth, pressed.naturalHeight]], ratio: (box.width / box.height) / (raised.naturalWidth / raised.naturalHeight), lit: [bright(raised), bright(pressed)], sel: b.classList.contains('sel'), shown: getComputedStyle(pressed).visibility, ours: [raised, pressed].every((img) => img.complete && img.getAttribute('aria-hidden') === 'true' && getComputedStyle(img).pointerEvents === 'none') };
 		})`);
+		check(tags.every((t) => t.sources.join() === [`tags/${tagFile(t.name.toUpperCase())}.png`, `tags/${tagFile(t.name.toUpperCase())}-pressed.png`].join() && t.ours), 'each tag is the pair of pictures that is named after it, hidden from a screen reader (the name stays), and they take no part in what the pointer does', JSON.stringify(tags.map((t) => [t.name, ...t.sources])));
 		check(tags.every((t) => t.sizes[0].join() === t.sizes[1].join() && t.sizes[0][1] === 32 && t.sizes[0][0] >= 90 && Math.abs(t.ratio - 1) < 0.02), 'every tag is two pictures of the size of the game\'s own, shown in their proportions', JSON.stringify(tags.map((t) => [t.name, t.sizes[0].join('x'), +t.ratio.toFixed(3)])));
 		check(tags.every((t) => t.lit[0] > 20 && t.lit[1] > 20), 'the names are cut into the plates, lit along their edges', JSON.stringify(tags.map((t) => [t.name, ...t.lit])));
 		check(tags.map((t) => t.sel).join() === 'true,false,false,false,false,false' && tags[0].shown === 'visible' && tags.slice(1).every((t) => t.shown === 'hidden'), 'the game is the chosen entry, pressed in', JSON.stringify(tags.map((t) => [t.sel, t.shown])));
 		const art = await json("({ plaque: (() => { const i = document.querySelector('#landing .plaque img'); return [i.naturalWidth, i.naturalHeight]; })(), cursor: getComputedStyle(document.querySelector('#landing .menu li:has(button.sel)'), '::before').animationName, cursorOthers: [...document.querySelectorAll('#landing .menu li:not(:has(button.sel))')].every((li) => getComputedStyle(li, '::before').opacity === '0') })");
 		check(art.plaque.join('x') === '38x166' && art.cursor === 'cursor-turn' && art.cursorOthers, 'the plaque is there and the ring turns beside the chosen entry only', JSON.stringify(art));
 		// as in the game's menu: the plaque starts 13 pictures above the first tag, the logo of id is 5 under it, and the pictures are as light as the game shows them (its gamma, #q2-gamma)
-		const layout = await json("(() => { const p = document.querySelector('#landing .plaque img:not(.id)').getBoundingClientRect(), id = document.querySelector('#landing .plaque img.id'), i = id.getBoundingClientRect(), t = document.querySelector('#landing .menu button[data-id=quake2]'), u = p.height / 166; return { above: +((t.getBoundingClientRect().top - p.top) / u).toFixed(1), gap: +((i.top - p.bottom) / u).toFixed(1), id: [id.naturalWidth, id.naturalHeight], lit: getComputedStyle(t.querySelector('canvas')).filter, defined: !!document.getElementById('q2-gamma') }; })()");
+		const layout = await json("(() => { const p = document.querySelector('#landing .plaque img:not(.id)').getBoundingClientRect(), id = document.querySelector('#landing .plaque img.id'), i = id.getBoundingClientRect(), t = document.querySelector('#landing .menu button[data-id=quake2]'), u = p.height / 166; return { above: +((t.getBoundingClientRect().top - p.top) / u).toFixed(1), gap: +((i.top - p.bottom) / u).toFixed(1), id: [id.naturalWidth, id.naturalHeight], lit: getComputedStyle(t.querySelector('img.tag-art')).filter, defined: !!document.getElementById('q2-gamma') }; })()");
 		check(Math.abs(layout.above - 13) <= 1.5 && Math.abs(layout.gap - 5) <= 1 && layout.id.join('x') === '36x42', 'the plaque starts 13 pictures above the first tag and the logo of id is 5 under it, as in the game\'s menu', JSON.stringify(layout));
 		check(layout.defined && /q2-gamma/.test(layout.lit), 'the pictures of the menu are as light as the game shows them', layout.lit);
 		await chrome.evaluate("document.querySelector('#landing .menu button[data-id=ctf]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))");
@@ -321,7 +323,7 @@ try {
 	})()`;
 	const withPictures = JSON.parse(await chrome.evaluate(shapeOfLanding));
 	await chrome.send('Network.enable');
-	await chrome.send('Network.setBlockedURLs', { urls: ['*tag-slices.png', '*conchars.png', '*slider.png', '*cursor.png', '*plaque.png', '*idlogo.png'] });
+	await chrome.send('Network.setBlockedURLs', { urls: ['*/tags/*', '*conchars.png', '*slider.png', '*cursor.png', '*plaque.png', '*idlogo.png'] });
 	await chrome.navigate(landingUrl);
 	await chrome.waitFor("document.querySelectorAll('#landing .menu button.plate').length === 6 && document.querySelectorAll('#landing .menu .note .bm i').length > 20", 60000, 'the landing page without its pictures');
 	await chrome.waitFor("[...document.querySelectorAll('#landing .plaque img')].every((i) => i.complete)", 30000, 'the blocked pictures to have failed');
@@ -332,91 +334,7 @@ try {
 	check(Object.keys(withPictures).length >= 24 && moved.length === 0, 'and every part of it is where it is when the pictures have come, to a pixel', moved.map((k) => `${k}: ${withPictures[k]} then ${plainShape[k]}`).join('; '));
 	await chrome.navigate(landingUrl);
 	await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6 && document.documentElement.classList.contains('bitmap-ready')", 60000, 'the landing page with its pictures again');
-	// the plates of tags with no lettering have the metal of the game's tags, one blotchy metal over the caps and the middle: nothing that comes back along the plate (the middle that was cut from the
-	// game's picture came back every 8 pixels, and the game's own plates come back by no more than 0.012 at any distance), no seam where the caps join the middle (the pixels next to each other differ as
-	// often there as elsewhere on the plate), and the blotches thin out at the left end and thicken into the right
-	const plateLook = JSON.parse(await chrome.evaluate(`(async () => {
-		const tag = await import('./tag-art.js');
-		const slices = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = 'tag-slices.png'; });
-		let worst = { prominence: -1 }, join = 0, joins = 0, rest = 0, rests = 0, plates = 0, lag8 = 0, left = 0, middle = 0, right = 0;
-		for (let n = 8; n <= 30; n++) {
-			const canvas = document.createElement('canvas');
-			tag.drawTag(document, canvas, ' '.repeat(n), slices, false);
-			const w = canvas.width, d = canvas.getContext('2d').getImageData(0, 0, w, 32).data;
-			const field = new Int8Array(w * 32);
-			for (let y = 0; y < 32; y++) for (let x = 0; x < w; x++) { const g = d[(y * w + x) * 4 + 1]; field[y * w + x] = g === 43 ? 0 : g === 47 ? 1 : g === 39 ? 2 : -1; }
-			const alike = (lag) => { let same = 0, total = 0; for (let y = 3; y < 29; y++) for (let x = 0; x + lag < w; x++) { total++; if (field[y * w + x] === field[y * w + x + lag]) same++; } return same / total; };
-			const curve = [];
-			for (let lag = 6; lag <= w - 60; lag++) curve[lag] = alike(lag);
-			for (let lag = 9; lag <= w - 63; lag++) {
-				const prominence = curve[lag] - Math.max(...[-3, -2, -1, 1, 2, 3].map((o) => curve[lag + o]));
-				if (prominence > worst.prominence) worst = { n, lag, prominence: Number(prominence.toFixed(3)), alike: Number(curve[lag].toFixed(3)) };
-			}
-			const change = (x) => { let diff = 0, count = 0; for (let y = 3; y < 29; y++) { const a = field[y * w + x], b = field[y * w + x + 1]; if (a < 0 || b < 0) continue; count++; if (a !== b) diff++; } return count > 8 ? diff / count : NaN; };
-			for (const x of [9, 10, 11, w - 13, w - 12, w - 11]) { const c = change(x); if (!Number.isNaN(c)) { join += c; joins++; } }
-			for (let x = 16; x < w - 18; x++) { const c = change(x); if (!Number.isNaN(c)) { rest += c; rests++; } }
-			const density = (x0, x1) => { let k = 0, t = 0; for (let y = 3; y < 29; y++) for (let x = x0; x < x1; x++) { k += field[y * w + x] === 1 ? 1 : 0; t++; } return k / t; };
-			if (n === 16) { lag8 = 1 - curve[8]; left = density(11, 19); middle = density(60, w - 60); right = density(w - 19, w - 11); }
-			plates++;
-		}
-		return JSON.stringify({ plates, worst, seam: Number((join / joins / (rest / rests)).toFixed(2)), lag8: Number(lag8.toFixed(3)), left: Number(left.toFixed(3)), middle: Number(middle.toFixed(3)), right: Number(right.toFixed(3)) });
-	})()`));
-	check(plateLook.plates === 23 && plateLook.worst.prominence < 0.03, 'the plates of tags with no lettering have nothing that comes back along them, at any distance', JSON.stringify(plateLook.worst));
-	check(plateLook.seam < 1.35, 'and no seam where the ends join the middle (the greys next to each other differ as often there as elsewhere)', `${plateLook.seam} times as often`);
-	check(plateLook.lag8 > 0.03 && plateLook.left < plateLook.middle && plateLook.middle < plateLook.right, 'the metal is thin at the left end and runs into the right, as the game\'s tags do', JSON.stringify({ lag8: plateLook.lag8, left: plateLook.left, middle: plateLook.middle, right: plateLook.right }));
-	// the lettering is lit and shadowed as the game's is (tools/fit-tag-look.mjs fits it to the game's pictures): the lit sides of the letters go up towards white, a few of them (the game's go to 203 on a
-	// raised tag and 219 on a pressed one; a cut that is the same all along an edge stops at 150), and the plate is in the letters' shadow for 3 pixels from them, getting lighter the further it is
-	// (below a raised letter the game's plate is 28, 31 and 38 at 1, 2 and 3 pixels, and 46 from 6 pixels on)
-	const lettering = JSON.parse(await chrome.evaluate(`(async () => {
-		const tag = await import('./tag-art.js');
-		await tag.loadFace(document);
-		const slices = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = 'tag-slices.png'; });
-		const out = {};
-		for (const pressed of [false, true]) {
-			const greys = [], below = {};
-			for (const text of ['GAME', 'MULTIPLAYER', 'OPTIONS', 'VIDEO', 'QUIT']) {
-				const canvas = document.createElement('canvas');
-				tag.drawTag(document, canvas, text, slices, pressed);
-				const w = canvas.width, d = canvas.getContext('2d').getImageData(0, 0, w, 32).data, cover = tag.coverageOf(document, text, w, pressed);
-				const grey = (x, y) => { const i = (y * w + x) * 4; return (d[i] + d[i + 1] + d[i + 2]) / 3; };
-				const glyph = (x, y) => x >= 0 && y >= 0 && x < w && y < 32 && cover[y * w + x] > 0.5;
-				for (let y = 3; y < 29; y++) for (let x = 19; x < w - 8; x++) if (d[(y * w + x) * 4 + 3] === 255) greys.push(grey(x, y));
-				// the pixels with a letter k pixels straight above them (raised) or straight below them (pressed), and none nearer: the shadow's side
-				const step = pressed ? 1 : -1;
-				for (let y = 4; y < 28; y++) for (let x = 20; x < w - 8; x++) {
-					if (glyph(x, y)) continue;
-					for (let k = 1; k <= 7; k++) { if (glyph(x, y + step * k)) { if (k <= 6 && d[(y * w + x) * 4 + 3] === 255) (below[k] ??= []).push(grey(x, y)); break; } }
-				}
-			}
-			greys.sort((a, b) => a - b);
-			const share = (f) => greys.filter(f).length / greys.length * 100, mean = (a) => (a ? a.reduce((s, v) => s + v, 0) / a.length : NaN);
-			out[pressed ? 'pressed' : 'raised'] = { top: Math.round(greys[greys.length - 1]), p999: Math.round(greys[Math.floor(greys.length * 0.999)]), over160: Number(share((g) => g > 160).toFixed(2)), under18: Number(share((g) => g < 18).toFixed(2)), edge: [1, 2, 3, 4, 6].map((k) => Number(mean(below[k]).toFixed(1))) };
-		}
-		return JSON.stringify(out);
-	})()`));
-	check(lettering.raised.p999 >= 175 && lettering.raised.top >= 190 && lettering.pressed.p999 >= 180 && lettering.pressed.top >= 200 && lettering.raised.over160 > 0.3 && lettering.raised.over160 < 2 && lettering.pressed.over160 > 0.5 && lettering.pressed.over160 < 3, 'the lit sides of the letters go up towards white, as the game\'s do, and only a few of them', JSON.stringify([lettering.raised.top, lettering.raised.p999, lettering.raised.over160, lettering.pressed.top, lettering.pressed.p999, lettering.pressed.over160]));
-	check(lettering.raised.under18 > 3.5 && lettering.raised.under18 < 8 && lettering.pressed.under18 > 3 && lettering.pressed.under18 < 8, 'and the shadows go down to near black in a few pixels, as the game\'s do', JSON.stringify([lettering.raised.under18, lettering.pressed.under18]));
-	// the game's five names have their lettering where the game's artists put it: with the table of GAME_TAGS on and off, the first covered pixel of each tag moves by its dx and dy, raised and pressed
-	// alike, and the plate is as wide as the game's picture of it
-	const handPlaced = JSON.parse(await chrome.evaluate(`(async () => {
-		const tag = await import('./tag-art.js');
-		await tag.loadFace(document);
-		const first = (text, pressed) => { const w = tag.tagWidth(text), c = tag.coverageOf(document, text, w, pressed); let x0 = 1e9, y0 = 1e9; for (let y = 0; y < 32; y++) for (let x = 0; x < w; x++) if (c[y * w + x] > 0.5) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); } return [x0, y0]; };
-		const out = {};
-		for (const name of Object.keys(tag.GAME_TAGS)) {
-			const hand = { ...tag.GAME_TAGS[name] }, on = first(name, false), onPressed = first(name, true);
-			tag.GAME_TAGS[name].dx = 0; tag.GAME_TAGS[name].dy = 0;
-			const off = first(name, false), offPressed = first(name, true);
-			Object.assign(tag.GAME_TAGS[name], hand);
-			out[name] = { moved: [on[0] - off[0], on[1] - off[1]], movedPressed: [onPressed[0] - offPressed[0], onPressed[1] - offPressed[1]], want: [hand.dx, hand.dy], width: tag.tagWidth(name) };
-		}
-		return JSON.stringify(out);
-	})()`));
-	const widths = JSON.stringify(Object.fromEntries(Object.entries(handPlaced).map(([n, p]) => [n, p.width])));
-	check(Object.values(handPlaced).every((p) => p.moved.join() === p.want.join() && p.movedPressed.join() === p.want.join()) && Object.values(handPlaced).some((p) => p.want.join() !== '0,0'), 'the game\'s five names have their lettering where the game\'s artists put it, a pixel either way of the page\'s grid, in both states', JSON.stringify(Object.fromEntries(Object.entries(handPlaced).map(([n, p]) => [n, p.moved]))));
-	check(widths === JSON.stringify({ GAME: 99, MULTIPLAYER: 215, OPTIONS: 150, VIDEO: 118, QUIT: 100 }), 'and their plates are as wide as the game\'s pictures of them', widths);
-	const edge = lettering.raised.edge;
-	check(edge[0] < 30 && edge[0] < edge[1] && edge[1] < edge[2] && edge[2] <= 43 && edge[3] <= 44.5, 'the plate is in the shadow of a raised letter, darker than the plain plate (about 46) for 3 or 4 pixels below it and the lighter the further, as the game\'s is', `${edge.join(' ')} (1, 2, 3, 4 and 6 pixels under a letter)`);
+		// (the plate of a tag, the lights and shadows of its lettering and the widths of the tags are looked at on the pictures themselves, in wasm/test/tag-sprites.test.mjs: they need no browser)
 	check(fonts.box.length === 4 && fonts.box[0][0] === 'Music' && fonts.box[2][0] === 'Cinematics' && fonts.box[0][1] && fonts.box[2][1] && !fonts.box[1][1] && !fonts.box[3][1], 'the boxes say Music and Cinematics in green and what each comes to in white', JSON.stringify(fonts.box));
 	check(fonts.glyph[0] === 'pixelated' && fonts.glyph[1] === fonts.glyph[2] && fonts.glyph[1] >= 16 && Number.isInteger(fonts.glyph[1] / 8), 'a character is as many whole screen pixels as 8 of the font\'s', JSON.stringify(fonts.glyph));
 	// the loading bar is the slider of the game's menus (slider-art.js): drawn at its start, 38 pieces of 8 pictures wide, with the knob at the end of the left end

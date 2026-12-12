@@ -34,7 +34,8 @@
 #loader .status.error .bm { filter: hue-rotate(-125deg) saturate(2.4) brightness(1.3) drop-shadow(var(--tu) var(--tu) 0 #000c); }
 
 /* ---- the landing page ---- */
-/* the lettering of the tags is Courier New Bold, as the game's artists set it (tag-art.js draws it); a computer without it gets Courier Prime (fonts/CourierPrime-OFL.txt), a free face like it */
+/* the lettering of the tags is Courier New Bold, as the game's artists set it (tools/make-tags.mjs cuts it into the pictures of the tags); the plate that a button is before its pictures have come (below) sets the name
+   in it, and a computer without it gets Courier Prime (fonts/CourierPrime-OFL.txt), a free face like it */
 @font-face { font-family: "Quake Tag"; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), url("fonts/CourierPrime-Regular.ttf") format("truetype"); font-weight: 700; font-display: swap; }
 .direct #landing { display: none; }
 #landing[hidden] { display: none; }
@@ -67,8 +68,8 @@
 	border-bottom: 1px solid transparent; text-shadow: 0 1px 0 #000; }   /* (no rule under a heading, as the game's menus have none; the transparent line keeps its height) */
 .landing .menu li.group:first-child { margin-top: 0; }
 
-/* before the tag is drawn (or if it cannot be): a plate of the tag's own size (--tag-w, which sizeTags in tag-art.js gives at once) and colour (the lit grey of its metal, 106), with its hole and its rims,
-   and the name set as tag-art.js sets it (LETTERING: the face at 26.5 pictures, 16.6 from the left of one letter to the left of the next, the first 20.1 from the left of the plate, the baseline 22.7 down;
+/* before the pictures of the tag have come (or if they do not): a plate of the tag's own size (--tag-w, which sizeTags in tag-art.js gives at once) and colour (the lit grey of its metal, 106), with its hole and its rims,
+   and the name set as the pictures have it (LETTERING in tag-art.js: the face at 26.5 pictures, 16.6 from the left of one letter to the left of the next, the first 20.1 from the left of the plate;
    Courier New's letters are 15.9 wide, so the 0.7 more is the letter-spacing) a little lighter than the plate, lit above and in shadow below and right as the cut letters are */
 .landing .menu button { position: relative; display: block; width: calc(var(--tag-w, 100) * var(--u)); height: calc(var(--u) * 32); padding: 0; border: 0; border-radius: calc(var(--u) * 13); overflow: hidden;
 	background: radial-gradient(circle at calc(var(--u) * 6.7) 50%, #151313 0, #151313 calc(var(--u) * 2.5), #8f8987 calc(var(--u) * 3), #8f8987 calc(var(--u) * 3.4), transparent calc(var(--u) * 3.7)), #6a6666;
@@ -80,10 +81,11 @@
 .landing.busy .menu button:disabled { cursor: progress; }
 .landing .menu button:focus-visible { outline: none; }
 
-/* the tag as tag-art.js draws it: two pictures of its own size, one over the other, the second (pressed in) shown for the chosen entry; the name stays for a screen reader */
+/* the tag as tag-art.js shows it: two pictures of its own size (tags/<name>.png), one over the other, the second (pressed in) shown for the chosen entry, smoothed as the game smooths its pictures when
+   they are shown larger; the pictures take no part in what the pointer does; the name stays for a screen reader */
 .landing .menu button.tagged { border-radius: 0; overflow: visible; background: none; box-shadow: none; text-shadow: none; font-size: 0; color: transparent; }
 .landing .menu button.tagged .name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.landing .menu .tag-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; filter: var(--lit); }
+.landing .menu .tag-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; filter: var(--lit); pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .landing .menu .tag-art.pressed { visibility: hidden; }
 .landing .menu button.sel .tag-art.pressed { visibility: visible; }
 .landing .menu button:active:not(:disabled) .tag-art { filter: var(--lit) brightness(.88); }
