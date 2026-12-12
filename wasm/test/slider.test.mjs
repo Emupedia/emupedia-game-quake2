@@ -3,8 +3,11 @@
 //   node --test wasm/test/*.test.mjs
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
-import { BAND, BOX_GROOVES, BOX_LIGHT, CHANNEL, drawBox, drawSlider, drawSwitch, GROOVE, knobAt, paintBoxes, paintSlider, paintSwitches, PIECE, SWEEP_MS, sliderWidth, SWITCH_GROOVES, sweepAt, TILE } from '../web/slider-art.js';
+import { fileURLToPath } from 'node:url';
+import { decodePng } from '../tools/make-menu-art.mjs';
+import { BAND, BOX, boxPixel, CHANNEL, drawBox, drawSlider, drawSwitch, GROOVE, knobAt, paintBoxes, paintSlider, paintSwitches, PIECE, SWEEP_MS, sliderWidth, SWITCH_GROOVES, sweepAt, TILE } from '../web/slider-art.js';
 
 // a canvas whose context says what it was asked to draw
 function makeCanvas() {
@@ -14,6 +17,7 @@ function makeCanvas() {
 		drawImage: (...args) => calls.push(['image', ...args]),
 		fillRect: (...args) => calls.push(['fill', ...args, context.fillStyle?.stops ?? null, context.globalAlpha]),
 		createLinearGradient: (...args) => ({ args, stops: [], addColorStop(at, color) { this.stops.push([at, color]); } }),
+		createRadialGradient: (...args) => { calls.push(['gradient', ...args]); return { args, stops: [], addColorStop(at, color) { this.stops.push([at, color]); } }; },
 		globalAlpha: 1
 	};
 	return { calls, canvas: { dataset: {}, getContext: () => context } };
@@ -146,45 +150,65 @@ test('a bar whose pieces do not load is an error, which the page answers by keep
 	await assert.rejects(paintSlider(document, makeCanvas().canvas), /slider\.png did not load/);
 });
 
-// the checkboxes of the landing page: the loading bar's pieces, no knob, the middle of the groove lit when ticked
-test('a checkbox is the two ends and one piece of groove, as large as that, with no knob', () => {
-	const { calls, canvas } = makeCanvas();
-	drawBox(canvas, 'pieces', false);
-	assert.equal(canvas.width, 3 * TILE);
-	assert.equal(canvas.height, TILE);
-	assert.equal(BOX_GROOVES, 1);
-	const images = calls.filter((c) => c[0] === 'image');
-	assert.deepEqual(images.map(([, , sx, , , , dx]) => [sx / TILE, dx / TILE]), [[PIECE.left, 0], [PIECE.groove, 1], [PIECE.right, 2]], 'the left end, the groove, the right end, and no knob');
-	assert.ok(images.every((c) => c[1] === 'pieces' && c[4] === TILE && c[5] === TILE));
-	assert.equal(calls.filter((c) => c[0] === 'fill').length, 0, 'not ticked, no light: the groove is dark');
-	assert.equal(canvas.dataset.mode, 'dark');
+// the checkboxes of the landing page: squares with the loading bar's frame round a well that is lit when ticked
+const css = ([r, g, b]) => `rgb(${r},${g},${b})`;
+
+test('the frame of a box is the colours of the groove piece of slider.png, row for row, and its well the colour of the channel', () => {
+	const sheet = decodePng(fs.readFileSync(fileURLToPath(new URL('../web/slider.png', import.meta.url))));
+	const groove = (row) => css([...sheet.rgba.subarray((row * sheet.width + PIECE.groove * TILE) * 4, (row * sheet.width + PIECE.groove * TILE) * 4 + 3)]);
+	assert.deepEqual(BOX.topLeft, [groove(0), groove(1), groove(2)], 'the top of the groove from the outside in');
+	assert.deepEqual(BOX.bottomRight, [groove(7), groove(6), groove(5)], 'its bottom from the outside in');
+	assert.equal(BOX.well, groove(3), 'the channel');
+	assert.equal(groove(3), groove(4));
+	const end = (x, y) => css([...sheet.rgba.subarray((y * sheet.width + PIECE.left * TILE + x) * 4, (y * sheet.width + PIECE.left * TILE + x) * 4 + 3)]);
+	assert.equal(BOX.corner, end(2, 0), 'the darkest outline of the end piece, at the start of its top edge');
 });
 
-test('a ticked checkbox has the middle of its groove lit in ember, bright in the centre and fading out towards the ends, and nothing outside the groove', () => {
+test('a box is square, a half as high again as a character, with a well of 6 by 6 in a frame of 3, and the corners rounded', () => {
+	assert.equal(BOX.size, 12);
+	assert.ok(BOX.size > TILE && BOX.size <= 2 * TILE, 'larger than a character of the font (8 pictures) but not twice');
+	assert.equal(BOX.size - 2 * BOX.frame, 6);
+	const pixels = [];
+	for (let y = 0; y < BOX.size; y++) for (let x = 0; x < BOX.size; x++) pixels.push([x, y, boxPixel(x, y)]);
+	assert.equal(pixels.filter(([, , c]) => c === BOX.well).length, 36, 'the well');
+	assert.ok(pixels.filter(([x, y, c]) => c === BOX.well && (x < 3 || y < 3 || x > 8 || y > 8)).length === 0, 'in the middle');
+	assert.deepEqual(pixels.filter(([, , c]) => c === null).map(([x, y]) => [x, y]), [[0, 0], [11, 0], [0, 11], [11, 11]], 'only the four corners are clear');
+	assert.equal(boxPixel(1, 0), BOX.corner);
+	assert.equal(boxPixel(0, 1), BOX.corner);
+	assert.deepEqual([0, 1, 2].map((d) => boxPixel(6, d)), BOX.topLeft, 'the top: line, bevel, body');
+	assert.deepEqual([0, 1, 2].map((d) => boxPixel(d, 6)), BOX.topLeft, 'the left as the top');
+	assert.deepEqual([0, 1, 2].map((d) => boxPixel(6, 11 - d)), BOX.bottomRight, 'the bottom: line, body, lower bevel');
+	assert.deepEqual([0, 1, 2].map((d) => boxPixel(11 - d, 6)), BOX.bottomRight, 'the right as the bottom');
+	for (let y = 0; y < BOX.size; y++) for (let x = 0; x < BOX.size; x++) assert.equal(boxPixel(x, y) === null, boxPixel(BOX.size - 1 - x, y) === null, 'clear alike on both sides');
+});
+
+test('a box that is not ticked is its frame and a dark well; a ticked one has the well lit in ember, brightest in the centre, and nothing outside the well', () => {
+	const dark = makeCanvas();
+	drawBox(dark.canvas, false);
+	assert.equal(dark.canvas.width, BOX.size);
+	assert.equal(dark.canvas.height, BOX.size);
+	assert.equal(dark.canvas.dataset.mode, 'dark');
+	assert.equal(dark.calls.filter((c) => c[0] === 'fill').length, BOX.size * BOX.size - 4, 'a picture each, but the corners');
+	assert.equal(dark.calls.filter((c) => c[0] === 'gradient').length, 0, 'no light');
+
 	const { calls, canvas } = makeCanvas();
-	drawBox(canvas, 'pieces', true);
+	drawBox(canvas, true);
 	assert.equal(canvas.dataset.mode, 'lit');
-	assert.equal(calls.filter((c) => c[0] === 'image').length, 3, 'still no knob');
-	assert.deepEqual(calls.find((c) => c[0] === 'rect').slice(1), [TILE, 0, TILE, TILE], 'cut off at the groove: the ends stay dark');
 	const fills = calls.filter((c) => c[0] === 'fill');
-	assert.equal(fills.length, 3, 'the channel, the row above it and the row below it');
-	const [channel, above, below] = fills;
-	assert.deepEqual(channel.slice(1, 5), [BOX_LIGHT.from, CHANNEL.top, BOX_LIGHT.to - BOX_LIGHT.from, CHANNEL.height]);
-	assert.equal(above[2], CHANNEL.top - 1);
-	assert.equal(below[2], CHANNEL.top + CHANNEL.height);
-	assert.ok(above[6] < 1 && below[6] < 1 && channel[6] === 1, 'fainter above and below');
-	const stops = channel[5];
-	assert.equal(stops[0][1], 'rgba(232,118,28,0)');
-	assert.equal(stops.at(-1)[1], 'rgba(232,118,28,0)');
-	assert.equal(stops.find(([at]) => at === 0.5)[1], '#ffd08a', 'bright in the middle');
-	assert.ok(BOX_LIGHT.from < TILE && BOX_LIGHT.to > 2 * TILE && (BOX_LIGHT.from + BOX_LIGHT.to) / 2 === 1.5 * TILE, 'centred on the groove, and wider than it, so that the edges of the groove are not the dark ends of the light');
+	assert.equal(fills.length, BOX.size * BOX.size - 4 + 1, 'the same frame and well, and the light over the well');
+	const glow = fills.at(-1);
+	assert.deepEqual(glow.slice(1, 5), [BOX.frame, BOX.frame, BOX.size - 2 * BOX.frame, BOX.size - 2 * BOX.frame], 'the light fills the well and no more');
+	const stops = glow[5];
+	assert.equal(stops[0][0], 0);
+	assert.equal(stops[0][1], '#ffd08a', 'bright at the centre');
+	assert.ok(Number(/,([\d.]+)\)$/.exec(stops.at(-1)[1])[1]) < 1 && stops.at(-1)[0] === 1, 'and the ember fading out at the sides');
+	const centre = calls.find((c) => c[0] === 'gradient');
+	assert.deepEqual(centre.slice(1, 3), [BOX.size / 2, BOX.size / 2], 'centred on the box');
 });
 
 // a document whose images load, and a checkbox that can be ticked
 function boxDocument() {
-	const labels = [];
 	return {
-		labels,
 		createElement(tag) {
 			if (tag === 'img') { const image = { set src(value) { queueMicrotask(() => image.onload()); } }; return image; }
 			const { canvas } = makeCanvas();
@@ -198,9 +222,9 @@ function boxDocument() {
 	};
 }
 
-test('the page\'s checkboxes get a drawn box each, class box-art, that follows them; their labels say so, for the style sheet', async () => {
+test('the page\'s checkboxes get a drawn box each, class box-art, that follows them, at once; their labels say so, for the style sheet', () => {
 	const document = boxDocument(), ticked = document.box(true), clear = document.box(false);
-	await paintBoxes(document, [ticked, clear]);
+	paintBoxes(document, [ticked, clear]);
 	assert.equal(ticked.next.className, 'box-art');
 	assert.equal(ticked.next['aria-hidden'], 'true');
 	assert.equal(ticked.next.dataset.mode, 'lit');
@@ -212,8 +236,6 @@ test('the page\'s checkboxes get a drawn box each, class box-art, that follows t
 	ticked.checked = false;
 	ticked.listeners.change();
 	assert.equal(ticked.next.dataset.mode, 'dark');
-	const failing = { createElement: () => { const image = { set src(value) { queueMicrotask(() => image.onerror()); } }; return image; } };
-	await assert.rejects(paintBoxes(failing, [ticked]), /slider\.png did not load/, 'pieces that do not load leave the browser\'s own boxes');
 });
 
 test('the toggle that is kept as an example still works: four pieces, the knob at the left and the groove dark, or at the right and the groove lit', async () => {

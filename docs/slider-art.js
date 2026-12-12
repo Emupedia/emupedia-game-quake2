@@ -79,35 +79,59 @@ export function drawSlider(canvas, pieces, look, grooves = GROOVE) {
 	return knob;
 }
 
-/** The pieces of groove of a checkbox: one, between the two ends. */
-export const BOX_GROOVES = 1;
-/** Where the light of a ticked box is centred on and how wide it is, in the picture's pixels: it is cut off at the groove, so that the ends stay dark and the light fades out towards them. */
-export const BOX_LIGHT = { from: TILE / 2, to: TILE * 2.5 };
+/**
+ * The frame of a checkbox, in the colours of the loading bar's groove piece (the second picture of slider.png): across it, from the top, the groove has a dark outer line, a light bevel, the brown
+ * body, the black channel (two rows), a lower bevel, the body again and an outer line. A square box has that cross-section on every side, from the outside in: the top and the left as the top of the
+ * groove has it (line, bevel, body), the bottom and the right as its bottom has it, from the outside (line, body, lower bevel), and in the middle a well of the channel's black. The corner picture of
+ * each corner is clear, as the corners of the bar's ends are, with the end's darkest outline next to it.
+ */
+export const BOX = {
+	size: 12,                                                                   // pictures across and down: 3 of frame, a well of 6, 3 of frame (the font's characters are 8)
+	frame: 3,
+	topLeft: ['rgb(43,31,19)', 'rgb(95,71,55)', 'rgb(55,39,27)'],               // the groove's rows 0, 1 and 2
+	bottomRight: ['rgb(27,19,11)', 'rgb(55,39,27)', 'rgb(83,63,47)'],           // its rows 7, 6 and 5
+	well: 'rgb(15,11,7)',                                                       // the channel
+	corner: 'rgb(31,23,15)'                                                     // the darkest outline of the end pieces
+};
+
+/** The colour of the picture at (x, y) of a box that is not lit (a CSS colour, or null where it is clear): see BOX. */
+export function boxPixel(x, y, { size, frame, topLeft, bottomRight, well, corner } = BOX) {
+	const last = size - 1;
+	if ((x === 0 || x === last) && (y === 0 || y === last)) return null;
+	if (((x === 1 || x === last - 1) && (y === 0 || y === last)) || ((y === 1 || y === last - 1) && (x === 0 || x === last))) return corner;
+	const depth = Math.min(x, y, last - x, last - y);
+	if (depth >= frame) return well;
+	if (y === depth || x === depth) return topLeft[depth];                      // (on the diagonal at a corner the top and the left win)
+	return bottomRight[depth];
+}
 
 /**
- * A checkbox in the look of the loading bar: its left end, one piece of groove and its right end (3 pieces of 8 pictures, the canvas becomes as large as that), the groove dark when the box is not
- * ticked and its middle lit in ember, bright in the centre and fading out towards the ends, as the light of a wait is, when it is. `on` is whether it is ticked.
+ * A checkbox in the look of the loading bar: a square of BOX.size pictures (the canvas becomes as large as that) with the bar's frame and a well in the middle, which is dark when the box is not
+ * ticked and lit in ember when it is, brightest at its centre and fading out towards its sides, as the light of the bar's wait is. `on` is whether it is ticked.
  */
-export function drawBox(canvas, pieces, on) {
-	canvas.width = sliderWidth(BOX_GROOVES);
-	canvas.height = TILE;
+export function drawBox(canvas, on) {
+	const { size, frame } = BOX;
+	canvas.width = size;
+	canvas.height = size;
 	const context = canvas.getContext('2d');
-	const piece = (which, x) => context.drawImage(pieces, which * TILE, 0, TILE, TILE, x, 0, TILE, TILE);
-	context.clearRect(0, 0, canvas.width, TILE);
-	piece(PIECE.left, 0);
-	piece(PIECE.groove, TILE);
-	piece(PIECE.right, TILE * 2);
+	context.clearRect(0, 0, size, size);
+	for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+		const colour = boxPixel(x, y);
+		if (!colour) continue;
+		context.fillStyle = colour;
+		context.fillRect(x, y, 1, 1);
+	}
 	if (on) {
-		context.save();
-		context.beginPath();
-		context.rect(TILE, 0, BOX_GROOVES * TILE, TILE);
-		context.clip();
-		light(context, BOX_LIGHT.from, BOX_LIGHT.to, BAND_STOPS);
-		context.restore();
+		const middle = size / 2, glow = context.createRadialGradient(middle, middle, 0, middle, middle, middle - frame + 1.5);
+		for (const [at, color] of BOX_LIGHT) glow.addColorStop(at, color);
+		context.fillStyle = glow;
+		context.fillRect(frame, frame, size - 2 * frame, size - 2 * frame);
 	}
 	if (canvas.dataset) canvas.dataset.mode = on ? 'lit' : 'dark';           // (what is drawn, for whoever looks: the page check follows it)
-	return canvas.width;
+	return size;
 }
+// the light of a ticked box, from its centre out: the bright centre of the bar's wait, the full ember, and the ember fading
+const BOX_LIGHT = [[0, '#ffd08a'], [0.3, EMBER(1)], [1, EMBER(0.5)]];
 
 /** The pieces of groove of the toggle of drawSwitch: the knob has the first piece to rest on, or the second, and the two ends round them. */
 export const SWITCH_GROOVES = 2;
@@ -115,7 +139,7 @@ export const SWITCH_GROOVES = 2;
 /**
  * NOT USED BY THE PAGE, kept as an example: a checkbox as a toggle, the same ends, groove and knob as the loading bar, short, with the knob at its left and the groove dark when the box is not
  * ticked, and at its right, with the groove lit in ember up to it as the bar is lit, when it is. The canvas becomes as large as its picture (4 pieces of 8 pictures). The page's boxes are
- * drawn by drawBox (no knob, the middle of the groove lit); paintSwitches below puts these on a page, and quake2.css has the rules for them in a comment.
+ * square, drawn by drawBox (a frame in the bar's colours round a well that is lit when ticked); paintSwitches below puts these toggles on a page, and quake2.css has the rules for them in a comment.
  */
 export function drawSwitch(canvas, pieces, on) {
 	return drawSlider(canvas, pieces, on ? 1 : 'off', SWITCH_GROOVES);
@@ -133,15 +157,14 @@ function loadPieces(document, url) {
 /**
  * Gives each checkbox of the list a box drawn after it (a canvas, class `box-art`, drawn by drawBox) and the class `box-ready` on its label; the style sheet then hides the browser's box itself
  * (it stays, for the keyboard and a screen reader, and a click on the label or on the drawn box still ticks it) and shows the drawn one. The drawn box follows the checkbox: a change of it
- * redraws. Rejects if slider.png does not load: the checkboxes stay as the browser draws them then.
+ * redraws. It needs no picture (the colours are BOX's), so it is there when the page is.
  */
-export async function paintBoxes(document, boxes, url = 'slider.png') {
-	const pieces = await loadPieces(document, url);
+export function paintBoxes(document, boxes) {
 	for (const box of boxes) {
 		const canvas = document.createElement('canvas');
 		canvas.className = 'box-art';
 		canvas.setAttribute('aria-hidden', 'true');
-		const draw = () => drawBox(canvas, pieces, box.checked);
+		const draw = () => drawBox(canvas, box.checked);
 		draw();
 		box.after(canvas);
 		box.addEventListener('change', draw);

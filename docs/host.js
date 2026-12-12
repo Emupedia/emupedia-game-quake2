@@ -156,7 +156,7 @@ const boxOf = (id, key) => {
 	return box;
 };
 const musicBox = boxOf('music', 'quake2.music'), cinematicsBox = boxOf('cinematics', 'quake2.cinematics');
-paintBoxes(document, [musicBox, cinematicsBox]).catch(() => {});      // (the boxes are the slider's pieces, as the loading bar is; if they cannot be, the browser's own boxes stay)
+try { paintBoxes(document, [musicBox, cinematicsBox]); } catch { /* the boxes are drawn in the loading bar's colours; if a canvas cannot be had, the browser's own boxes stay */ }
 
 // the headings and the notes of the landing page, and the words of the box, in the font of the game: the labels in the green of its menus, the rest as white as the values in them
 for (const element of $('landing').querySelectorAll('.menu .group, .extra > span:not(.note)')) bitmap.attach(element, { green: true });

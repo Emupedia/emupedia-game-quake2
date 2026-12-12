@@ -17,7 +17,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 19bde701cc3ec50dfadd3c6283edba38f8cb362a54152a59306580343c88b319 |
-| `host.js` | wasm/web/host.js | copied | c05a186eda379f7baa5be8891f775cb03fb46fced3c26b63710724b2f8668720 |
+| `host.js` | wasm/web/host.js | copied | 240902c639b2b3acef89443da202f24433c3cdeb4bf490ff1f8c52d52d1848e0 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
 | `index.html` | wasm/web/index.html | copied | 5082c76389328356ada961be285c306bed0d0267c4da5d04379708f4dca86a1e |
 | `key-names.js` | wasm/web/key-names.js | copied | 04875d22485a0090994b810d142bfe5bbcd42cf173055fd6c77d6d715ad55244 |
@@ -26,7 +26,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `landing.js` | wasm/web/landing.js | copied | b0068b61b01482bcecb0394fc4925547de3765206a31f15ba40389948231be0c |
 | `plaque.png` | wasm/web/plaque.png | copied | c4c30efd6ac07f5cff24ed3fa9324d4388df679744cf9bf5228d071968742838 |
 | `quake2-icon.png` | wasm/web/quake2-icon.png | copied | 7896ad85e601eb070698d234c6fe0e142c13dfc0d188300cf757646ca901cd40 |
-| `quake2.css` | wasm/web/quake2.css | copied | 51b238961758090fcbbd349c4fc94e7b545b1bb342209cf7f8da1c027bbfbf79 |
+| `quake2.css` | wasm/web/quake2.css | copied | 2966e60fd35cad08f5d7f322aafc39cecfd8c5422b484a4713bb103766134c73 |
 | `quake2/game_baseq2.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 289b9dbfeb7443ff9ba6973152f39d4e2edc1a25d20bfc36bd31a0a85271e0ee |
 | `quake2/game_rogue.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | 33f50a8f49f6025eaa800d5a21214d62045d2e06cb733d5f01f3711f2c5d6874 |
 | `quake2/game_xatrix.wasm` | this repository (src/ and the Makefile, built by `node wasm/build.mjs`) | emsdk 6.0.12, wasm/build.mjs | f24925d02aec04092e8080c4636ba03e19fc30d49403ac64b2ad60751ce0f2db |
@@ -190,7 +190,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `shell/style.css` | wasm/shell at d88329b | copied | b615905318de6303b832fa1d56918ce72448d655a330d17332e538d49cb7e96e |
 | `shell/volumes.js` | wasm/shell at d88329b | copied | bdc670c45173fcb6ef96f3e61200f9dd20cd8af6752e8ae070f4efb3a3ef31de |
 | `shell/zip.js` | wasm/shell at d88329b | copied | de4400467b9b098cef90807ff9e0a4bd8c6935a802d1f31e7a71d2b22dba27bc |
-| `slider-art.js` | wasm/web/slider-art.js | copied | f181fce628ac9fcfecb1517474bd1d8262d2e3b30bd69fe66341ebc6c99e7e15 |
+| `slider-art.js` | wasm/web/slider-art.js | copied | 9305493b8cb88f3f7d4abc300269e0dd43029f0e59518c2762c4d9efbf70869f |
 | `slider.png` | wasm/web/slider.png | copied | db2064b107e766a7e8eb564cf2eaec18bfea263be8d46f2efbd3bc72004ad7dd |
 | `tag-art.js` | wasm/web/tag-art.js | copied | 7c11ee5fe38202f384cf9349f41dc3d2af715fdbc91a86279aa53d8e48ab88e8 |
 | `tag-plate.js` | wasm/web/tag-plate.js | copied | 7ecff204678724c83dd21196dda127d64ec356a8a6f4635a47afb1a1d50f5340 |
