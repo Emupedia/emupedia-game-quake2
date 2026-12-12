@@ -2,7 +2,9 @@
 // mount), and puts the Emupedia shell (EmuShell) around the engine's canvas.
 
 import { createCanvasShell } from './shell/canvas-shell.js';
+import { watchPixelRatio } from './shell/picture-size.js';
 import { loadPaks } from './data.js';
+import { createDrawSize } from './draw-size.js';
 import { quake2Shell } from './shell-config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,10 +21,18 @@ const engine = {
 		try { return M.ccall('Wasm_CvarValue', 'number', ['string'], [name]); } catch { return NaN; }
 	}
 };
+// the size of the picture, which the engine takes in a restart of its renderer (draw-size.js)
+const size = createDrawSize({ command: (text) => engine.command(text), up: () => !!M && !halted });
+engine.setSize = (width, height) => size.ask(width, height);
 
 // (for the checks of wasm/tools: the engine and the shell, where they can be asked)
 globalThis.__quake2 = { get module() { return M; }, engine, get shell() { return shell; } };
-const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, halt: () => { halted = true; } }), mount });
+
+// ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is WebGL 2, or the software one where there is none)
+const query = location.search.length > 1 ? location.search.slice(1).split('&').map(decodeURIComponent) : [];
+const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2') ? 'gles3' : 'soft';
+
+const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', halt: () => { halted = true; } }), mount });
 
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {
@@ -32,11 +42,6 @@ function fail(message) {
 	status.textContent = message;
 	status.classList.add('error');
 }
-
-// ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is WebGL 2, or the software one where there is none)
-const query = location.search.length > 1 ? location.search.slice(1).split('&').map(decodeURIComponent) : [];
-const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2') ? 'gles3' : 'soft';
-const args = query.includes('vid_renderer') ? query : ['+set', 'vid_renderer', renderer, ...query];
 
 // what the engine offers the player to keep: a recorded demo
 function exportFile(path) {
@@ -69,6 +74,16 @@ async function run() {
 	mount.hidden = false;
 	shell.show();
 	shell.start();
+	// the engine starts at the size of the window (the Scale and Aspect ratio the player left are asked for once it is up), so that the size at Full needs no restart
+	const frame = shell.el.frame;
+	const box = () => [frame.clientWidth, frame.clientHeight];
+	const sizeOwn = query.includes('r_mode');
+	const start = sizeOwn ? null : size.starts(frame.clientWidth || 1366, frame.clientHeight || 768);
+	const args = [
+		...(query.includes('vid_renderer') ? [] : ['+set', 'vid_renderer', renderer]),
+		...(start ? ['+set', 'r_mode', '-1', '+set', 'r_customwidth', String(start[0]), '+set', 'r_customheight', String(start[1])] : []),
+		...query
+	];
 	try {
 		M = await globalThis.createQuake2({
 			canvas,
@@ -91,6 +106,10 @@ async function run() {
 			}
 		});
 		shell.refreshVolumes();                                // the sliders show what the engine has now
+		shell.picture.apply();                                 // and it is asked for the Scale and the Aspect ratio the player chose (at Full and Stretch to fill the shell asks nothing)
+		// until the shell asks, the picture follows the window (the engine does not: its size is the one it was given)
+		if (typeof ResizeObserver === 'function') new ResizeObserver(() => size.follow(box)).observe(frame);
+		watchPixelRatio(() => size.repixel(box));
 	} catch (error) {
 		shell.stop();
 		shell.showEnd('Quake II did not start', String((error && error.message) || error));

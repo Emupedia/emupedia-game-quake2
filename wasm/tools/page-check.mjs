@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Looks at the packed site in a Chrome of its own (no window on the screen, no sound, no mouse), with the real game files: the page downloads them and starts the engine, the engine draws the
-// game, a console line reaches it and a cvar reads back, and Quit ends the game and the page says so.  Needs the game files, which is not part of this one.
+// game at the size of the window, a console line reaches it and a cvar reads back, Scale and Aspect ratio change the size it draws at (also on a screen with two device pixels to a CSS pixel),
+// and Quit ends the game and the page says so.  Needs the game files, which is not part of this one.
 //
 //   node wasm/pack-web.mjs
-//   CHROME=<chrome.exe, if it is not the default of the shell's tools/lib/chrome.mjs> node wasm/tools/page-check.mjs [--data=<folder>] [--port=9441]
+//   CHROME=<chrome.exe, if it is not the default of the shell's tools/lib/chrome.mjs> node wasm/tools/page-check.mjs [--data=<folder>] [--port=9441] [--shots=<folder>]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,13 +15,16 @@ const root = path.resolve(here, '..', '..');
 const option = (name, fallback) => process.argv.slice(2).find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const data = path.resolve(option('data', path.join(root, '..', 'game-files.git')));
 const port = Number(option('port', 9441));
+const shots = option('shots', null);
 if (!fs.existsSync(path.join(data, 'baseq2', 'pak0.pak'))) {
 	console.error(`The game files are not in ${data}: pass --data=<folder>.`);
 	process.exit(2);
 }
+if (shots) fs.mkdirSync(shots, { recursive: true });
 
 const { launchChrome, sleep } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'tools', 'lib', 'chrome.mjs')).href);
 const { createServer, SITE } = await import(pathToFileURL(path.join(root, 'wasm', 'serve.mjs')).href);
+const { fitBox } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'web', 'aspect.js')).href);
 
 const site = createServer({ docs: path.join(root, 'docs'), data });
 await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
@@ -28,23 +32,48 @@ const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--en
 
 let bad = 0;
 const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); };
+const json = async (expression) => JSON.parse(await chrome.evaluate(`JSON.stringify(${expression})`));
+const canvasSize = () => json('[document.getElementById("canvas").width, document.getElementById("canvas").height]');
+const frameBox = () => json('[window.__quake2.shell.el.frame.clientWidth, window.__quake2.shell.el.frame.clientHeight]');
+const choose = (id, value) => chrome.evaluate(`(() => { const s = document.getElementById(${JSON.stringify(id)}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+// waits for the canvas to have a size (the engine takes one in a restart of its renderer, a second or two after the page asks)
+async function sizeBecomes([width, height], what) {
+	try {
+		await chrome.waitFor(`(() => { const c = document.getElementById('canvas'); return c.width === ${width} && c.height === ${height}; })()`, 30000, what);
+		return true;
+	} catch {
+		// what the engine said about its mode, for the one who has to find out why
+		console.log(`---- the engine's last words about its mode:\n${(chrome.logs ?? []).filter((l) => /mode|invalid|revert|restart|r_custom|window|drawable/i.test(l)).slice(-8).join('\n')}`);
+		return false;
+	}
+}
+// a screenshot of the page, looked at in the page (a WebGL canvas is not readable once it is drawn): is it a picture of something?
+async function look(name) {
+	const shot = (await chrome.send('Page.captureScreenshot', { format: 'png' })).data;
+	if (shots) fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from(shot, 'base64'));
+	return chrome.evaluate(`(async () => {
+		const image = new Image(); image.src = 'data:image/png;base64,${shot}'; await image.decode();
+		const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0);
+		const d = g.getImageData(0, 0, c.width, c.height).data; let sum = 0, sq = 0; const n = d.length / 4;
+		for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; sq += v * v; }
+		const mean = sum / n; return { mean: Math.round(mean), spread: Math.round(Math.sqrt(sq / n - mean * mean)) };
+	})()`);
+}
+const draws = async (name, what) => {
+	const looked = await look(name);
+	check(looked.mean > 10 && looked.spread > 15, what, `mean ${looked.mean}, spread ${looked.spread}`);
+};
+
 try {
 	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
 	await chrome.navigate(`http://127.0.0.1:${site.address().port}${SITE}`);
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 180000, 'the engine');
 	check(await chrome.evaluate("document.getElementById('loader').hidden === true && document.querySelector('#shell-mount').hidden === false"), 'the loading line goes and the shell shows its stage');
 	await sleep(10000);
+	await draws('1-start', 'the engine draws the game');
 
-	// the picture: a screenshot of the page, looked at in the page (a WebGL canvas is not readable once it is drawn)
-	const shot = (await chrome.send('Page.captureScreenshot', { format: 'png' })).data;
-	const looked = JSON.parse(await chrome.evaluate(`(async () => {
-		const image = new Image(); image.src = 'data:image/png;base64,${shot}'; await image.decode();
-		const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0);
-		const d = g.getImageData(0, 0, c.width, c.height).data; let sum = 0, sq = 0; const n = d.length / 4;
-		for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; sq += v * v; }
-		const mean = sum / n; return JSON.stringify({ mean: Math.round(mean), spread: Math.round(Math.sqrt(sq / n - mean * mean)) });
-	})()`, { awaitPromise: true }));
-	check(looked.mean > 10 && looked.spread > 15, 'the engine draws the game', `mean ${looked.mean}, spread ${looked.spread}`);
+	let [fw, fh] = await frameBox();
+	check(await sizeBecomes([fw, fh], 'the size of the window'), 'the engine starts at the size of the window', `${fw}x${fh}, canvas ${(await canvasSize()).join('x')}`);
 
 	await chrome.evaluate("window.__quake2.engine.command('ogg_volume 0.35')");
 	await sleep(1500);
@@ -52,11 +81,48 @@ try {
 	check(Math.abs(read - 0.35) < 0.01, 'a console line reaches the engine and the cvar reads back', `ogg_volume ${read}`);
 	check(await chrome.evaluate("Number.isNaN(window.__quake2.engine.cvar('no_such_cvar'))"), 'a cvar that is not there reads as NaN');
 
+	// Scale: 0.5x is half the window each way, and the labels of the list say so
+	await choose('picturesize', '2');
+	const half = [Math.round(fw / 2), Math.round(fh / 2)];
+	check(await sizeBecomes(half, 'half the window'), 'Scale 0.5x: the engine draws at half the size of the window', `${half.join('x')}, canvas ${(await canvasSize()).join('x')}`);
+	await sleep(4000);
+	await draws('2-scale-half', 'it still draws the game after the restart of its renderer');
+	const label = await chrome.evaluate("document.querySelector('#picturesize option[value=\"2\"]').textContent");
+	check(label.includes(`${half[0]}×${half[1]}`), 'the Scale list says the resolution', label);
+	// (the same size is not asked for twice: nothing restarts, and the game goes on)
+	await choose('picturesize', '2');
+	await sleep(1500);
+	check((await canvasSize()).join('x') === half.join('x'), 'the same Scale again changes nothing');
+
+	// Aspect ratio: 4:3 at Full is the part of the window of that shape
+	await choose('picturesize', '1');
+	await choose('shape', '4:3');
+	const shape = fitBox({ width: fw, height: fh }, 4 / 3);
+	check(await sizeBecomes([shape.width, shape.height], '4:3'), 'Aspect ratio 4:3: the engine draws at that shape', `${shape.width}x${shape.height}, canvas ${(await canvasSize()).join('x')}`);
+	await sleep(4000);
+	await draws('3-aspect-4-3', 'it draws the game at 4:3');
+	await choose('shape', 'fill');
+	check(await sizeBecomes([fw, fh], 'the window again'), 'Stretch to fill takes the whole window again', `canvas ${(await canvasSize()).join('x')}`);
+
+	// the window changes size: the picture follows it
+	await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 640, deviceScaleFactor: 1, mobile: false });
+	await sleep(1500);
+	[fw, fh] = await frameBox();
+	check(await sizeBecomes([fw, fh], 'the smaller window'), 'a smaller window: the engine draws at its size', `${fw}x${fh}, canvas ${(await canvasSize()).join('x')}`);
+
+	// a screen with two device pixels to a CSS pixel (a browser zoomed to 200% is one): the engine draws at device resolution, twice the CSS size of the frame each way
+	await chrome.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 520, deviceScaleFactor: 2, mobile: false });
+	await sleep(1500);
+	[fw, fh] = await frameBox();
+	check(await sizeBecomes([fw * 2, fh * 2], 'twice the pixels'), 'at two device pixels to a CSS pixel it draws twice as many each way', `${fw}x${fh} CSS, ${fw * 2}x${fh * 2} wanted, canvas ${(await canvasSize()).join('x')}`);
+	await sleep(3000);
+	await draws('4-two-pixels', 'it draws the game at that size');
+
 	await chrome.evaluate("window.__quake2.engine.command('quit')");
 	await chrome.waitFor("document.body.innerText.includes('Game ended')", 30000, 'the end screen');
 	check((await chrome.evaluate('document.body.innerText')).includes('Game ended'), 'Quit ends the game and the page says so');
 
-	const errors = JSON.parse(await chrome.evaluate('JSON.stringify(window.__errors)')).filter((e) => !/Infinity|unwind/.test(e));
+	const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 	check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 } catch (error) {
 	// what the page said, for the one who has to find out why

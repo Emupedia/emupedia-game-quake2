@@ -51,7 +51,7 @@ const fraction = (percent) => String(Math.round(percent) / 100);
 
 /** The options createCanvasShell takes for the Quake II page. engine: { command(text), cvar(name) } types a console command into the running engine (nothing until it is up) and answers the value
  * of a cvar there now (NaN before it is up). halt(): called before Forget deletes anything, so that the running game cannot write its settings back as the page closes. */
-export function quake2Shell({ canvas, engine, halt, storage, indexedDB }) {
+export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', halt, storage, indexedDB }) {
 	return {
 		id: SHELL_ID,
 		canvas,
@@ -66,6 +66,17 @@ export function quake2Shell({ canvas, engine, halt, storage, indexedDB }) {
 		],
 		// the game's own Sound menu has sliders for the same two cvars: the game bar's look again every this many ms, while the game runs
 		volumesWatch: 250,
+		// the size the player chose for the picture (Scale of the game bar, and the shape of its Aspect ratio): the engine draws at device resolution, so the labels say the resolution it gives,
+		// "0.5x (960×540)". It takes a size in a restart of its renderer (host.js, setSize), and has no use for less than 320x240: the shell asks for the smallest size of the window's shape instead
+		picture: {
+			density: () => globalThis.devicePixelRatio || 1,
+			min: { width: 320, height: 240 },
+			size: (width, height) => engine.setSize(width, height),
+			// what draws the picture: the engine is started on WebGL 2, or on its software renderer where there is none
+			renderer
+		},
+		// the Aspect ratio of the game bar (the shell's aspect.js): the picture at a shape in the middle of the window, which the engine is asked to draw at (Hor+ in its field of view does the rest)
+		aspect: true,
 		// the engine locks the pointer itself (SDL does, when the game wants the mouse for looking): the shell keeps the Capture mouse button of the game bar and, in Controls, Capture mouse on click and Raw input
 		capture: true,
 		forget: {

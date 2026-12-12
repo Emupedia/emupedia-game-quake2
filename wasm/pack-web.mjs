@@ -57,8 +57,12 @@ export function shellClosure(entry, dir) {
 // the key pictures of How to play (keys/NAME.svg): the shell names them in code, which the closure above cannot follow, so the whole folder goes
 const keyPictures = (dir) => (fs.existsSync(path.join(dir, 'keys')) ? filesUnder(path.join(dir, 'keys')).map((file) => `keys/${file}`) : []);
 
-/** What goes to docs/shell/: the entry's files, the style sheet the page links, and the key pictures. */
-export const shellFiles = (dir) => [...new Set([...shellClosure(SHELL_ENTRY, dir), 'style.css', ...keyPictures(dir)])].sort();
+// the files of the shell that the page's own scripts import (host.js takes picture-size.js), which the closure of the entry may not have
+export const pageShellImports = (webDir) => [...new Set(fs.readdirSync(webDir).filter((f) => f.endsWith('.js'))
+	.flatMap((f) => [...fs.readFileSync(path.join(webDir, f), 'utf8').matchAll(/from\s+['"]\.\/shell\/([^'"]+)['"]/g)].map((m) => m[1])))];
+
+/** What goes to docs/shell/: the entry's files, those the page imports itself, the style sheet the page links, and the key pictures. */
+export const shellFiles = (dir, extra = []) => [...new Set([...shellClosure(SHELL_ENTRY, dir), ...extra.flatMap((entry) => shellClosure(entry, dir)), 'style.css', ...keyPictures(dir)])].sort();
 
 function origin(file, shellCommit) {
 	if (file.startsWith('quake2/')) return ['this repository (src/ and the Makefile, built by `node wasm/build.mjs`)', TOOLS];
@@ -75,7 +79,7 @@ export function pack({ release, shell, shellCommit = '', out, report }) {
 		throw new Error(`refusing to empty ${out}: it holds files and has no .nojekyll, so this script did not write it`);
 	}
 	for (const file of ENGINE_FILES) if (!fs.existsSync(path.join(release, file))) throw new Error(`${file} is not in ${release}: node wasm/build.mjs`);
-	const shellList = shellFiles(shell);                   // (before anything is touched: a file the entry needs and the folder lacks stops the pack)
+	const shellList = shellFiles(shell, pageShellImports(web));                   // (before anything is touched: a file the entry needs and the folder lacks stops the pack)
 
 	fs.rmSync(out, { recursive: true, force: true });
 	fs.cpSync(web, out, { recursive: true });
