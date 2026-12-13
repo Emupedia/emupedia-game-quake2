@@ -902,10 +902,33 @@ try {
 	const hide1 = await hideAndShow();
 	check(hide1.hidden && hide1.whileHidden === 1, 'hiding the page pauses the game', JSON.stringify(hide1));
 	check(hide1.afterwards === 1 && await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])") === 0, 'and it stays paused when the page is shown again, for the player to go on (and the engine says there is nothing for the page to pause)', JSON.stringify(hide1));
+	// a click on the game takes up a game that the page paused (what a player does to take the mouse again), a moment after it, and nothing that the player paused
+	const playerPause = () => chrome.evaluate("window.__quake2.engine.command('pause')");
+	const [canvasW, canvasH] = await canvasSize();
+	const clickGame = async () => { await click([canvasW / 2, canvasH / 2]); };
+	await clickGame();
+	check(await until(async () => (await pausedNow()) === 0, 3000) === true, "a click on the game takes up a game that the page paused", `paused ${await pausedNow()}`);
+	await playerPause();
+	await clickGame();
+	await sleep(500);
+	check(await pausedNow() === 1, "but a click does not end a pause that the player made", `paused ${await pausedNow()}`);
 	const hide2 = await hideAndShow();
-	check(hide2.hidden && hide2.whileHidden === 1 && hide2.afterwards === 1, 'a game that is paused already is not turned back on by the page being hidden', JSON.stringify(hide2));
-	await chrome.evaluate("window.__quake2.engine.command('pause')");
-	check(await pausedNow() === 0, 'the game\'s own pause goes on with the game');
+	check(hide2.hidden && hide2.whileHidden === 1 && hide2.afterwards === 1, "a game that is paused already is not turned back on by the page being hidden", JSON.stringify(hide2));
+	await clickGame();
+	await sleep(500);
+	check(await pausedNow() === 1, "nor taken up by a click (the pause is the player's own)", `paused ${await pausedNow()}`);
+	await playerPause();
+	check(await pausedNow() === 0, "the game's own pause goes on with the game");
+	// a pause of the page that the player has ended and made again is the player's: the click does not take it up
+	await hideAndShow();
+	check(await pausedNow() === 1, "the page pauses the game again");
+	await playerPause();
+	await playerPause();
+	await clickGame();
+	await sleep(500);
+	check(await pausedNow() === 1, "a pause that the player made after the one of the page was ended is not taken up by a click", `paused ${await pausedNow()}`);
+	await playerPause();
+	check(await pausedNow() === 0, "and the player's pause key goes on with the game");
 	// (typed from the page `disconnect` leaves the engine by a longjmp that nothing catches: after a wait it is run by the engine's own frame, as a key's would be)
 	await chrome.evaluate("window.__quake2.engine.command('wait; disconnect')");
 	await until(async () => (await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])")) === 0, 5000);

@@ -53,13 +53,65 @@ EMSCRIPTEN_KEEPALIVE int Wasm_FrameCount(void)
 /* The state of the server in which a level is being played, server_state_t's ss_game (src/server/header/server.h, which the client does not include). */
 #define WASM_SS_GAME 2
 
-/* Whether the page may pause the game, as it does when it is hidden: a level of a single player game is being played (not a demo, a
-   cinematic, the menus with no game behind them, or a game with other players, where `pause` does nothing) and the game is not paused
-   already (a menu or the console that is open pauses it, and the pause command turns it back on: the page must not). */
-EMSCRIPTEN_KEEPALIVE int Wasm_PlayingAlone(void)
+/* Whether a level of a single player game is being played: not a demo, a cinematic, the menus with no game behind them, or a game
+   with other players, where `pause` does nothing. */
+static qboolean Wasm_Playing(void)
 {
 	return cls.state == ca_active && !cl.attractloop && Com_ServerState() == WASM_SS_GAME &&
-		Cvar_VariableValue("maxclients") == 1 && !cl_paused->value;
+		Cvar_VariableValue("maxclients") == 1;
+}
+
+/* Whether the page may pause the game, as it does when it is hidden: a level of a single player game is being played and the game is
+   not paused already (a menu or the console that is open pauses it, and the pause command turns it back on: the page must not). */
+EMSCRIPTEN_KEEPALIVE int Wasm_PlayingAlone(void)
+{
+	return Wasm_Playing() && !cl_paused->value;
+}
+
+/* Set when the page has paused the game, and good only while nothing has changed the pause since: the engine's own changes to the
+   paused cvar (the player's key, a menu that is opened or closed, the console, a level) mark it modified, which nothing else reads. */
+static qboolean wasm_paused_by_page;
+
+/* The page's pause, when it is hidden: pauses a game that Wasm_PlayingAlone says may be, as the pause command does, and says so (1). */
+EMSCRIPTEN_KEEPALIVE int Wasm_PausePlayingAlone(void)
+{
+	if (!Wasm_PlayingAlone())
+	{
+		return 0;
+	}
+
+	Cmd_ExecuteString("pause");
+	cl_paused->modified = false;
+	wasm_paused_by_page = cl_paused->value != 0;
+
+	return wasm_paused_by_page;
+}
+
+/* A click on the game takes up again a game that the page paused, and only that: not a pause that the player made, nor one that the
+   player ended and made again (the page's pause is gone once the paused cvar has been changed by anyone), and not while a menu or the
+   console is open (they pause the game on their own, and the player ends that by closing them). Answers 1 when it went on. */
+EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage(void)
+{
+	if (!wasm_paused_by_page)
+	{
+		return 0;
+	}
+
+	if (!Wasm_Playing() || !cl_paused->value || cl_paused->modified)
+	{
+		wasm_paused_by_page = false;
+		return 0;
+	}
+
+	if (cls.key_dest != key_game)
+	{
+		return 0;
+	}
+
+	wasm_paused_by_page = false;
+	Cmd_ExecuteString("pause");
+
+	return 1;
 }
 
 /* A line typed into the console, as if at the keyboard: "s_volume 0.5". It is run at once (the page reads

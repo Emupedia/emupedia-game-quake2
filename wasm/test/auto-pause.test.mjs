@@ -1,5 +1,6 @@
-// A game that is being played alone is paused when the page is hidden (web/auto-pause.js, the engine's Wasm_PlayingAlone in src/backends/wasm/shell.c). The page's part is run here with a small
-// stand-in for the document; the engine's is read as text; that a hidden page really pauses a level, and does not turn a pause off, is looked at in a browser by tools/page-check.mjs ("the page is hidden").
+// A game that is being played alone is paused when the page is hidden, and a click on the game takes it up again if the page paused it (web/auto-pause.js, the engine's Wasm_PausePlayingAlone and
+// Wasm_ResumePausedByPage in src/backends/wasm/shell.c). The page's part is run here with a small stand-in for the document and the canvas; the engine's is read as text; that a hidden page really pauses
+// a level, that a click takes it up again, and that neither touches a pause that is the player's, is looked at in a browser by tools/page-check.mjs ("the page is hidden").
 //
 //   node wasm/test/run.mjs      (every test, each with the time it ended and how long it took; or: node --test wasm/test/*.test.mjs)
 
@@ -7,62 +8,84 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { pauseWhenHidden } from '../web/auto-pause.js';
+import { pauseWhenHidden, resumeOnClick } from '../web/auto-pause.js';
 
 const source = (path) => fs.readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
-const makeDocument = () => {
+const makeTarget = (types) => {
 	const listeners = new Set();
 	return {
 		visibilityState: 'visible',
 		listeners,
-		addEventListener: (type, fn) => { assert.equal(type, 'visibilitychange'); listeners.add(fn); },
+		addEventListener: (type, fn) => { assert.ok(types.includes(type), `an event this stand-in knows: ${type}`); listeners.add(fn); },
 		removeEventListener: (type, fn) => { listeners.delete(fn); },
-		show(state) { this.visibilityState = state; for (const fn of [...listeners]) fn(); }
+		fire(state) { if (state) this.visibilityState = state; for (const fn of [...listeners]) fn(); }
 	};
 };
 
-test('hiding the page types pause while a game is being played alone, and nothing else does', () => {
-	const document = makeDocument(), typed = [];
-	let playing = true;
-	pauseWhenHidden({ document, playingAlone: () => playing, command: (text) => typed.push(text) });
-	document.show('hidden');
-	assert.deepEqual(typed, ['pause'], 'hidden: paused');
-	document.show('visible');
-	assert.deepEqual(typed, ['pause'], 'shown again: the pause is left to the player (nothing turns it off)');
-	playing = false;
-	document.show('hidden');
-	assert.deepEqual(typed, ['pause'], 'hidden with no game to pause (the menus, a demo, a cinematic, a game already paused, other players): nothing typed');
-});
-
-test('it can be stopped, and it asks the engine each time the page is hidden', () => {
-	const document = makeDocument(), typed = [];
+test('hiding the page asks the engine to pause, showing it does not', () => {
+	const document = makeTarget(['visibilitychange']);
 	let asked = 0;
-	const stop = pauseWhenHidden({ document, playingAlone: () => { asked++; return true; }, command: (text) => typed.push(text) });
-	document.show('visible');
-	assert.equal(asked, 0, 'a page that is shown is not asked about');
-	document.show('hidden');
-	document.show('visible');
-	document.show('hidden');
-	assert.deepEqual([asked, typed.length], [2, 2], 'each time it is hidden');
+	const stop = pauseWhenHidden({ document, pause: () => { asked++; } });
+	document.fire('visible');
+	assert.equal(asked, 0, 'shown: nothing');
+	document.fire('hidden');
+	assert.equal(asked, 1, 'hidden: asked');
+	document.fire('visible');
+	assert.equal(asked, 1, 'shown again: the game is left paused, for the player');
+	document.fire('hidden');
+	assert.equal(asked, 2, 'each time it is hidden');
 	stop();
 	assert.equal(document.listeners.size, 0);
-	document.show('hidden');
-	assert.equal(typed.length, 2);
+	document.fire('hidden');
+	assert.equal(asked, 2);
 });
 
-test('the engine says a game can be paused only for a level of a single player game that is not paused already', () => {
+test('a click on the game asks the engine to take it up a moment later, not at once, and it can be stopped', () => {
+	const element = makeTarget(['click']), later = [];
+	let resumed = 0;
+	const stop = resumeOnClick({ element, resume: () => { resumed++; }, schedule: (fn, ms) => later.push([fn, ms]) });
+	element.fire();
+	assert.equal(resumed, 0, 'not in the click itself: the engine has not yet read the press and the release, which would fire a shot if the game went on as they came');
+	assert.equal(later.length, 1);
+	assert.ok(later[0][1] >= 30 && later[0][1] <= 200, `after a few frames of the engine, not a noticeable wait (${later[0][1]} ms)`);
+	later[0][0]();
+	assert.equal(resumed, 1);
+	stop();
+	element.fire();
+	assert.equal(later.length, 1, 'stopped');
+});
+
+test('the engine pauses only a level of a single player game that is not paused, and takes up only a pause that the page made and nothing has changed', () => {
 	const shell = source('../../src/backends/wasm/shell.c');
-	const at = shell.indexOf('Wasm_PlayingAlone(void)');
-	assert.ok(at > 0, 'the page can ask');
-	const body = shell.slice(at, shell.indexOf('\n}\n', at));
-	for (const condition of ['cls.state == ca_active', '!cl.attractloop', 'Com_ServerState() == WASM_SS_GAME', 'Cvar_VariableValue("maxclients") == 1', '!cl_paused->value']) {
-		assert.ok(body.includes(condition), `${condition}`);
-	}
+	const body = (name) => { const at = shell.indexOf(`${name}(void)`); assert.ok(at > 0, `${name} is there`); return shell.slice(at, shell.indexOf('\n}\n', at)); };
+	const playing = body('static qboolean Wasm_Playing');
+	for (const condition of ['cls.state == ca_active', '!cl.attractloop', 'Com_ServerState() == WASM_SS_GAME', 'Cvar_VariableValue("maxclients") == 1']) assert.ok(playing.includes(condition), condition);
+	assert.ok(body('EMSCRIPTEN_KEEPALIVE int Wasm_PlayingAlone').includes('Wasm_Playing() && !cl_paused->value'));
+	const pause = body('EMSCRIPTEN_KEEPALIVE int Wasm_PausePlayingAlone');
+	assert.ok(pause.includes('if (!Wasm_PlayingAlone())') && pause.indexOf('Cmd_ExecuteString("pause")') > pause.indexOf('if (!Wasm_PlayingAlone())'), 'it pauses what the engine says may be paused');
+	assert.ok(pause.indexOf('cl_paused->modified = false') > pause.indexOf('Cmd_ExecuteString("pause")') && pause.includes('wasm_paused_by_page = cl_paused->value != 0'), 'and marks the pause as its own, after the cvar has been changed by it');
+	const resume = body('EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage');
+	assert.ok(resume.startsWith('EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage(void)\n{\n\tif (!wasm_paused_by_page)'), 'nothing that the page did not pause');
+	for (const condition of ['!Wasm_Playing()', '!cl_paused->value', 'cl_paused->modified', 'cls.key_dest != key_game', 'Cmd_ExecuteString("pause")']) assert.ok(resume.includes(condition), condition);
+	assert.ok(resume.indexOf('cl_paused->modified') < resume.indexOf('Cmd_ExecuteString("pause")') && resume.indexOf('cls.key_dest != key_game') < resume.indexOf('Cmd_ExecuteString("pause")'), 'and takes up the pause only after all of them');
+	assert.ok(resume.includes('wasm_paused_by_page = false;'), 'and forgets it');
 	const server = source('../../src/server/header/server.h');
 	const states = /typedef enum\s*\{([^}]*)\}\s*server_state_t;/.exec(server)?.[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((name) => name.trim()).filter(Boolean);
 	assert.equal(Number(/#define WASM_SS_GAME (\d+)/.exec(shell)?.[1]), states.indexOf('ss_game'), 'WASM_SS_GAME is ss_game of the server states, which the client does not include');
-	assert.equal(states.indexOf('ss_game'), 2);
+});
+
+test('no other code reads or clears the modified mark of the paused cvar, so it can tell that the pause has been changed since the page made it', () => {
+	const reads = [];
+	const walk = (dir) => {
+		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+			const full = `${dir}/${entry.name}`;
+			if (entry.isDirectory()) { if (!['refresh', 'glad'].includes(entry.name)) walk(full); } else if (/\.(c|h)$/.test(entry.name) && /(cl_paused|sv_paused)->modified/.test(fs.readFileSync(full, 'utf8'))) reads.push(full);
+		}
+	};
+	walk(fileURLToPath(new URL('../../src/client', import.meta.url)));
+	walk(fileURLToPath(new URL('../../src/server', import.meta.url)));
+	assert.deepEqual(reads, [], 'no other code reads or clears it');
 });
 
 test('the engine does not take a page being shown for a screen saver ending: a game that was paused as the page was hidden is not unpaused by it', () => {
@@ -71,10 +94,10 @@ test('the engine does not take a page being shown for a screen saver ending: a g
 	assert.match(shown, /#ifndef __EMSCRIPTEN__[\s\S]*cl_unpaused_scvis->value > 0[\s\S]*Cvar_SetValue\("paused", 0\);[\s\S]*#endif/, 'the unpause of cl_unpaused_scvis is not in the browser build');
 });
 
-test('the page wires it to the engine: asks Wasm_PlayingAlone, types the pause, and only while the engine is up', () => {
+test('the page wires both to the engine, asks only a running engine, and the click is the game\'s canvas', () => {
 	const host = source('../web/host.js');
-	assert.ok(host.includes("import { pauseWhenHidden } from './auto-pause.js';"));
-	const call = host.slice(host.indexOf('pauseWhenHidden({'), host.indexOf('});', host.indexOf('pauseWhenHidden({')));
-	assert.ok(call.includes("M.ccall('Wasm_PlayingAlone', 'number', [], [])") && call.includes('!!M && started && !halted'), 'only a running engine is asked');
-	assert.ok(call.includes('engine.command(text)'));
+	assert.ok(host.includes("import { pauseWhenHidden, resumeOnClick } from './auto-pause.js';"));
+	assert.ok(host.includes("!!M && started && !halted && M.ccall(name, 'number', [], []) === 1"), 'only a running engine is asked');
+	assert.ok(host.includes("pauseWhenHidden({ document, pause: () => askEngine('Wasm_PausePlayingAlone') });"));
+	assert.ok(host.includes("resumeOnClick({ element: canvas, resume: () => askEngine('Wasm_ResumePausedByPage') });"));
 });

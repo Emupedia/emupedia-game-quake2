@@ -4,7 +4,7 @@
 import { createCanvasShell } from './shell/canvas-shell.js';
 import { watchPixelRatio } from './shell/picture-size.js';
 import { cinematicsBytes, loadPaks, musicBytes } from './data.js';
-import { pauseWhenHidden } from './auto-pause.js';
+import { pauseWhenHidden, resumeOnClick } from './auto-pause.js';
 import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
 import { createSavedData } from './saved-data.js';
@@ -73,14 +73,10 @@ document.addEventListener('visibilitychange', () => {
 	if (hidden) engine.command('stopsound');
 	Promise.resolve(hidden ? output?.suspend?.() : output?.resume?.()).catch(() => {});
 });
-// A game that is being played alone is paused when the page is hidden, and waits for the player (auto-pause.js)
-pauseWhenHidden({
-	document,
-	playingAlone: () => {
-		try { return !!M && started && !halted && M.ccall('Wasm_PlayingAlone', 'number', [], []) === 1; } catch { return false; }
-	},
-	command: (text) => engine.command(text)
-});
+// A game that is being played alone is paused when the page is hidden, and a click on the game takes it up again if the page paused it (auto-pause.js; the engine decides)
+const askEngine = (name) => { try { return !!M && started && !halted && M.ccall(name, 'number', [], []) === 1; } catch { return false; } };
+pauseWhenHidden({ document, pause: () => askEngine('Wasm_PausePlayingAlone') });
+resumeOnClick({ element: canvas, resume: () => askEngine('Wasm_ResumePausedByPage') });
 // The browser takes the picture's context away now and then (the graphics driver is reset, the page was long in the background, there are too many pages with a picture): the canvas is black from
 // then on and the engine goes on drawing into nothing. The page lets the browser give it back, and has the engine make its renderer again when it does.
 canvas.addEventListener('webglcontextlost', (event) => {
