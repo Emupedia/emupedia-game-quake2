@@ -6,6 +6,7 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 |---|---|---|---|
 | `.gitattributes` | wasm/pack-web.mjs | written | 526251ce2ad92d8a416f644fd108f599d787c473a7a3a04fd0ec542161ef495b |
 | `.nojekyll` | wasm/pack-web.mjs | written | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
+| `404.html` | wasm/web/index.html, with the lines of wasm/not-found.mjs | written | 86b7f454cc6f83dd4912a9f5bc5bff6f2e276fd2f218bade5793f6c024a01954 |
 | `auto-pause.js` | wasm/web/auto-pause.js | copied | cadfe6e4e4c3b7f39bcb28758605f2fe80258fbe4438441f2213dc105d20718b |
 | `background.avif` | wasm/web/background.avif | copied | 79d38bc1011db18627bef614ac8910822677a39bc03d5e1829575ef94c0c387b |
 | `bitmap-text.js` | wasm/web/bitmap-text.js | copied | 9b1f13f6389ed61fdfec54d03ccbdb450f6012913cab77237ec1269c38b8a1dc |

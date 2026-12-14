@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>
+    // 404.html: the host serves this page at the address that was asked for, so find the folder of the site (the one with host.js) and start every relative address there
+    (function () {
+      var dir = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);
+      for (;;) {
+        var found = false;
+        try { var x = new XMLHttpRequest(); x.open('HEAD', dir + 'host.js', false); x.send(); found = x.status === 200; } catch (e) { /* not reachable: try the folder above */ }
+        if (found || dir.length <= 1) break;
+        dir = dir.slice(0, dir.lastIndexOf('/', dir.length - 2) + 1);
+      }
+      document.write('<base href="' + dir + '">');
+      if (found) { try { history.replaceState(null, '', dir + location.search + location.hash); } catch (e) { /* not allowed here: the address stays as it was */ } }
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="none">
+  <meta name="description" content="Quake II is a first-person shooter made by id Software and published by Activision in 1997.">
+  <title>Quake II</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="apple-touch-icon" href="quake2-icon.png">
+  <!-- a page address with arguments (they are the engine's: ?+set&r_mode&5) starts the game at once, with no landing page: the page says so before it is drawn -->
+  <script>if (location.search.length > 1) document.documentElement.classList.add('direct');</script>
+  <!-- the shell's style sheet first: the page's own comes after it and wins where both say something -->
+  <link rel="stylesheet" href="shell/style.css">
+  <link rel="stylesheet" href="quake2.css">
+  <!-- the engine: a classic script that defines createQuake2; host.js starts it once the game files are in -->
+  <script src="quake2/quake2.js"></script>
+</head>
+<body>
+  <!-- the gamma of the game's pictures (the style sheet's --lit): out = (in * 1.36) ^ (1 / 1.6), which is 1.21 * in ^ 0.625 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="q2-gamma" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" amplitude="1.21" exponent="0.625"/><feFuncG type="gamma" amplitude="1.21" exponent="0.625"/><feFuncB type="gamma" amplitude="1.21" exponent="0.625"/></feComponentTransfer></filter></svg>
+  <!-- the landing page: the entries in the look of the game's own main menu (landing.js makes them, from games.js) -->
+  <main id="landing" class="landing">
+    <div class="scene" aria-hidden="true"></div>
+    <div class="board">
+      <!-- each picture has a slot of its own size with a plate of its colour (the style sheet), and is shown when it has come: a picture that is late or not there leaves no broken-picture box -->
+      <div class="plaque" aria-hidden="true"><span class="slot"><img src="plaque.png" alt="" width="38" height="166"></span><span class="slot id"><img class="id" src="idlogo.png" alt="" width="36" height="42"></span></div>
+      <nav aria-label="Quake II">
+        <ul class="menu"></ul>
+        <!-- the Music box is not shown (the music is a little against the game's download), but it is there and it works as it did: ticked at first, kept as the player left it (quake2.music), and the page
+             loads the tracks with the game when it is ticked; the Cinematics box, which is the large one, stays -->
+        <label class="extra" id="music-extra" hidden><input type="checkbox" id="music"> <span>Music</span> <span class="note" id="music-size"></span></label>
+        <label class="extra"><input type="checkbox" id="cinematics"> <span>Cinematics</span> <span class="note" id="cinematics-size"></span></label>
+      </nav>
+    </div>
+  </main>
+  <section id="loader" class="panel loading" hidden>
+    <p id="loader-status" class="status" role="status">Loading Quake II…</p>
+    <progress id="loader-progress" max="1" hidden></progress>
+    <!-- the same progress as the slider of the game's menus (slider-art.js draws it; the progress above stays for a screen reader, and is the bar if the slider cannot be drawn) -->
+    <canvas id="loader-slider" aria-hidden="true" width="304" height="8"></canvas>
+  </section>
+  <!-- where the shell puts its stage (the game's canvas, the game bar, the settings panel) once the game starts; the canvas is moved into it -->
+  <div id="shell-mount" hidden><canvas id="canvas"></canvas></div>
+  <noscript>Quake II needs JavaScript.</noscript>
+  <script type="module" src="host.js"></script>
+</body>
+</html>
