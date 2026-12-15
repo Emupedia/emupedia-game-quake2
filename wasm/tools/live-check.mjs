@@ -74,7 +74,9 @@ if (!files.length) {
 
 // ---- 2. the page, 3. the game ----
 const { launchChrome, sleep } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'tools', 'lib', 'chrome.mjs')).href);
-const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,800'] });
+// (a Chrome with a new profile installs the extensions that are registered for the user and updates its components; closed in the middle of that it leaves tens of megabytes in the temp folder: it
+// loads and updates nothing here, see test/temp-leftovers.test.mjs)
+const chrome = await launchChrome({ port, args: ['--disable-extensions', '--disable-component-update', '--disable-background-networking', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,800'] });
 // what the console of the browser says that its own code says, and not the page's (a file that is not there, a request that is refused: "Failed to load resource"): the helper keeps the page's
 // console calls and exceptions in chrome.logs, and these come from the browser's log
 const browserSaid = [];

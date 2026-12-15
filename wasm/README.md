@@ -43,6 +43,8 @@ CHROME=<chrome> node wasm/tools/page-check.mjs --data=<folder>   # about 3.5 min
 node wasm/tools/live-check.mjs [--from=HEAD~1] [--url=https://emupedia.net/emupedia-game-quake2/]   # after a deploy, about 20 s: the files of docs/ that the commit changed are served as they are (it waits for the CDN), the landing page loads, the game starts and draws, and the console has no error
 ```
 
+The checks leave nothing in the temp folder. A Chrome that starts with a new profile installs the extensions that are registered for the user (Acrobat ...) and updates its components, and a check that ends it a few seconds later left 20 to 50 MB of downloads and `scoped_dir*` folders behind for every start (864 of them, 22 GB, were found). Every `launchChrome(` of the checks passes `--disable-extensions --disable-component-update --disable-background-networking`, and `wasm/test/temp-leftovers.test.mjs` fails for a script or test that starts a Chrome without them.
+
 The site was built with emsdk 6.0.12. The upstream build (`emmake make GL4ES_PATH=...`, the standalone `index.html` of `wasm/shell.html`) still works as the README of the repository says.
 
 ## Game data

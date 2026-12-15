@@ -73,7 +73,9 @@ if (site) await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
 // (the address of the landing page; the game itself is started at once by the same with ?play, as the checks do after the first)
 const landingUrl = live ?? `http://127.0.0.1:${site.address().port}${SITE}`;
 const pageUrl = `${landingUrl}?play`;
-const chrome = await launchChrome({ port, args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,800'] });
+// (a Chrome with a new profile installs the extensions that are registered for the user and updates its components; closed in the middle of that it leaves tens of megabytes in the temp folder: it
+// loads and updates nothing here, see test/temp-leftovers.test.mjs)
+const chrome = await launchChrome({ port, args: ['--disable-extensions', '--disable-component-update', '--disable-background-networking', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,800'] });
 
 let bad = 0;
 const started = Date.now();
