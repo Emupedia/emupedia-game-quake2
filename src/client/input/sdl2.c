@@ -112,6 +112,19 @@ IN_PointerIsLocked(void)
 	return EM_ASM_INT({ return document.pointerLockElement ? 1 : 0; }) ? true : false;
 }
 
+/*
+ * Whether the page has the focus now. A restart of the renderer (vid_restart: the page asks for one
+ * when it goes into or out of fullscreen, or changes the size of the picture, and the game's own
+ * Video screen does) destroys the window and makes another, and SDL then says that the window has
+ * lost the focus, which the page has all the time. Only a page that has really lost it (the player
+ * went to another window) is a game to pause.
+ */
+static qboolean
+IN_PageHasFocus(void)
+{
+	return EM_ASM_INT({ return document.hasFocus() ? 1 : 0; }) ? true : false;
+}
+
 static int
 IN_Clamp(int value, int max)
 {
@@ -1071,6 +1084,14 @@ IN_Update(void)
 			}
 
 			case SDL_WINDOWEVENT:
+#ifdef __EMSCRIPTEN__
+				/* the window that went was replaced (see IN_PageHasFocus): nothing was lost */
+				if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST && IN_PageHasFocus())
+				{
+					break;
+				}
+#endif
+
 				if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST ||
 					event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
 				{

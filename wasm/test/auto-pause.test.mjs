@@ -101,3 +101,18 @@ test('the page wires both to the engine, asks only a running engine, and the cli
 	assert.ok(host.includes("pauseWhenHidden({ document, pause: () => askEngine('Wasm_PausePlayingAlone') });"));
 	assert.ok(host.includes("resumeOnClick({ element: canvas, resume: () => askEngine('Wasm_ResumePausedByPage') });"));
 });
+
+test('a restart of the renderer does not pause the game: SDL\'s loss of the focus of the window that went is ignored while the page has the focus, and a page that has lost it still pauses', () => {
+	const sdl = source('../../src/client/input/sdl2.c');
+	// the page's own word about the focus
+	assert.match(sdl, /IN_PageHasFocus\(void\)\s*\{\s*return EM_ASM_INT\(\{ return document\.hasFocus\(\) \? 1 : 0; \}\) \? true : false;\s*\}/);
+	// the guard is the first thing the window events do, in the browser build only, and it leaves the loop of events without pausing
+	const events = sdl.slice(sdl.indexOf('case SDL_WINDOWEVENT:'));
+	const guard = /case SDL_WINDOWEVENT:\s*#ifdef __EMSCRIPTEN__\s*[^\n]*\n\s*if \(event\.window\.event == SDL_WINDOWEVENT_FOCUS_LOST && IN_PageHasFocus\(\)\)\s*\{\s*break;\s*\}\s*#endif/.exec(events);
+	assert.ok(guard, 'the guard comes before everything else that is done for a window event');
+	assert.ok(events.indexOf('Cvar_SetValue("paused", 1)') > guard.index + guard[0].length, 'and before the engine pauses for a loss of the focus (which it still does when the page has none)');
+	// the pause of a lost focus is as it was (vid_pauseonfocuslost), and the restarts that the page asks for are the ones that made it
+	assert.match(events, /if \(windowed_pauseonfocuslost->value != 1\)\s*\{\s*Cvar_SetValue\("paused", 1\);/);
+	const draw = source('../web/draw-size.js');
+	assert.match(draw, /command\('vid_restart'\)/, 'the page restarts the renderer for a new size: fullscreen is one');
+});

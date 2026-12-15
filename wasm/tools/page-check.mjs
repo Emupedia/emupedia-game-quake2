@@ -1004,6 +1004,37 @@ try {
 	if (await pausedNow() === 1) await chrome.evaluate("window.__quake2.engine.command('pause')");
 	const mayPause = [await pausedNow(), await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])"), await chrome.evaluate("window.__quake2.engine.cvar('maxclients')"), await chrome.evaluate("window.__quake2.module.ccall('Wasm_MenuState', 'string', [], [])")];
 	check(mayPause[0] === 0 && mayPause[1] === 1, 'a level is being played alone and is not paused: the engine says the page may pause it', `paused ${mayPause[0]}, may pause ${mayPause[1]}, maxclients ${mayPause[2]}, ${mayPause[3].slice(0, 20)}`);
+	// A restart of the renderer does not pause the game. The page asks for one when it goes into or out of fullscreen (draw-size.js: the engine draws at the size of its window), when the window changes
+	// size and when the Scale changes, and the game's own Video screen asks for one: the engine destroys its window and makes another, and SDL says that the old one lost the focus, which the page has all
+	// the time (src/client/input/sdl2.c, IN_PageHasFocus). A page that has really lost the focus (the player went to another window) still pauses it.
+	const playerPauseNow = () => chrome.evaluate("window.__quake2.engine.command('pause')");
+	say('a restart of the renderer does not pause the game, a page that has lost the focus does');
+	// (the Chrome of this check has a window of its own that nothing has focused, so the page says that it has no focus, and the engine is right to pause on any loss of it: the page is made to have it, as a window that the player uses has)
+	await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+	await chrome.evaluate("window.__quake2.engine.command('vid_restart')");
+	await running(30);
+	await sleep(500);
+	check(await pausedNow() === 0, 'a restart of the renderer (vid_restart) does not pause the game', `paused ${await pausedNow()}`);
+	// the window changes size, as it does when the page goes into fullscreen: the page asks the engine to draw at the new size, which restarts its renderer
+	const windowSize = await json('[innerWidth, innerHeight, devicePixelRatio]');
+	const widthBefore = await chrome.evaluate("window.__quake2.engine.cvar('r_customwidth')");
+	await chrome.send('Emulation.setDeviceMetricsOverride', { width: windowSize[0] - 160, height: windowSize[1] - 100, deviceScaleFactor: windowSize[2], mobile: false });
+	const restarted = await until(async () => (await chrome.evaluate("window.__quake2.engine.cvar('r_customwidth')")) !== widthBefore, 8000, 100);
+	await running(30);
+	await sleep(500);
+	check(!!restarted && await pausedNow() === 0, 'a change of the size of the window, which restarts the renderer to draw at the new size (what fullscreen does), does not pause it either', `r_customwidth ${widthBefore} -> ${await chrome.evaluate("window.__quake2.engine.cvar('r_customwidth')")}, paused ${await pausedNow()}`);
+	await chrome.send('Emulation.setDeviceMetricsOverride', { width: windowSize[0], height: windowSize[1], deviceScaleFactor: windowSize[2], mobile: false });
+	await until(async () => (await chrome.evaluate("window.__quake2.engine.cvar('r_customwidth')")) === widthBefore, 8000, 100);
+	await running(30);
+	await sleep(500);
+	check(await pausedNow() === 0, 'and the change back does not');
+	// (a page that has lost the focus for real: the page says it has none, and the browser tells the window)
+	await chrome.evaluate("Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true }); window.dispatchEvent(new Event('blur'))");
+	check(await until(async () => (await pausedNow()) === 1, 3000, 50) === true, 'a page that has lost the focus pauses the game, as it did', `paused ${await pausedNow()}`);
+	await chrome.evaluate("delete document.hasFocus; window.dispatchEvent(new Event('focus'))");
+	await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+	await playerPauseNow();
+	check(await pausedNow() === 0, 'and the pause key goes on with it');
 	const hide1 = await hideAndShow();
 	check(hide1.hidden && hide1.whileHidden === 1, 'hiding the page pauses the game', JSON.stringify(hide1));
 	check(hide1.afterwards === 1 && await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])") === 0, 'and it stays paused when the page is shown again, for the player to go on (and the engine says there is nothing for the page to pause)', JSON.stringify(hide1));
