@@ -10,7 +10,19 @@
   <link rel="icon" href="favicon.ico">
   <link rel="apple-touch-icon" href="quake2-icon.png">
   <!-- a page address with arguments (they are the engine's: ?+set&r_mode&5) starts the game at once, with no landing page: the page says so before it is drawn -->
-  <script>if (location.search.length > 1) document.documentElement.classList.add('direct');</script>
+  <script>
+    if (location.search.length > 1) document.documentElement.classList.add('direct');
+    else {
+      // a first visit begins with the intro film (intro.js, which keeps the note under the same name): the page is black until the film is up, and not the landing page for the moment before it covers it.
+      // host.js takes the word away when it has put the film in; if it never does (the script did not come), the page is shown after 8 seconds
+      var seen = false;
+      try { seen = localStorage.getItem('quake2-intro-seen') !== null; } catch (e) { /* storage that the browser blocks: the film is shown again, as intro.js does */ }
+      if (!seen) {
+        document.documentElement.classList.add('intro-pending');
+        setTimeout(function () { document.documentElement.classList.remove('intro-pending'); }, 8000);
+      }
+    }
+  </script>
   <!-- the shell's style sheet first: the page's own comes after it and wins where both say something -->
   <link rel="stylesheet" href="shell/style.css">
   <link rel="stylesheet" href="quake2.css">

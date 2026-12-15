@@ -193,10 +193,32 @@ async function introGroup() {
 	await chrome.waitFor("!!document.querySelector('#landing .menu button')", 60000, 'the landing page');
 	check(await chrome.evaluate("!document.querySelector('video.intro') && localStorage.getItem('quake2-intro-seen') === '1'"), 'a page that has the note that the film was seen shows none');
 
+	// A page that is shown before it is made jumps: it was a plaque and one small box in the middle of the window, then the whole menu with the plaque and the box pushed aside. Every picture that the screen
+	// is given (a frame of the page, as the sampler of the new-page script has it) in which the board can be seen has the whole menu and has everything where it will stay.
+	say('the landing page: shown whole, and it does not move');
+	// (on a slow line and a slow computer, which is where it showed: on this one the script runs before the first picture is drawn and nothing is to be seen)
+	await chrome.evaluate("sessionStorage.setItem('sample', '1'); window.__old = true");
+	await chrome.send('Network.enable');
+	await chrome.send('Network.setCacheDisabled', { cacheDisabled: true });
+	await chrome.send('Network.emulateNetworkConditions', { offline: false, latency: 120, downloadThroughput: 300 * 1024, uploadThroughput: 300 * 1024 });
+	await chrome.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("!window.__old && document.getElementById('landing').classList.contains('ready')", 90000, 'the landing page ready');
+	await sleep(1500);
+	const returning = await json('window.__frames');
+	await chrome.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+	await chrome.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+	await chrome.send('Network.setCacheDisabled', { cacheDisabled: false });
+	const shown = returning.filter((f) => f.visible), settled = shown.at(-1);
+	const near = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 1);
+	check(shown.length > 3 && shown.every((f) => f.buttons === 6 && near(f.first, settled.first) && near(f.plaque, settled.plaque)), 'the landing page is first drawn whole, with its six tags, and nothing moves after that', `${shown.length} pictures with the board in them of ${returning.length}; first tag at ${JSON.stringify(shown[0]?.first)}, at the end ${JSON.stringify(settled?.first)}`);
+
 	say('the intro film: a first visit');
 	await freshVisit('first visit');
 	await chrome.waitFor("(() => { const v = document.querySelector('video.intro'); return !!v && v.currentTime > 1; })()", 60000, 'the film playing');
 	const film = await json("(() => { const v = document.querySelector('video.intro'), r = v.getBoundingClientRect(), mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return { w: v.videoWidth, h: v.videoHeight, duration: v.duration, paused: v.paused, src: v.currentSrc.replace(location.origin, ''), rect: [r.left, r.top, r.width, r.height], window: [innerWidth, innerHeight], onTop: mid === v, fit: getComputedStyle(v).objectFit, seen: localStorage.getItem('quake2-intro-seen') }; })()");
+	const first = await json('window.__frames'), filmAt = first.findIndex((f) => f.film);
+	check(filmAt >= 0 && first.slice(0, filmAt).every((f) => !f.visible), 'the landing page is not drawn before the film is up (the page is black, and not the landing page for a moment)', `${filmAt} pictures before the film, ${first.slice(0, Math.max(filmAt, 0)).filter((f) => f.visible).length} with the board in them`);
 	await chrome.evaluate("document.querySelector('video.intro')?.pause()");              // (the film is 6 seconds long: it is held here, so that the steps that follow find it)
 	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && !film.paused, 'the film plays: 640 by 480, 6 seconds, from the site', `${film.w}x${film.h}, ${film.duration} s, ${film.src}`);
 	check(film.src === '/emupedia-data-quake2/media/idlog.mp4' || !!live, 'and it is the intro film of the site', film.src);
@@ -249,7 +271,7 @@ async function introGroup() {
 	const afterEnd = await landingState();
 	check(over && afterEnd.shown && !afterEnd.loader, 'the film ends by itself after its 6 seconds, and the landing page is there, with nothing started', JSON.stringify(afterEnd));
 
-	await chrome.evaluate("sessionStorage.removeItem('intro'); localStorage.setItem('quake2-intro-seen', '1')");
+	await chrome.evaluate("sessionStorage.removeItem('intro'); sessionStorage.removeItem('sample'); localStorage.setItem('quake2-intro-seen', '1')");
 }
 
 async function packsGroup() {
@@ -290,7 +312,7 @@ async function packsGroup() {
 }
 
 try {
-	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); if (!sessionStorage.getItem('intro')) localStorage.setItem('quake2-intro-seen', '1'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
+	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); if (!sessionStorage.getItem('intro')) localStorage.setItem('quake2-intro-seen', '1'); } catch {} window.__errors = []; try { if (sessionStorage.getItem('sample')) { window.__frames = []; const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }; const tick = () => { const l = document.getElementById('landing'), b = l && l.querySelector('.board'), cs = b && getComputedStyle(b); window.__frames.push({ t: Math.round(performance.now()), visible: !!cs && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.02 && getComputedStyle(l).visibility !== 'hidden', buttons: l ? l.querySelectorAll('.menu button').length : 0, first: box(l && l.querySelector('.menu button')), plaque: box(l && l.querySelector('.plaque')), film: !!document.querySelector('video.intro') }); requestAnimationFrame(tick); }; requestAnimationFrame(tick); } } catch {}  addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
 	if (only === 'intro') {
 		await introGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));

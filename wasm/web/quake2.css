@@ -38,6 +38,10 @@
 .intro { position: fixed; inset: 0; z-index: 30; width: 100%; height: 100%; background: #000; object-fit: contain; cursor: pointer; }
 
 /* ---- the landing page ---- */
+/* a first visit begins with the intro film (index.html says so, with `intro-pending`, before anything is drawn; host.js takes it away when the film is up): until then the page is black, and not the landing
+   page for the moment before the film covers it */
+html.intro-pending, html.intro-pending body { background: #000; }
+html.intro-pending #landing { visibility: hidden; }
 /* the lettering of the tags is Courier New Bold, as the game's artists set it (tools/make-tags.mjs cuts it into the pictures of the tags); the plate that a button is before its pictures have come (below) sets the name
    in it, and a computer without it gets Courier Prime (fonts/CourierPrime-OFL.txt), a free face like it */
 @font-face { font-family: "Quake Tag"; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), url("fonts/CourierPrime-Regular.ttf") format("truetype"); font-weight: 700; font-display: swap; }
@@ -49,7 +53,10 @@
 /* the picture behind the menu (background.avif: the logo of the game, grey-green, on dark stone; made by tools/make-background.mjs), with a vignette; the colour is what shows until it has come */
 .landing .scene { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, #0006 100%), url("background.avif") center / cover no-repeat #080b09; animation: scene-in 700ms ease-out both; }
 @keyframes scene-in { from { opacity: 0; } to { opacity: 1; } }
-.landing .board { position: relative; display: flex; align-items: flex-start; gap: calc(var(--u) * 30); max-width: 100%; animation: board-in 500ms 100ms ease-out both; }
+.landing .board { position: relative; display: flex; align-items: flex-start; gap: calc(var(--u) * 30); max-width: 100%; visibility: hidden; }
+/* the board is shown when host.js has made the menu and the pictures and the font have come (or have not come in a moment): reveal.js. Shown before that it was a plaque and one small box that the whole
+   menu then pushed aside */
+.landing.ready .board { visibility: visible; animation: board-in 500ms 100ms ease-out both; }
 @keyframes board-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* the plaque and the logo of id under it, the game's own pictures, shown larger (smoothed, as the game does) and as light as the game shows them (the gamma of its config: see --lit). The plaque
@@ -154,6 +161,6 @@
 	:root { --tu: 1.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-	.landing .scene, .landing .board { animation: none; }
+	.landing .scene, .landing.ready .board { animation: none; }
 	.landing .menu li:has(button.sel)::before { animation: none; }
 }

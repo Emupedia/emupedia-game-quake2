@@ -5,6 +5,7 @@ import { createCanvasShell } from './shell/canvas-shell.js';
 import { watchPixelRatio } from './shell/picture-size.js';
 import { cinematicsBytes, INTRO_FILM, loadPaks, musicBytes } from './data.js';
 import { playIntro } from './intro.js';
+import { settledOrLate } from './reveal.js';
 import { pauseWhenHidden, resumeOnClick } from './auto-pause.js';
 import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
@@ -154,6 +155,7 @@ if (!direct) {
 	try { storage = localStorage; } catch { /* a browser that blocks its storage: the film is shown at every visit */ }
 	intro = playIntro({ document, parent: document.body, url: INTRO_FILM.url, storage });
 }
+document.documentElement.classList.remove('intro-pending');       // (index.html kept the page black until the film was up: it is, or there is none)
 
 // the landing page: the entries in the look of the game's own menu; choosing the game or a mission pack starts it (run), and the other entries are grayed with their reasons (games.js). While the
 // film plays the keys are its own
@@ -161,11 +163,11 @@ const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, 
 // and the entries are made the dog tags of that menu (tag-art.js); until the sheet of them has come, or if it cannot, they are plates of the tags' own size and colour with the names set as the tags set
 // them (sizeTags), and the pictures beside them (the plaque, the logo of id) have their places kept and are shown when they have come
 sizeTags($('landing').querySelector('.menu'));
-paintTags(document, $('landing').querySelector('.menu')).catch(() => {});
-for (const picture of $('landing').querySelectorAll('.plaque img')) {
-	const shown = () => picture.classList.add('ready');
-	if (picture.complete && picture.naturalWidth > 0) shown(); else picture.addEventListener('load', shown, { once: true });
-}
+const tagsDrawn = paintTags(document, $('landing').querySelector('.menu')).catch(() => {});
+const plaqueSeen = [...$('landing').querySelectorAll('.plaque img')].map((picture) => new Promise((resolve) => {
+	const shown = () => { picture.classList.add('ready'); resolve(); };
+	if (picture.complete && picture.naturalWidth > 0) shown(); else { picture.addEventListener('load', shown, { once: true }); picture.addEventListener('error', resolve, { once: true }); }
+}));
 
 // the music (the CD tracks; its box is not shown, but is there and works as it did) and the cinematics (the intro, the end of each unit and the end) are downloaded when their boxes on the landing page
 // are ticked; each is ticked at first, except on a computer that says it has less than 4 GB of memory (the files are all in memory while the game runs), and the page remembers what each was left as
@@ -186,7 +188,9 @@ for (const element of $('landing').querySelectorAll('.menu .note')) bitmap.attac
 setMusicNote = bitmap.attach($('music-size'));                    // (white; these change with the chosen entry)
 setCinematicsNote = bitmap.attach($('cinematics-size'));
 showExtraSizes();
-bitmap.load().catch(() => {});
+const fontLoaded = bitmap.load().catch(() => {});
+// the page is shown when its tags, its plaque and its font have come, or when they have not come in a moment (reveal.js): not as an empty plaque that the menu then pushes aside
+settledOrLate([tagsDrawn, fontLoaded, ...plaqueSeen]).then(() => $('landing').classList.add('ready'));
 
 const mb = (bytes) => Math.round(bytes / 1048576);
 function fail(message) {
