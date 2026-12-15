@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A short check of the published site, to run after a deploy. It asks three things and no more: are the files that the commit changed there (the ones that changed, not all of docs/); does the page
 // load; does the game start, with no error in the console. It is not the page check (wasm/tools/page-check.mjs, 190 steps and 3 minutes: the engine restarts, the settings, the saved games, the music,
-// the cinematics, the mission packs): that is run on this computer on the same files, and what a deploy can break is only that the files are not the ones pushed, that the page does not come up, or that
+// the cinematics, the mission packs): that is run locally on the same files, and what a deploy can break is only that the files are not the ones pushed, that the page does not come up, or that
 // the game does not start from the site.
 //
 //   node wasm/tools/live-check.mjs [--from=HEAD~1] [--url=https://emupedia.net/emupedia-game-quake2/] [--minutes=12] [--port=9441] [--no-game]
