@@ -174,6 +174,84 @@ const draws = async (name, what) => {
 // (game_rogue.wasm, game_xatrix.wasm: `+set game rogue`), a level of the pack runs with a track of its music, and a saved game goes into the folder of the pack (the page lists and exports it there);
 // and, with the box of the cinematics ticked, the cinematics of the pack's own video folder come (the logo of id from the game's folder for Ground Zero, whose default.cfg names it and whose folder
 // has none), and the game's others do not. A part that needs nothing of what the rest of the check has done (it starts every page afresh), so that it can go on at the same time as the rest
+// The intro film (web/intro.js): a first visit begins with the game's own intro over the landing page, once, while the page loads behind it; a click or Escape, Space or Enter skips it (and Enter does
+// not also start the game, which the landing page's own handler of Enter would do the moment the film is gone); a browser that has seen it is shown none. Every other part of this check has the
+// note that it was seen (the script that runs in each new page sets it, unless sessionStorage has `intro`, which this group sets for its pages).
+async function introGroup() {
+	const filmUp = (what) => chrome.waitFor("!window.__old && !!document.querySelector('video.intro')", 30000, `the intro film (${what})`);
+	const freshVisit = async (what) => {
+		await chrome.evaluate("sessionStorage.setItem('intro', '1'); localStorage.removeItem('quake2-intro-seen'); window.__old = true");
+		await chrome.navigate(landingUrl);
+		await filmUp(what);
+	};
+	const key = async (name, code, vk, text) => { for (const type of ['rawKeyDown', 'keyUp']) await chrome.send('Input.dispatchKeyEvent', { type, key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, ...(type === 'rawKeyDown' && text ? { text } : {}) }); };
+	const gone = () => until(() => chrome.evaluate("!document.querySelector('video.intro')"), 3000);
+	const landingState = () => json("({ shown: !document.getElementById('landing').hidden && getComputedStyle(document.getElementById('landing')).display !== 'none', loader: !document.getElementById('loader').hidden, film: !!document.querySelector('video.intro') })");
+
+	say('the intro film: a browser that has seen it is shown none');
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("!!document.querySelector('#landing .menu button')", 60000, 'the landing page');
+	check(await chrome.evaluate("!document.querySelector('video.intro') && localStorage.getItem('quake2-intro-seen') === '1'"), 'a page that has the note that the film was seen shows none');
+
+	say('the intro film: a first visit');
+	await freshVisit('first visit');
+	await chrome.waitFor("(() => { const v = document.querySelector('video.intro'); return !!v && v.currentTime > 1; })()", 60000, 'the film playing');
+	const film = await json("(() => { const v = document.querySelector('video.intro'), r = v.getBoundingClientRect(), mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return { w: v.videoWidth, h: v.videoHeight, duration: v.duration, paused: v.paused, src: v.currentSrc.replace(location.origin, ''), rect: [r.left, r.top, r.width, r.height], window: [innerWidth, innerHeight], onTop: mid === v, fit: getComputedStyle(v).objectFit, seen: localStorage.getItem('quake2-intro-seen') }; })()");
+	await chrome.evaluate("document.querySelector('video.intro')?.pause()");              // (the film is 6 seconds long: it is held here, so that the steps that follow find it)
+	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && !film.paused, 'the film plays: 640 by 480, 6 seconds, from the site', `${film.w}x${film.h}, ${film.duration} s, ${film.src}`);
+	check(film.src === '/emupedia-data-quake2/media/idlog.mp4' || !!live, 'and it is the intro film of the site', film.src);
+	check(film.rect.join() === `0,0,${film.window.join()}` && film.onTop && film.fit === 'contain', 'it covers the whole window, above the landing page, with its whole picture shown', JSON.stringify(film));
+	check(film.seen === '1', 'the note that it was shown is kept as it plays');
+	const behind = await json("(() => ({ engine: typeof createQuake2, entries: document.querySelectorAll('#landing .menu button').length }))()");
+	check(behind.engine === 'function' && behind.entries === 6, 'the page loads behind the film: the engine script is there and the landing page has its six entries', JSON.stringify(behind));
+	const tagged = await until(() => chrome.evaluate("document.querySelectorAll('#landing .menu button.tagged').length"), 60000, 200);
+	check(tagged === 6, 'and the dog tags are painted behind it', `${tagged} of 6`);
+
+	say('the intro film: keys');
+	await key('q', 'KeyQ', 81, 'q');
+	await sleep(600);
+	check((await landingState()).film && !(await landingState()).loader, 'the hotkey of an entry does not start the game under the film, and does not skip it');
+	await key('Enter', 'Enter', 13);
+	check(await gone(), 'Enter skips the film');
+	await sleep(1500);
+	const afterEnter = await landingState();
+	check(afterEnter.shown && !afterEnter.loader && !afterEnter.film, 'and does not also start the game: the landing page is there, and nothing is downloading', JSON.stringify(afterEnter));
+
+	say('the intro film: a page that comes again');
+	await chrome.evaluate('window.__old = true');
+	await chrome.navigate(landingUrl);
+	await chrome.waitFor("!window.__old && !!document.querySelector('#landing .menu button')", 60000, 'the landing page again');
+	await sleep(1500);
+	check(!(await landingState()).film, 'the film is not shown again: once for a browser');
+
+	say('the intro film: a click');
+	await freshVisit('click');
+	await chrome.waitFor("(() => { const v = document.querySelector('video.intro'); return !!v && v.currentTime > 0.5; })()", 60000, 'the film playing');
+	await chrome.evaluate("document.querySelector('video.intro')?.pause()");
+	const [x, y] = await json('[Math.round(innerWidth / 2), Math.round(innerHeight / 2)]');
+	await chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	for (const type of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+	check(await gone(), 'a click on the film skips it');
+	await sleep(500);
+	const afterClick = await landingState();
+	check(afterClick.shown && !afterClick.loader, 'the landing page is there, and the click went no further (the game did not start)', JSON.stringify(afterClick));
+
+	say('the intro film: Escape');
+	await freshVisit('Escape');
+	await chrome.waitFor("(() => { const v = document.querySelector('video.intro'); return !!v && v.currentTime > 0.5; })()", 60000, 'the film playing');
+	await chrome.evaluate("document.querySelector('video.intro')?.pause()");
+	await key('Escape', 'Escape', 27);
+	check(await gone(), 'Escape skips the film');
+
+	say('the intro film: it ends by itself');
+	await freshVisit('to the end');
+	const over = await until(() => chrome.evaluate("!document.querySelector('video.intro')"), 40000, 200);
+	const afterEnd = await landingState();
+	check(over && afterEnd.shown && !afterEnd.loader, 'the film ends by itself after its 6 seconds, and the landing page is there, with nothing started', JSON.stringify(afterEnd));
+
+	await chrome.evaluate("sessionStorage.removeItem('intro'); localStorage.setItem('quake2-intro-seen', '1')");
+}
+
 async function packsGroup() {
 	for (const [pack, map, size] of [['xatrix', 'xswamp', 93310499], ['rogue', 'rmine1', 109117652]]) {
 		say(`the mission pack ${pack}`);
@@ -212,12 +290,17 @@ async function packsGroup() {
 }
 
 try {
-	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
-	if (only === 'packs') {
+	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); if (!sessionStorage.getItem('intro')) localStorage.setItem('quake2-intro-seen', '1'); } catch {} window.__errors = []; addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
+	if (only === 'intro') {
+		await introGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'packs') {
 		await packsGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else {
+	await introGroup();
 	// The landing page: the entries in the look of the game's own menu, with the game to start and the others grayed with their reasons, and nothing downloaded or started until a choice is made
 	say('loading the landing page');
 	await chrome.navigate(landingUrl);

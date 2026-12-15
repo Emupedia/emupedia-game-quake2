@@ -33,6 +33,10 @@
 #loader-status .bm { justify-content: center; }
 #loader .status.error .bm { filter: hue-rotate(-125deg) saturate(2.4) brightness(1.3) drop-shadow(var(--tu) var(--tu) 0 #000c); }
 
+/* ---- the intro film (intro.js) ---- */
+/* the logo of id (idlog.mp4: 640 by 480, a picture that fills its frame) is shown whole, in the middle of the window, on black, over the landing page while it plays; a click skips it */
+.intro { position: fixed; inset: 0; z-index: 30; width: 100%; height: 100%; background: #000; object-fit: contain; cursor: pointer; }
+
 /* ---- the landing page ---- */
 /* the lettering of the tags is Courier New Bold, as the game's artists set it (tools/make-tags.mjs cuts it into the pictures of the tags); the plate that a button is before its pictures have come (below) sets the name
    in it, and a computer without it gets Courier Prime (fonts/CourierPrime-OFL.txt), a free face like it */

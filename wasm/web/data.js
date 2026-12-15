@@ -70,6 +70,10 @@ export const CINEMATICS = [
 	{ name: 'video/ntro.cin', bytes: 82836235, sha256: '5d0d3cbccbc21542192af7ff573929a795385963740124e9301b1f64a9d89df3' }
 ];
 
+// The intro film of the landing page (web/intro.js): the logo of id Software that the game shows first, as an MP4 that a browser plays, from the media folder beside the game's. It is not a file of the game,
+// so it is not one of the downloads above: the page plays it from where it is, as it comes.
+export const INTRO_FILM = { url: `${DATA_ROOT}media/idlog.mp4`, bytes: 847830 };
+
 // The cinematics of the mission packs, from the video folder of each (their default.cfg and maps name them: the intro, the logo, and the end of each unit). A pack is played with the folder of the
 // game behind it, and its default.cfg names the logo of id (idlog.cin) as well: Ground Zero's folder has not got it, the game's has (The Reckoning's has its own copy of the same file)
 export const PACK_CINEMATICS = [

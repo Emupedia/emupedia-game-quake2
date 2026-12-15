@@ -5,10 +5,10 @@ import { groupItem, hotkeysOf, menuItem, pressedEntry, stepSelection } from './l
 
 /**
  * root: the element of the landing page (it has the list, .menu). entries: as games.js has them. start(id): what choosing an entry does (a promise: the entries are grayed until it is over, and
- * whoever calls it says when the landing is to go with hide()). onSelect(id): called when the chosen entry (the one that is pressed in, and that Enter starts) is another, and once at first. Returns
- * { hide(), show(), busy(on) }.
+ * whoever calls it says when the landing is to go with hide()). onSelect(id): called when the chosen entry (the one that is pressed in, and that Enter starts) is another, and once at first.
+ * blocked(): true while something is over the page that the keys are for (the intro film: Enter and the hotkeys skip it, and start nothing under it). Returns { hide(), show(), busy(on) }.
  */
-export function createLanding({ document, root, entries, start, onSelect = () => {} }) {
+export function createLanding({ document, root, entries, start, onSelect = () => {}, blocked = () => false }) {
 	const menu = root.querySelector('.menu');
 	const hotkeys = hotkeysOf(entries.map((entry) => entry.name));
 	let group = null;
@@ -60,7 +60,7 @@ export function createLanding({ document, root, entries, start, onSelect = () =>
 	// the hotkeys work as in the game's menu: the letter that is underlined chooses the entry
 	const keys = entries.map((entry, index) => ({ id: entry.id, key: hotkeys[index]?.key ?? null }));
 	document.addEventListener('keydown', (event) => {
-		if (root.hidden) return;
+		if (root.hidden || blocked()) return;
 		if (!working && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.ctrlKey && !event.altKey && !event.metaKey) {
 			const list = buttons(), at = stepSelection(list.map(choosable), list.indexOf(selected), event.key === 'ArrowDown' ? 1 : -1);
 			if (at >= 0) {

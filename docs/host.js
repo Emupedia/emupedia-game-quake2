@@ -3,7 +3,8 @@
 
 import { createCanvasShell } from './shell/canvas-shell.js';
 import { watchPixelRatio } from './shell/picture-size.js';
-import { cinematicsBytes, loadPaks, musicBytes } from './data.js';
+import { cinematicsBytes, INTRO_FILM, loadPaks, musicBytes } from './data.js';
+import { playIntro } from './intro.js';
 import { pauseWhenHidden, resumeOnClick } from './auto-pause.js';
 import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
@@ -146,8 +147,17 @@ const showExtraSizes = () => {
 	setCinematicsNote(`${sizeLabel(cinematicsBytes(pack))} more to download`);
 };
 
-// the landing page: the entries in the look of the game's own menu; choosing the game or a mission pack starts it (run), and the other entries are grayed with their reasons (games.js)
-const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: (id) => run(id), onSelect: (id) => { chosenEntry = id; showExtraSizes(); } });
+// the first visit begins with the intro film over the landing page, once (intro.js): the page's pictures and the engine come in behind it. It is not shown where the game starts at once
+let intro = { playing: false };
+if (!direct) {
+	let storage = null;
+	try { storage = localStorage; } catch { /* a browser that blocks its storage: the film is shown at every visit */ }
+	intro = playIntro({ document, parent: document.body, url: INTRO_FILM.url, storage });
+}
+
+// the landing page: the entries in the look of the game's own menu; choosing the game or a mission pack starts it (run), and the other entries are grayed with their reasons (games.js). While the
+// film plays the keys are its own
+const landing = createLanding({ document, root: $('landing'), entries: ENTRIES, start: (id) => run(id), onSelect: (id) => { chosenEntry = id; showExtraSizes(); }, blocked: () => intro.playing });
 // and the entries are made the dog tags of that menu (tag-art.js); until the sheet of them has come, or if it cannot, they are plates of the tags' own size and colour with the names set as the tags set
 // them (sizeTags), and the pictures beside them (the plaque, the logo of id) have their places kept and are shown when they have come
 sizeTags($('landing').querySelector('.menu'));

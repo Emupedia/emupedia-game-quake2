@@ -8,7 +8,8 @@
 //
 // 1. the files of docs/ that changed from --from (default the commit before HEAD) to HEAD, added or modified, are fetched the way a browser fetches them (the plain address: no query to get round a
 //    cache, as a deploy that has finished is not yet what every edge of the CDN hands out) and compared with docs/, again every 10 seconds for up to --minutes until they are all the same;
-// 2. the landing page is opened in a Chrome of its own (no window, no sound, no mouse): the title, the entries, the tags and the boxes drawn;
+// 2. the landing page is opened in a Chrome of its own (no window, no sound, no mouse), which is a first visit: the intro film plays over it from the site (and a click skips it); then the
+//    title, the entries, the tags and the boxes drawn;
 // 3. unless --no-game: the game is started (without the music and the cinematics: the PAK files come, are checked against their SHA-256, and the engine draws), and the
 //    picture is looked at;
 // 4. the console of the page has no error or exception, from the load of the landing page to the game drawing.
@@ -80,8 +81,15 @@ const browserSaid = [];
 await chrome.send('Log.enable');
 chrome.onEvent((event) => { if (event.method === 'Log.entryAdded' && event.params.entry.level === 'error') browserSaid.push(`error: ${event.params.entry.text}${event.params.entry.url ? ` ${event.params.entry.url}` : ''}`); });
 try {
-	say('loading the landing page');
+	say('loading the landing page: the first visit of a browser begins with the intro film, from the site');
 	await chrome.navigate(site);
+	await chrome.waitFor("(() => { const v = document.querySelector('video.intro'); return !!v && v.currentTime > 0.5; })()", 90000, 'the intro film playing');
+	await chrome.evaluate("document.querySelector('video.intro')?.pause()");                       // (it is 6 seconds long: held, so that it is there to be clicked)
+	const film =JSON.parse(await chrome.evaluate("JSON.stringify((() => { const v = document.querySelector('video.intro'); return { w: v.videoWidth, h: v.videoHeight, duration: v.duration, src: new URL(v.currentSrc).pathname }; })())"));
+	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && film.src === '/emupedia-data-quake2/media/idlog.mp4', 'the intro film plays over the landing page: 640 by 480, 6 seconds, from the site', JSON.stringify(film));
+	const [clickX, clickY] = JSON.parse(await chrome.evaluate('JSON.stringify([Math.round(innerWidth / 2), Math.round(innerHeight / 2)])'));
+	for (const type of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type, x: clickX, y: clickY, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+	await chrome.waitFor("!document.querySelector('video.intro')", 5000, 'the film skipped by a click');
 	await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6 && document.querySelectorAll('#landing .extra canvas.box-art').length === 2", 60000, 'the tags and the boxes drawn');
 	const page = JSON.parse(await chrome.evaluate(`JSON.stringify({
 		title: document.title,

@@ -12,7 +12,7 @@ export const SITE = '/emupedia-game-quake2/';
 export const DATA = '/emupedia-data-quake2/';
 const TYPES = {
 	'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
-	'.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pak': 'application/octet-stream'
+	'.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pak': 'application/octet-stream', '.mp4': 'video/mp4'
 };
 
 // the file a request path names inside the two folders, or null

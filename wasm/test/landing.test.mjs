@@ -165,6 +165,25 @@ test('a mission pack is started by a click on its tag, with its own id', () => {
 	assert.deepEqual(started, ['rogue']);
 });
 
+test('while something is over the landing page (the intro film) its keys start nothing, and they work again when it is gone', () => {
+	const document = makeDocument();
+	const root = document.element('main');
+	const menu = document.element('ul');
+	menu.className = 'menu';
+	root.append(menu);
+	const started = [];
+	let over = true;
+	createLanding({ document, root, entries: ENTRIES, start: (id) => { started.push(id); return new Promise(() => {}); }, blocked: () => over });
+	const key = (event) => { let prevented = false; document.press({ ctrlKey: false, altKey: false, metaKey: false, preventDefault() { prevented = true; }, ...event }); return prevented; };
+	assert.equal(key({ key: 'Enter', target: {} }), false, 'Enter is not taken: the film skips on it');
+	assert.equal(key({ key: 'q', target: {} }), false, 'a hotkey is not taken');
+	assert.equal(key({ key: 'ArrowDown', target: {} }), false, 'nor is an arrow');
+	assert.deepEqual(started, [], 'nothing was started under the film');
+	over = false;
+	assert.equal(key({ key: 'Enter', target: {} }), true);
+	assert.deepEqual(started, ['quake2'], 'without the film Enter starts the chosen entry');
+});
+
 test('the arrow keys step to the next entry that can be chosen, round the ends, and to none when none can', () => {
 	const enabled = [true, false, false, true, false];
 	assert.equal(stepSelection(enabled, 0, 1), 3, 'the grayed ones are passed over');
