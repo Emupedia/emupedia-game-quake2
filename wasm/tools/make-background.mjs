@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Makes the picture behind the landing page: wasm/web/background.avif, from a picture (the source, 1438 by 810 and 846 KB: it is not published, the page has only the AVIF).
+// Makes the picture behind the landing page: wasm/web/background.avif, from a picture (the source, 1438 by 810 and 846 KB: kept in wasm/art/background.jpg, and the page publishes only the AVIF).
 //
 //   node wasm/tools/make-background.mjs [source picture] [--width=<at most the source's>] [--crf=30] [--grain=8]
 //
