@@ -2,13 +2,13 @@
 // A short check of the published site, to run after a deploy. It asks three things and no more: are the files that the commit changed there (the ones that changed, not all of docs/); does the page
 // load; does the game start, with no error in the console. It is not the page check (wasm/tools/page-check.mjs, 190 steps and 3 minutes: the engine restarts, the settings, the saved games, the music,
 // the cinematics, the mission packs): that is run locally on the same files, and what a deploy can break is only that the files are not the ones pushed, that the page does not come up, or that
-// the game does not start from the site.
+// the game does not start.
 //
 //   node wasm/tools/live-check.mjs [--from=HEAD~1] [--url=https://emupedia.net/emupedia-game-quake2/] [--minutes=12] [--port=9441] [--no-game]
 //
 // 1. the files of docs/ that changed from --from (default the commit before HEAD) to HEAD, added or modified, are fetched the way a browser fetches them (the plain address: no query to get round a
 //    cache, as a deploy that has finished is not yet what every edge of the CDN hands out) and compared with docs/, again every 10 seconds for up to --minutes until they are all the same;
-// 2. the landing page is opened in a Chrome of its own (no window, no sound, no mouse), which is a first visit: the intro film plays over it from the site (and a click skips it); then the
+// 2. the landing page is opened in a Chrome of its own (no window, no sound, no mouse), which is a first visit: the intro film plays over it (and a click skips it); then the
 //    title, the entries, the tags and the boxes drawn;
 // 3. unless --no-game: the game is started (without the music and the cinematics: the PAK files come, are checked against their SHA-256, and the engine draws), and the
 //    picture is looked at;
@@ -84,12 +84,12 @@ const browserSaid = [];
 await chrome.send('Log.enable');
 chrome.onEvent((event) => { if (event.method === 'Log.entryAdded' && event.params.entry.level === 'error') browserSaid.push(`error: ${event.params.entry.text}${event.params.entry.url ? ` ${event.params.entry.url}` : ''}`); });
 try {
-	say('loading the landing page: the first visit of a browser begins with the intro film, from the site');
+	say('loading the landing page: the first visit of a browser begins with the intro film, with the film');
 	await chrome.navigate(site);
 	await chrome.waitFor("(() => { const v = document.querySelector('video.intro'); return !!v && v.currentTime > 0.5; })()", 90000, 'the intro film playing');
 	await chrome.evaluate("document.querySelector('video.intro')?.pause()");                       // (it is 6 seconds long: held, so that it is there to be clicked)
 	const film =JSON.parse(await chrome.evaluate("JSON.stringify((() => { const v = document.querySelector('video.intro'); return { w: v.videoWidth, h: v.videoHeight, duration: v.duration, src: new URL(v.currentSrc).pathname }; })())"));
-	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && film.src === INTRO_FILM.url,'the intro film plays over the landing page: 640 by 480, 6 seconds, from the site', JSON.stringify(film));
+	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && film.src === INTRO_FILM.url,'the intro film plays over the landing page: 640 by 480, 6 seconds, with the film', JSON.stringify(film));
 	const [clickX, clickY] = JSON.parse(await chrome.evaluate('JSON.stringify([Math.round(innerWidth / 2), Math.round(innerHeight / 2)])'));
 	for (const type of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type, x: clickX, y: clickY, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
 	await chrome.waitFor("!document.querySelector('video.intro')", 5000, 'the film skipped by a click');
@@ -103,7 +103,7 @@ try {
 	const shown = page.boxes.filter(([, , rw]) => rw > 0);
 	check(page.boxes.length === 2 && shown.length === 1 && shown.every(([w, h, rw, rh]) => w === 12 && h === 12 && rw === rh), 'the tags and the box of the cinematics are drawn, the box square (the box of the music is not shown)', JSON.stringify(page.boxes));
 	if (startGame) {
-		say('starting Quake II from the site (no music, no cinematics): the PAK files come, are checked, and the engine starts');
+		say('starting Quake II (no music, no cinematics): the PAK files come, are checked, and the engine starts');
 		await chrome.evaluate("localStorage.setItem('quake2.music', '0'); localStorage.setItem('quake2.cinematics', '0')");
 		await chrome.navigate(site);
 		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 60000, 'the landing page again');

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Looks at the packed site in a Chrome of its own (no window on the screen, no sound, no mouse), with the real game files: the page downloads them and starts the engine, the engine draws the
 // game at the size of the window, a console line reaches it and a cvar reads back, Scale and Aspect ratio change the size it draws at (also on a screen with two device pixels to a CSS pixel),
-// and Quit ends the game and the page says so.  Needs the game files, which is not part of this one.
+// and Quit ends the game and the page says so.  Needs the game files, which are not part of this repository.
 //
 //   node wasm/pack-web.mjs
 //   CHROME=<chrome.exe, if it is not the default of the shell's tools/lib/chrome.mjs> node wasm/tools/page-check.mjs [--data=<folder>] [--port=9441] [--shots=<folder>]
@@ -223,8 +223,8 @@ async function introGroup() {
 	const first = await json('window.__frames'), filmAt = first.findIndex((f) => f.film);
 	check(filmAt >= 0 && first.slice(0, filmAt).every((f) => !f.visible), 'the landing page is not drawn before the film is up (the page is black, and not the landing page for a moment)', `${filmAt} pictures before the film, ${first.slice(0, Math.max(filmAt, 0)).filter((f) => f.visible).length} with the board in them`);
 	await chrome.evaluate("document.querySelector('video.intro')?.pause()");              // (the film is 6 seconds long: it is held here, so that the steps that follow find it)
-	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && !film.paused, 'the film plays: 640 by 480, 6 seconds, from the site', `${film.w}x${film.h}, ${film.duration} s, ${film.src}`);
-	check(film.src === INTRO_FILM.url || !!live, 'and it is the intro film of the site', film.src);
+	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && !film.paused, 'the film plays: 640 by 480, 6 seconds, from the intro film of the page', `${film.w}x${film.h}, ${film.duration} s, ${film.src}`);
+	check(film.src === INTRO_FILM.url || !!live, 'and it is the intro film of the page', film.src);
 	check(film.rect.join() === `0,0,${film.window.join()}` && film.onTop && film.fit === 'contain', 'it covers the whole window, above the landing page, with its whole picture shown', JSON.stringify(film));
 	check(film.seen === '1', 'the note that it was shown is kept as it plays');
 	const behind = await json("(() => ({ engine: typeof createQuake2, entries: document.querySelectorAll('#landing .menu button').length }))()");
@@ -1173,7 +1173,7 @@ try {
 	// The mission packs (packsGroup, above): in a run of their own that goes on at the same time as this one, or here, in a run with --serial
 	if (wants('packs')) await packsGroup();
 
-	// The cinematics (video/*.cin) are loaded with the PAKs when the box on the landing page is ticked: pak0.pak is put together from its two parts of the site, and every file is
+	// The cinematics (video/*.cin) are loaded with the PAKs when the box on the landing page is ticked: pak0.pak is put together from its parts, and every file is
 	// checked against its SHA-256 as it comes. Everything above runs with the box unticked (the check says so before the page loads)
 	say('the landing page with the cinematics ticked: all the files come, and the game plays one');
 	await chrome.evaluate("sessionStorage.setItem('cin', '1'); localStorage.setItem('quake2.cinematics', '1')");
@@ -1185,7 +1185,7 @@ try {
 	await chrome.waitFor('!!(window.__quake2 && window.__quake2.module)', 300000, 'the engine with the cinematics');
 	await engineUp();
 	const files = await json("(() => { const FS = window.__quake2.module.FS, size = (p) => { try { return FS.stat(p).size; } catch { return null; } }; return { pak0: size('/baseq2/pak0.pak'), pak1: size('/baseq2/pak1.pak'), pak2: size('/baseq2/pak2.pak'), cut: size('/baseq2/pak3.pak'), ntro: size('/baseq2/video/ntro.cin'), idlog: size('/baseq2/video/idlog.cin'), count: FS.readdir('/baseq2/video').filter((n) => /\\.cin$/.test(n)).length }; })()");
-	check(files.pak0 === 183997730 && files.pak1 === 12992754 && files.pak2 === 45055 && files.cut === null, 'the game has the PAKs of the game (pak0.pak put together from its two parts, 183997730 bytes)', JSON.stringify(files));
+	check(files.pak0 === 183997730 && files.pak1 === 12992754 && files.pak2 === 45055 && files.cut === null, 'the game has the PAKs of the game (pak0.pak put together from its parts, 183997730 bytes)', JSON.stringify(files));
 	check(files.count === 11 && files.ntro === 82836235 && files.idlog === 3159828, 'and the eleven cinematics in its video folder', JSON.stringify(files));
 	// the game plays its intro (idlog.cin, then ntro.cin) as it starts, as the game does, and a cinematic that is playing has its file open
 	check(await chrome.evaluate("window.__quake2.module.FS.streams.some((s) => s && /video\\/(idlog|ntro)\\.cin$/.test(s.path || ''))"), 'the game plays its intro as it starts');

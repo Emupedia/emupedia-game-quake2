@@ -1,5 +1,5 @@
 // What this repository says about where the game files are kept: the address the page loads them from, in one place (DATA_ROOT in web/data.js), and nothing else. The folder they are in is not described
-// here (what it holds, where the files came from, how it is made), and the tools and tests find it through the address.
+// here (what it holds, how it is laid out, where it is kept, where the files came from, how it is made), the tools that fill and check it are not here, and the tools and tests find it through the address.
 //
 //   node wasm/test/run.mjs wasm/test/data-private.test.mjs
 
@@ -12,8 +12,13 @@ import { fileURLToPath } from 'node:url';
 const wasm = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = path.resolve(wasm, '..');
 
-// what is not said (the words are cut in two so that this file does not say them either)
-const SAID = new RegExp(['data re' + 'pos?(?:itor(?:y|ies))?', '\\bre' + 'tail\\b', 'Ste' + 'am copy', 'emupedia-' + 'data'].join('|'), 'i');
+// what is not said (the words are cut in two so that this file does not say them either): what the folder of the game files is called, holds, or where it is kept, where its files came from, and the tools
+// that fill and check it
+const SAID = new RegExp([
+	'data re' + 'pos?(?:itor(?:y|ies))?', 'data fol' + 'ders?', '\\bre' + 'tail\\b', 'Ste' + 'am copy', 'emupedia-' + 'data',
+	'GitHub (?:refu' + 'ses|ta' + 'kes|lim' + 'it)', '\\b100 ?M' + 'i?B\\b', 'in pie' + 'ces', 'two pie' + 'ces', 'two hal' + 'ves',
+	'split-' + 'data', 'copy-' + 'music', 'check-' + 'data', 'make-intro-' + 'film'
+].join('|'), 'i');
 const TEXT = /\.(?:mjs|js|json|md|html|css|txt|cfg|yml|yaml)$/;
 const SKIPPED = new Set(['shell', 'build', 'node_modules', 'art', 'release', 'quake2']);
 

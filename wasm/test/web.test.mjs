@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { CINEMATICS, CINEMATICS_BYTES, cinematicsBytes, cinematicsOf, DATA_ROOT, EXTRA_GAMES, filesToLoad, gameBytes, loadPak, loadPaks, MUSIC, MUSIC_BYTES, MUSIC_PACKS, musicBytes, musicOf, PACK_CINEMATICS, PAKS, pathOf, piecesOf, TOTAL_BYTES } from '../web/data.js';
 import { forgetEverything, quake2Shell, SAVES_DB } from '../web/shell-config.js';
 
-// a response whose body arrives in parts, as a download does
+// a response whose body arrives in chunks, as a download does
 const download = (bytes, { piece = 7, status = 200 } = {}) => new Response(new ReadableStream({
 	start(controller) {
 		for (let at = 0; at < bytes.length; at += piece) controller.enqueue(bytes.slice(at, at + piece));
@@ -33,7 +33,7 @@ test('a file is downloaded into one array of the right length, with the progress
 	const bytes = await loadPak(file, (n) => seen.push(n), { fetchFn: async () => download(content), caches: cacheStorage() });
 	assert.deepEqual([...bytes], [...content]);
 	assert.equal(seen.reduce((a, b) => a + b, 0), 40);
-	assert.ok(seen.length > 1, 'in parts');
+	assert.ok(seen.length > 1, 'in chunks');
 });
 
 test('a downloaded file is kept, and the next time it is not downloaded again', async () => {
@@ -77,7 +77,7 @@ const served_ = (asked) => {
 test('the game\'s PAKs are loaded in the order the engine reads them, with nothing else unless asked, and the progress counts all of them', async () => {
 	const asked = [], last = [];
 	const files = await loadPaks((loaded, total) => last.push([loaded, total]), served_(asked));
-	assert.deepEqual(asked, ['baseq2/pak0.pak.000', 'baseq2/pak0.pak.001', 'baseq2/pak1.pak', 'baseq2/pak2.pak'], 'pak0.pak comes in its two parts, pak1.pak and pak2.pak under the names of the game, and no music and no cinematics');
+	assert.deepEqual(asked, ['baseq2/pak0.pak.000', 'baseq2/pak0.pak.001', 'baseq2/pak1.pak', 'baseq2/pak2.pak'], 'pak0.pak comes in its parts, pak1.pak and pak2.pak under the names of the game, and no music and no cinematics');
 	assert.deepEqual([...files.keys()], ['baseq2/pak0.pak', 'baseq2/pak1.pak', 'baseq2/pak2.pak'], 'each file by its path in the engine\'s file system');
 	assert.deepEqual([...files.values()].map((b) => b.length), PAKS.map((p) => p.bytes));
 	assert.deepEqual(last.at(-1), [TOTAL_BYTES, TOTAL_BYTES]);
@@ -105,12 +105,12 @@ test('a mission pack is loaded with the game behind it and its own PAK from the 
 	assert.deepEqual(reckoning.slice(5), [...MUSIC, ...MUSIC_PACKS].map((m) => `baseq2/${m.name}`), 'The Reckoning plays a mix of both');
 });
 
-// a file of 40 bytes in two parts (of 25 and 15), as pak0.pak is in two
+// a file of 40 bytes in two parts (of 25 and 15)
 const split = { name: 'pak9.pak', bytes: 40, parts: [{ url: 'pak9.pak.000', bytes: 25 }, { url: 'pak9.pak.001', bytes: 15 }] };
 const served = (content) => async (url) => download(url.endsWith('.000') ? content.slice(0, 25) : content.slice(25));
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-test('a file in parts is put together from them in order, into one array, with the progress as it arrives', async () => {
+test('a file with parts is put together from them in order, into one array, with the progress as it arrives', async () => {
 	const seen = [], asked = [];
 	const bytes = await loadPak(split, (n) => seen.push(n), { fetchFn: async (url) => { asked.push(url.split('/').pop()); return served(content)(url); }, caches: cacheStorage() });
 	assert.deepEqual([...bytes], [...content]);
@@ -166,7 +166,7 @@ test('the table: the pieces make the files, and the names are the engine\'s', ()
 		assert.match(file.sha256, /^[0-9a-f]{64}$/, file.name);
 	}
 	assert.deepEqual(PAKS.map((p) => p.name), ['pak0.pak', 'pak1.pak', 'pak2.pak']);
-	assert.equal(new Set([...PAKS, ...MUSIC, ...MUSIC_PACKS, ...CINEMATICS, ...PACK_CINEMATICS, ...EXTRA_GAMES].flatMap((f) => piecesOf(f).map((p) => `${f.game ?? 'baseq2'}/${p.url}`))).size, PAKS.length + MUSIC.length + MUSIC_PACKS.length + CINEMATICS.length + PACK_CINEMATICS.length + EXTRA_GAMES.length + 2, 'no url twice (pak0.pak of the game and of Ground Zero are in two parts each)');
+	assert.equal(new Set([...PAKS, ...MUSIC, ...MUSIC_PACKS, ...CINEMATICS, ...PACK_CINEMATICS, ...EXTRA_GAMES].flatMap((f) => piecesOf(f).map((p) => `${f.game ?? 'baseq2'}/${p.url}`))).size, PAKS.length + MUSIC.length + MUSIC_PACKS.length + CINEMATICS.length + PACK_CINEMATICS.length + EXTRA_GAMES.length + 2, 'no url twice (pak0.pak of the game and of Ground Zero have two parts each)');
 	assert.deepEqual(CINEMATICS.map((c) => c.name).sort(), ['video/end.cin', 'video/eou1_.cin', 'video/eou2_.cin', 'video/eou3_.cin', 'video/eou4_.cin', 'video/eou5_.cin', 'video/eou6_.cin', 'video/eou7_.cin', 'video/eou8_.cin', 'video/idlog.cin', 'video/ntro.cin']);
 	assert.deepEqual(filesToLoad().map((f) => f.name), PAKS.map((p) => p.name), 'the PAKs, and nothing more unless it is asked for');
 	assert.deepEqual(filesToLoad({ music: true }).map((f) => f.name), [...PAKS, ...MUSIC].map((p) => p.name), 'the music follows the PAKs');

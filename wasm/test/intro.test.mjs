@@ -8,10 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CINEMATICS, DATA_ROOT, INTRO_FILM } from '../web/data.js';
+import { INTRO_FILM } from '../web/data.js';
 import { INTRO_SEEN, playIntro, SKIP_KEYS } from '../web/intro.js';
 import { forgetEverything } from '../web/shell-config.js';
-import { defaultDataFolder } from '../data-folder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = (file) => fs.readFileSync(path.join(here, '..', file), 'utf8');
@@ -55,7 +54,7 @@ function stage({ refuse = 0, stored = {} } = {}) {
 }
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test('a first visit puts the film over the page, with the game files\' film as its source, and plays it', async () => {
+test('a first visit puts the film over the page, with the intro film as its source, and plays it', async () => {
 	const s = stage();
 	let ended = 0;
 	const intro = playIntro({ document: s.document, parent: s.parent, url: INTRO_FILM.url, storage: s.storage, onEnd: () => { ended++; } });

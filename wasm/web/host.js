@@ -1,4 +1,4 @@
-// Quake II in the browser: loads the engine module (quake2/quake2.js) and the game files from the site, keeps the saved games and settings the engine writes in the browser (its own IndexedDB
+// Quake II in the browser: loads the engine module (quake2/quake2.js) and the game files from DATA_ROOT, keeps the saved games and settings the engine writes in the browser (its own IndexedDB
 // mount), and puts the Emupedia shell (EmuShell) around the engine's canvas.
 
 import { createCanvasShell } from './shell/canvas-shell.js';
