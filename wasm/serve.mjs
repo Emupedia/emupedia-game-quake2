@@ -7,9 +7,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { defaultDataFolder } from './data-folder.mjs';
+import { DATA_ROOT } from './web/data.js';
 
 export const SITE = '/emupedia-game-quake2/';
-export const DATA = '/emupedia-data-quake2/';
+export const DATA = DATA_ROOT;
 const TYPES = {
 	'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
 	'.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pak': 'application/octet-stream', '.mp4': 'video/mp4'
@@ -60,6 +62,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 	const option = (name, fallback) => process.argv.slice(2).find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 	const port = Number(option('port', 8123));
-	createServer({ docs: path.join(root, 'docs'), data: option('data', path.join(root, '..', 'game-files.git')) })
+	createServer({ docs: path.join(root, 'docs'), data: option('data', defaultDataFolder(root)) })
 		.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}${SITE}`));
 }

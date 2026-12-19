@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { CINEMATICS, DATA_ROOT, INTRO_FILM } from '../web/data.js';
 import { INTRO_SEEN, playIntro, SKIP_KEYS } from '../web/intro.js';
 import { forgetEverything } from '../web/shell-config.js';
+import { defaultDataFolder } from '../data-folder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = (file) => fs.readFileSync(path.join(here, '..', file), 'utf8');

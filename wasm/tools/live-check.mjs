@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { INTRO_FILM } from '../web/data.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -88,7 +89,7 @@ try {
 	await chrome.waitFor("(() => { const v = document.querySelector('video.intro'); return !!v && v.currentTime > 0.5; })()", 90000, 'the intro film playing');
 	await chrome.evaluate("document.querySelector('video.intro')?.pause()");                       // (it is 6 seconds long: held, so that it is there to be clicked)
 	const film =JSON.parse(await chrome.evaluate("JSON.stringify((() => { const v = document.querySelector('video.intro'); return { w: v.videoWidth, h: v.videoHeight, duration: v.duration, src: new URL(v.currentSrc).pathname }; })())"));
-	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && film.src === '/emupedia-data-quake2/media/idlog.mp4', 'the intro film plays over the landing page: 640 by 480, 6 seconds, from the site', JSON.stringify(film));
+	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && film.src === INTRO_FILM.url,'the intro film plays over the landing page: 640 by 480, 6 seconds, from the site', JSON.stringify(film));
 	const [clickX, clickY] = JSON.parse(await chrome.evaluate('JSON.stringify([Math.round(innerWidth / 2), Math.round(innerHeight / 2)])'));
 	for (const type of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type, x: clickX, y: clickY, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
 	await chrome.waitFor("!document.querySelector('video.intro')", 5000, 'the film skipped by a click');

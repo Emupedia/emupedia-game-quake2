@@ -10,13 +10,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cinematicsBytes, MUSIC, musicBytes } from '../web/data.js';
+import { defaultDataFolder } from '../data-folder.mjs';
+import { cinematicsBytes, INTRO_FILM, MUSIC, musicBytes } from '../web/data.js';
 import { TAG_SHEET } from '../web/tag-sheet.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
 const option = (name, fallback) => process.argv.slice(2).find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const data = path.resolve(option('data', path.join(root, '..', 'game-files.git')));
+const data = path.resolve(option('data', defaultDataFolder(root)));
 const port = Number(option('port', 9441));
 const shots = option('shots', null);
 const live = option('url', null);
@@ -223,7 +224,7 @@ async function introGroup() {
 	check(filmAt >= 0 && first.slice(0, filmAt).every((f) => !f.visible), 'the landing page is not drawn before the film is up (the page is black, and not the landing page for a moment)', `${filmAt} pictures before the film, ${first.slice(0, Math.max(filmAt, 0)).filter((f) => f.visible).length} with the board in them`);
 	await chrome.evaluate("document.querySelector('video.intro')?.pause()");              // (the film is 6 seconds long: it is held here, so that the steps that follow find it)
 	check(film.w === 640 && film.h === 480 && Math.abs(film.duration - 5.86) < 0.2 && !film.paused, 'the film plays: 640 by 480, 6 seconds, from the site', `${film.w}x${film.h}, ${film.duration} s, ${film.src}`);
-	check(film.src === '/emupedia-data-quake2/media/idlog.mp4' || !!live, 'and it is the intro film of the site', film.src);
+	check(film.src === INTRO_FILM.url || !!live, 'and it is the intro film of the site', film.src);
 	check(film.rect.join() === `0,0,${film.window.join()}` && film.onTop && film.fit === 'contain', 'it covers the whole window, above the landing page, with its whole picture shown', JSON.stringify(film));
 	check(film.seen === '1', 'the note that it was shown is kept as it plays');
 	const behind = await json("(() => ({ engine: typeof createQuake2, entries: document.querySelectorAll('#landing .menu button').length }))()");

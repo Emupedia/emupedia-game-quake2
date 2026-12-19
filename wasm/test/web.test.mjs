@@ -47,10 +47,10 @@ test('a downloaded file is kept, and the next time it is not downloaded again', 
 
 test('a kept file of the wrong length is thrown away and downloaded again', async () => {
 	const caches = cacheStorage();
-	caches.kept.set('/emupedia-data-quake2/baseq2/pak9.pak', new Uint8Array(3));
+	caches.kept.set(`${DATA_ROOT}baseq2/pak9.pak`, new Uint8Array(3));
 	const bytes = await loadPak(file, () => {}, { fetchFn: async () => download(content), caches });
 	assert.equal(bytes.length, 40);
-	assert.equal(caches.kept.get('/emupedia-data-quake2/baseq2/pak9.pak').length, 40);
+	assert.equal(caches.kept.get(`${DATA_ROOT}baseq2/pak9.pak`).length, 40);
 });
 
 test('a download of the wrong length, or a server that says no, is an error that names the file', async () => {
@@ -121,7 +121,7 @@ test('a file in parts is put together from them in order, into one array, with t
 test('each piece is kept by itself: the second one failing keeps the first, and the next try asks for the second only', async () => {
 	const caches = cacheStorage();
 	await assert.rejects(loadPak(split, () => {}, { fetchFn: async (url) => (url.endsWith('.000') ? served(content)(url) : download(content, { status: 503 })), caches }), /pak9\.pak\.001: the server answered 503/);
-	assert.deepEqual([...caches.kept.keys()], ['/emupedia-data-quake2/baseq2/pak9.pak.000']);
+	assert.deepEqual([...caches.kept.keys()], [`${DATA_ROOT}baseq2/pak9.pak.000`]);
 	const asked = [];
 	const bytes = await loadPak(split, () => {}, { fetchFn: async (url) => { asked.push(url.split('/').pop()); return served(content)(url); }, caches });
 	assert.deepEqual(asked, ['pak9.pak.001']);

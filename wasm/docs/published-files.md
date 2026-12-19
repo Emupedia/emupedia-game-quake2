@@ -13,14 +13,14 @@ Written by `node wasm/pack-web.mjs`; do not edit.
 | `conchars.png` | wasm/web/conchars.png | copied | 3474fcb8eaf71d449d4370d050efcae60e00dc8f0e818e37fd8c4afd0461fd36 |
 | `control-rows.js` | wasm/web/control-rows.js | copied | d2345f54d6f0c9f1cbbf7679d49296066d0c50b08b21978a7d06c7fbf3f32d78 |
 | `cursor.png` | wasm/web/cursor.png | copied | 7c209e8d871dca2e54496677c8d754de8ddb8ab511e4f1c284be97264a123fe0 |
-| `data.js` | wasm/web/data.js | copied | 71d30fd07495d2714ba18b482c70e7d3352ff512a84aa983613e7a46cd556e12 |
+| `data.js` | wasm/web/data.js | copied | 4c38fb4063cc0d94fdd42a02c0af4514ec5917ec48f82a3f2a1bc6cf756d2112 |
 | `draw-size.js` | wasm/web/draw-size.js | copied | 8491a0b804d2310ed00d566d8b8ad46cff3564e60b012c24586117d713680a19 |
 | `engine-keys.js` | wasm/web/engine-keys.js | copied | e76961e234e4b8b20f06303bf272ae61cf3c5b759f0e34bd17ce98013444036e |
 | `favicon.ico` | wasm/web/favicon.ico | copied | 8cbb3c2c5e309de0ae2293a37a012583e727f5c4962664781ac3a6806f2df848 |
 | `fonts/CourierPrime-OFL.txt` | wasm/web/fonts/CourierPrime-OFL.txt | copied | 9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0 |
 | `fonts/CourierPrime-Regular.ttf` | wasm/web/fonts/CourierPrime-Regular.ttf | copied | 72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af |
 | `games.js` | wasm/web/games.js | copied | 11cf255c9e14caf70dc0933e587bfcf00c06fea5afb4a49f2d15a5ddb42d2598 |
-| `host.js` | wasm/web/host.js | copied | c48046906d9fe515d0f1493c5d8bdcaa2fd9e8058d360e3ee4e33515bf9d6efa |
+| `host.js` | wasm/web/host.js | copied | 763b041b026ada00702d61769e5c294addcf346fd55ec048aab1124e734a8f71 |
 | `idlogo.png` | wasm/web/idlogo.png | copied | 0320e4a40c5e5bdc63cc0530a9b51df224897051a72c7080e47eabb2046d2c1d |
 | `index.html` | wasm/web/index.html | copied | 770ed4b9a00d1b68b8196eff04006e30b9d752031ea5b97f6031cc7c4d85be32 |
 | `intro.js` | wasm/web/intro.js | copied | 8fabbf1c1dabfda59f0b1a98d12e1f5d9540721ecbb255810d40077468c35486 |
