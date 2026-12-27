@@ -139,7 +139,9 @@ WebGL 2; `?+set&vid_renderer&soft` and the like are given to it as the desktop g
 
 ## Publishing
 
-1. Push `wasm-port`.
-2. On GitHub: Settings, Pages, Deploy from a branch, `wasm-port`, folder `/docs`.
+GitHub Pages serves `docs/`, and the workflow `.github/workflows/pages.yml` deploys it (Settings, Pages, Source: GitHub Actions), not GitHub from the branch: a push to `wasm-port` deploys the site when it changes `docs/`, and not otherwise, so that a push of anything else does not give every file a new `Last-Modified` and `ETag`. The source is a setting of the repository and not a file in it, so a new fork has to set it again. `[skip ci]` in a commit message skips the deploy: never put it on a commit that changes `docs/`.
+
+1. `node wasm/pack-web.mjs`, and commit `docs/`.
+2. Push `wasm-port`. To deploy again without a change: `gh workflow run pages.yml --ref wasm-port`.
 
 To move to another version of the shell: `git -C wasm/shell checkout <commit>`, `node wasm/pack-web.mjs`, and commit `wasm/shell` and `docs/`.
