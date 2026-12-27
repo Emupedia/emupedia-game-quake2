@@ -37,7 +37,7 @@ test(`every script and test that starts a Chrome passes ${CHROME_FLAGS.join(', '
 
 test('and the search finds the checks that start a Chrome (a path that moved would leave it with nothing to look at)', () => {
 	const starters = scripts().filter((file) => /launchChrome\(/.test(fs.readFileSync(file, 'utf8'))).map(name).sort();
-	assert.deepEqual(starters, ['tools/live-check.mjs', 'tools/page-check.mjs']);
+	assert.deepEqual(starters, ['tools/batch-check.mjs', 'tools/live-check.mjs', 'tools/page-check.mjs']);
 });
 
 for (const file of MAKE_TEMP_FOLDERS) {
