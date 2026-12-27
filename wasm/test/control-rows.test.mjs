@@ -145,11 +145,39 @@ test('Color intensity and Overbrights are rows of Video on the cvars of the game
 });
 
 test('the colour rows of Video are for WebGL 2 only (the software renderer has neither cvar), View size is for both, and all have icons', () => {
-	const call = (renderer) => { const d = []; quake2Shell({ canvas: {}, renderer, engine: { command() {}, cvar: () => NaN } }).bar.menu.video?.(d, { render() {} }); return d; };
-	assert.deepEqual(call('WebGL 2').map((r) => r.label), ['View size', 'Color intensity', 'Overbrights']);
-	assert.deepEqual(call('Software').map((r) => r.label), ['View size']);
+	// (by what draws now: the player changes it in the middle of a game)
+	let draws = 'gles3';
+	const options = quake2Shell({ canvas: {}, engine: { command() {}, cvar: () => NaN, text: () => draws } });
+	const call = () => { const d = []; options.bar.menu.video(d, { render() {} }); return d.map((r) => r.label); };
+	assert.deepEqual(call(), ['View size', 'Color intensity', 'Overbrights']);
+	draws = 'soft';
+	assert.deepEqual(call(), ['View size']);
+	draws = '';
+	assert.deepEqual(call(), ['View size', 'Color intensity', 'Overbrights'], 'before the engine is up: WebGL 2, which it starts with');
+	const software = [];
+	quake2Shell({ canvas: {}, webgl2: false, engine: { command() {}, cvar: () => NaN } }).bar.menu.video(software, { render() {} });
+	assert.deepEqual(software.map((r) => r.label), ['View size'], 'a browser without WebGL 2 has the software renderer only');
 	const icons = quake2Shell({ canvas: {}, engine: { command() {}, cvar: () => NaN } }).bar.menu.icons;
 	assert.ok(icons['View size'] && icons['Color intensity'] && icons.Overbrights, 'each has an icon of the shell\'s table');
+});
+
+test('the Renderer row of Video offers WebGL 2 and Software, and switches the running game', () => {
+	const typed = [];
+	let draws = 'gles3';
+	const { renderer } = quake2Shell({ canvas: {}, engine: { command: (t) => typed.push(t), cvar: () => NaN, text: () => draws, save: () => typed.push('saved') } }).picture;
+	assert.deepEqual(renderer.choices.map((c) => [c.value, c.label]), [['gles3', 'WebGL 2'], ['soft', 'Software']]);
+	assert.ok(renderer.choices.every((c) => c.help), 'each says what it is');
+	assert.equal(renderer.dflt, 'gles3');
+	renderer.set('soft');
+	assert.deepEqual(typed, ['vid_renderer soft', 'vid_restart', 'saved']);
+	draws = 'soft';
+	typed.length = 0;
+	renderer.set('soft');
+	assert.deepEqual(typed, [], 'the game is drawn that way already: nothing to restart');
+});
+
+test('a browser without WebGL 2 has the software renderer only: the row names it and cannot be changed', () => {
+	assert.equal(quake2Shell({ canvas: {}, webgl2: false, engine: { command() {}, cvar: () => NaN } }).picture.renderer, 'Software');
 });
 
 test('View size is the game\'s viewsize, from 40 to 100 percent in steps of 10 as its sizeup and sizedown keys have it, and has the engine keep it', () => {

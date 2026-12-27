@@ -824,7 +824,9 @@ CL_ParseFrame(void)
 			cl.predicted_origin[2] = cl.frame.playerstate.pmove.origin[2] * 0.125f;
 			VectorCopy(cl.frame.playerstate.viewangles, cl.predicted_angles);
 
-			if ((cls.disable_servercount != cl.servercount) && cl.refresh_prepped)
+			/* (a level of a game has a server count of its own; a recording carries the one it was made
+			   with, so the recording that is playing, played again, has the count the plaque went up over) */
+			if (((cls.disable_servercount != cl.servercount) || cl.attractloop) && cl.refresh_prepped)
 			{
 				SCR_EndLoadingPlaque();  /* get rid of loading plaque */
 			}

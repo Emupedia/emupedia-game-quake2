@@ -481,8 +481,10 @@ VID_LoadRenderer(void)
 	// restart, or after any other renderer has started.
 	gl1_block_init = true;
 
-	// The GLES3.x renderer will not start after any other renderer is started.
-	if (strcmp(vid_renderer->string, "gles3") != 0)
+	// The GLES3.x renderer will not start after a renderer that had the canvas some
+	// other way. The software renderer puts its picture up through WebGL 2 as well
+	// (src/backends/wasm/present.c), so those two follow each other either way.
+	if ((strcmp(vid_renderer->string, "gles3") != 0) && (strcmp(vid_renderer->string, "soft") != 0))
 		gles3_block_init = true;
 #endif
 
@@ -592,9 +594,10 @@ VID_CheckChanges(void)
 		cls.disable_screen = true;
 
 #ifdef __EMSCRIPTEN__
-		// If GLES3 (WebGL 2.x) has been used, no other renderers work
-		// afterwards, not even software mode, so switch back to GLES3.
-		if (gles3_lock && strcmp(vid_renderer->string, "gles3") != 0)
+		// If GLES3 (WebGL 2.x) has been used, no other renderer works afterwards but
+		// the software one (its picture goes up through WebGL 2 too), so for any other
+		// switch back to GLES3.
+		if (gles3_lock && (strcmp(vid_renderer->string, "gles3") != 0) && (strcmp(vid_renderer->string, "soft") != 0))
 		{
 			Com_Printf("Cannot switch from the gles3 renderer now.\n");
 			WASM_RequestPageReload();

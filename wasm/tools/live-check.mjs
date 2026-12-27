@@ -4,6 +4,9 @@
 // the cinematics, the mission packs): that is run locally on the same files, and what a deploy can break is only that the files are not the ones pushed, that the page does not come up, or that
 // the game does not start.
 //
+// Before any of them it waits for the deploy: quake2/version.json names the build of the site, the CDN does not keep it, and no other file is asked for until it names this one. (A file asked for before
+// a deploy lands is kept by the CDN for ten minutes, and visitors are given it: 2026-12-27.) The engine's files are asked for under their version, as the page asks for them.
+//
 //   node wasm/tools/live-check.mjs [--from=HEAD~1] [--url=https://emupedia.net/emupedia-game-quake2/] [--minutes=12] [--port=9441] [--no-game]
 //
 // 1. the files of docs/ that changed from --from (default the commit before HEAD) to HEAD, added or modified, are fetched the way a browser fetches them (the plain address: no query to get round a
@@ -50,11 +53,27 @@ const docs = path.join(root, 'docs');
 const files = execFileSync('git', ['diff', '--name-only', '--diff-filter=AMR', from, 'HEAD', '--', 'docs'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean).map((f) => f.replace(/^docs\//, '')).filter((f) => !f.startsWith('.') && fs.existsSync(path.join(docs, f)));
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const mine = new Map(files.map((f) => [f, hash(fs.readFileSync(path.join(docs, f)))]));
+const version = JSON.parse(fs.readFileSync(path.join(docs, 'quake2', 'version.json'), 'utf8'));
+const addressOf = (f) => (f.startsWith('quake2/') && f !== 'quake2/version.json' ? `${f}?v=${version.engine}` : f);
+/** which build of the site is published now: asked for past every cache */
+async function published() {
+	try {
+		const res = await fetch(new URL('quake2/version.json', site), { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
+		return res.ok ? (await res.json()).site : `no version (${res.status})`;
+	} catch (error) { return `no version (${error.message})`; }
+}
+say(`waiting for ${site} to publish this build (${version.site})`);
+for (;;) {
+	const now = await published();
+	if (now === version.site) { check(true, 'the deploy has arrived: the site publishes this build'); break; }
+	if (Date.now() - began > minutes * 60000) { check(false, `the site still does not publish this build after ${minutes} minutes`, now); finish(1); }
+	await new Promise((r) => setTimeout(r, 10000));
+}
 async function stale() {
 	const out = [];
 	for (const f of files) {
 		try {
-			const res = await fetch(new URL(f, site));
+			const res = await fetch(new URL(addressOf(f), site));
 			if (!res.ok || hash(Buffer.from(await res.arrayBuffer())) !== mine.get(f)) out.push(`${f} (${res.status})`);
 		} catch (error) { out.push(`${f} (${error.message})`); }
 	}

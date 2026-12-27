@@ -228,7 +228,7 @@ async function introGroup() {
 	check(film.rect.join() === `0,0,${film.window.join()}` && film.onTop && film.fit === 'contain', 'it covers the whole window, above the landing page, with its whole picture shown', JSON.stringify(film));
 	check(film.seen === '1', 'the note that it was shown is kept as it plays');
 	const behind = await json("(() => ({ engine: typeof createQuake2, entries: document.querySelectorAll('#landing .menu button').length }))()");
-	check(behind.engine === 'function' && behind.entries === 6, 'the page loads behind the film: the engine script is there and the landing page has its six entries', JSON.stringify(behind));
+	check(behind.engine === 'undefined' && behind.entries === 6, 'the page loads behind the film: the landing page has its six entries, and the engine is not asked for before a game starts', JSON.stringify(behind));
 	const tagged = await until(() => chrome.evaluate("document.querySelectorAll('#landing .menu button.tagged').length"), 60000, 200);
 	check(tagged === 6, 'and the dog tags are painted behind it', `${tagged} of 6`);
 
@@ -314,6 +314,95 @@ async function packsGroup() {
 	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
 }
 
+// what the engine drew and nothing of the page's that lies over it (the FPS counter, the bar, a message): everything but the canvas is hidden while the picture is taken
+async function canvasPicture() {
+	await chrome.evaluate("document.head.insertAdjacentHTML('beforeend', '<style id=\\'only-canvas\\'>body * { visibility: hidden !important; } #canvas { visibility: visible !important; }</style>')");
+	await relaid();
+	const clip = await json("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()");
+	const shot = (await chrome.send('Page.captureScreenshot', { format: 'png', clip })).data;
+	await chrome.evaluate("document.getElementById('only-canvas').remove()");
+	return shot;
+}
+
+// The Renderer row of the game bar's Video settings switches a running game between WebGL 2 and the software renderer, with no reload: the software renderer puts its picture on the canvas through
+// WebGL 2 as well (src/client/vid/web_present.c), so the canvas serves both. The choice is kept, the game's own Video screen moves the row too, and the level goes on
+async function rendererGroup() {
+	say('the game bar switches the renderer of a running game');
+	await reload(pageUrl, 'the engine to switch its renderer', 180000);
+	await engineUp();
+	await levelUp("window.__quake2.engine.command('map base1')");
+	const row = 'window.__quake2.shell.el.renderer';
+	const rendererNow = () => chrome.evaluate("window.__quake2.module.ccall('Wasm_CvarString', 'string', ['string'], ['vid_renderer'])");
+	const offered = await json(`(() => { const s = ${row}; return s ? { disabled: s.disabled, names: [...s.options].map((o) => o.textContent), value: s.value } : null; })()`);
+	check(!!offered && !offered.disabled && offered.names.join() === 'WebGL 2,Software' && offered.value === 'gles3', 'the Renderer row offers WebGL 2, which draws, and Software', JSON.stringify(offered));
+	if (!offered || offered.disabled) return;
+	// (a player who picks in the bar has the page's focus, which the Chrome of this check gives nothing: without it the engine is right to pause on a restart of its renderer)
+	await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+	const choose = async (value) => {
+		await chrome.evaluate(`(() => { const s = ${row}; s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+		await sleep(3000);
+	};
+	// how many draw calls a picture takes, and how many colours are on the canvas: the software renderer puts a whole picture up in one call, the other draws the world face by face or in batches
+	const looked = async () => {
+		const calls = await chrome.evaluate(`new Promise((resolve) => {
+			const gl = document.getElementById('canvas').getContext('webgl2'), arrays = gl.drawArrays, elements = gl.drawElements; let n = 0;
+			gl.drawArrays = function (...a) { n++; return arrays.apply(this, a); };
+			gl.drawElements = function (...a) { n++; return elements.apply(this, a); };
+			const frames = () => window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []);
+			requestAnimationFrame(() => { n = 0; const from = frames(); const tick = () => { if (frames() < from + 10) return requestAnimationFrame(tick); gl.drawArrays = arrays; gl.drawElements = elements; resolve(Math.round(n / (frames() - from))); }; requestAnimationFrame(tick); });
+		})`);
+		const png = await canvasPicture();
+		const colours = await chrome.evaluate(`(async () => { const image = new Image(); image.src = 'data:image/png;base64,${png}'; await image.decode(); const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | d[i + 2] >> 3); return seen.size; })()`);
+		if (shots) fs.writeFileSync(path.join(shots, `15-renderer-${await rendererNow()}.png`), Buffer.from(png, 'base64'));
+		return { calls, colours };
+	};
+	const playing = () => chrome.evaluate("window.__quake2.module.ccall('Wasm_Playing', 'number', [], [])").catch(() => null);
+
+	await choose('soft');
+	let seen = await looked();
+	check(await rendererNow() === 'soft' && seen.calls <= 2 && seen.colours > 100, 'Software: the running game is drawn by the software renderer, and there is a picture of it', `${await rendererNow()}, ${seen.calls} draw calls a picture, ${seen.colours} colours`);
+	await choose('gles3');
+	seen = await looked();
+	check(await rendererNow() === 'gles3' && seen.calls > 20 && seen.colours > 100, 'WebGL 2 again: and back, with no reload', `${await rendererNow()}, ${seen.calls} draw calls a picture, ${seen.colours} colours`);
+	const paused = await cvarNow('paused');
+	check(await json("!!window.__quake2.module") && paused !== 1 && await playing() !== 0, 'the level goes on', `paused ${paused}`);
+	await chrome.evaluate("window.__quake2.engine.command('vid_renderer soft'); window.__quake2.engine.command('vid_restart')");
+	await sleep(3000);
+	const followed = await chrome.evaluate(`${row}.value`);
+	check(followed === 'soft', 'a change made in the game (its Video screen, the console) moves the row', followed);
+	await reload(pageUrl, 'the engine with the software renderer kept', 180000);
+	await engineUp();
+	check(await rendererNow() === 'soft' && await chrome.evaluate(`${row}.value`) === 'soft', 'the choice is kept for the next visit', await rendererNow());
+	await levelUp("window.__quake2.engine.command('map base1')");
+	await choose('gles3');
+	seen = await looked();
+	check(await rendererNow() === 'gles3' && seen.calls > 20 && seen.colours > 100, 'a game that started in software switches to WebGL 2 as well', `${seen.calls} draw calls a picture, ${seen.colours} colours`);
+	const reloads = chrome.logs.filter((l) => /Please reload the page|Cannot (switch|start)/.test(l));
+	check(!reloads.length, 'the engine never asks for a reload', reloads.slice(0, 3).join(' | '));
+	await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+}
+
+// A recording that is played while it is the one already playing starts again: the engine took its LOADING sign down only when a level came with another server count than the one the sign went up over,
+// and a recording carries one count in its file for good (src/client/cl_parse.c). A page that was just loaded is playing demo1 behind the menu, so `demomap demo1.dm2` was such a case
+async function recordingGroup() {
+	say('a recording that is played again starts');
+	await reload(pageUrl, 'the engine to play a recording twice', 180000);
+	await engineUp();
+	const drawCalls = () => chrome.evaluate(`new Promise((resolve) => {
+		const gl = document.getElementById('canvas').getContext('webgl2'), arrays = gl.drawArrays, elements = gl.drawElements; let calls = 0;
+		gl.drawArrays = function (...a) { calls++; return arrays.apply(this, a); };
+		gl.drawElements = function (...a) { calls++; return elements.apply(this, a); };
+		const frames = () => window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []);
+		requestAnimationFrame(() => { calls = 0; const from = frames(); const tick = () => { if (frames() < from + 10) return requestAnimationFrame(tick); gl.drawArrays = arrays; gl.drawElements = elements; resolve(calls); }; requestAnimationFrame(tick); });
+	})`);
+	for (const [demo, when] of [['demo2.dm2', 'another recording than the one playing'], ['demo2.dm2', 'the same again'], ['demo1.dm2', 'the other one'], ['demo1.dm2', 'and that one again']]) {
+		await chrome.evaluate(`window.__quake2.engine.command('demomap ${demo}')`);
+		await sleep(3000);
+		const calls = await drawCalls();
+		check(calls > 0, `demomap ${demo} is drawn (${when})`, `${calls} draw calls in ten pictures`);
+	}
+}
+
 // The faces of the world that share a texture, a lightmap and their light are drawn with one call (gl3_batch, src/client/refresh/gl3/gl3_surf.c), not a call for each: some 450 calls a picture at the start
 // of base1 are less than half as many, and the picture is the same, to the pixel, as with a call for each face (gl3_batch 0). Looked at with the game paused, so that nothing in it moves: the start of
 // base1; a blaster bolt in flight there (its light goes with each vertex of the faces it reaches); water from above (waste1, drawn by the water shader); a window (lab, drawn after the rest, blended)
@@ -329,15 +418,7 @@ async function batchesGroup() {
 		const frames = () => window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []);
 		requestAnimationFrame(() => { calls = 0; const from = frames(); const tick = () => { if (frames() < from + 10) return requestAnimationFrame(tick); gl.drawArrays = arrays; gl.drawElements = elements; resolve(Math.round(calls / (frames() - from))); }; requestAnimationFrame(tick); });
 	})`);
-	// what the engine drew and nothing of the page's that lies over it (the FPS counter, the bar, a message): everything but the canvas is hidden while the picture is taken
-	const picture = async () => {
-		await chrome.evaluate("document.head.insertAdjacentHTML('beforeend', '<style id=\\'only-canvas\\'>body * { visibility: hidden !important; } #canvas { visibility: visible !important; }</style>')");
-		await relaid();
-		const clip = await json("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()");
-		const shot = (await chrome.send('Page.captureScreenshot', { format: 'png', clip })).data;
-		await chrome.evaluate("document.getElementById('only-canvas').remove()");
-		return shot;
-	};
+	const picture = canvasPicture;
 	const differing = (a, b) => chrome.evaluate(`(async () => {
 		const pixels = async (png) => { const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode(); const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
 		const one = await pixels('${a}'), two = await pixels('${b}'), width = (await createImageBitmap(await (await fetch('data:image/png;base64,${a}')).blob())).width;
@@ -417,6 +498,14 @@ try {
 	await chrome.send('Page.addScriptToEvaluateOnNewDocument',{ source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); if (!sessionStorage.getItem('intro')) localStorage.setItem('quake2-intro-seen', '1'); } catch {} window.__errors = []; try { if (sessionStorage.getItem('sample')) { window.__frames = []; const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }; const tick = () => { const l = document.getElementById('landing'), b = l && l.querySelector('.board'), cs = b && getComputedStyle(b); window.__frames.push({ t: Math.round(performance.now()), visible: !!cs && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.02 && getComputedStyle(l).visibility !== 'hidden', buttons: l ? l.querySelectorAll('.menu button').length : 0, first: box(l && l.querySelector('.menu button')), plaque: box(l && l.querySelector('.plaque')), film: !!document.querySelector('video.intro') }); requestAnimationFrame(tick); }; requestAnimationFrame(tick); } } catch {}  addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
 	if (only === 'intro') {
 		await introGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'renderer') {
+		await rendererGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'recording') {
+		await recordingGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'batches') {
@@ -1273,6 +1362,15 @@ try {
 	check(await cvarNow('q2cfg_probe') === 7 && !(yq2Probe > 0), 'a q2.cfg of the engine\'s home folder is read as it starts, and a yq2.cfg is not', `q2cfg_probe ${await cvarNow('q2cfg_probe')}, yq2cfg_probe ${yq2Probe}`);
 	await chrome.evaluate("(async () => { const FS = window.__quake2.module.FS; for (const name of ['q2.cfg', 'yq2.cfg']) { try { FS.unlink('/qwasm2/baseq2/' + name); } catch {} } await new Promise((resolve) => FS.syncfs(false, resolve)); })()");
 
+	// every file of the engine is asked for under the version of the build (web/engine-files.js), so that a deploy cannot give a visitor the script of one build and the engine of another
+	await reload(pageUrl, 'the engine, to see what it asked for', 180000);
+	await engineUp();
+	const engineAsked = await json("performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\\/quake2\\/(quake2|ref_|game_)[^/]*$/.test(n))");
+	const versions = new Set(engineAsked.map((n) => /\?v=([0-9a-f]{12})$/.exec(n)?.[1]));
+	check(engineAsked.length >= 6 && versions.size === 1 && !versions.has(undefined), 'every file of the engine is asked for under one version of the build', `${engineAsked.length} files, versions ${[...versions].join(', ')}`);
+
+	await rendererGroup();
+	await recordingGroup();
 	await batchesGroup();
 
 	// The mission packs (packsGroup, above): in a run of their own that goes on at the same time as this one, or here, in a run with --serial

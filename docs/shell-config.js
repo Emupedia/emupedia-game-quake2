@@ -98,12 +98,24 @@ const FRAME_RATES = [
 const percentOf = (value) => (Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value * 100))) : null);
 const fraction = (percent) => String(Math.round(percent) / 100);
 
-/** The options createCanvasShell takes for the Quake II page. engine: { command(text), cvar(name) } types a console command into the running engine (nothing until it is up) and answers the value
- * of a cvar there now (NaN before it is up). halt(): called before Forget deletes anything, so that the running game cannot write its settings back as the page closes. */
-export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, halt, storage, indexedDB }) {
+// what draws the picture (the Renderer row of Video): both put their picture on the page's canvas through WebGL 2, so a running game is switched with a restart of its renderer
+export const RENDERERS = {
+	dflt: 'gles3',
+	choices: [
+		{ value: 'gles3', label: 'WebGL 2', help: 'The graphics card draws the picture. The default.' },
+		{ value: 'soft', label: 'Software', help: 'The processor draws the picture, as the game did on a computer with no 3D card: blockier, and slower at large sizes.' }
+	]
+};
+export const rendererOf = (value) => (RENDERERS.choices.some((c) => c.value === value) ? value : RENDERERS.dflt);
+
+/** The options createCanvasShell takes for the Quake II page. engine: { command(text), cvar(name), text(name) } types a console command into the running engine (nothing until it is up) and answers the
+ * value of a cvar there now (NaN, or an empty text, before it is up). webgl2: false in a browser that has none, which has the software renderer only. halt(): called before Forget deletes anything, so
+ * that the running game cannot write its settings back as the page closes. */
+export function quake2Shell({ canvas, engine, webgl2 = true, keys, data, halt, storage, indexedDB }) {
 	const saved = () => data?.slots() ?? [];
 	const access = { cvar: (name) => { const value = engine.cvar(name); return Number.isFinite(value) ? value : null; }, command: (text) => engine.command(text), save: () => engine.save?.() };
 	const rows = controlRows(access);
+	const drawnBy = () => engine.text?.('vid_renderer') ?? '';
 	return {
 		id: SHELL_ID,
 		canvas,
@@ -125,7 +137,7 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, 
 				howTo: { keyboard: howToKeyboard, mouseNote: MOUSE_NOTE, more: howToMore },
 				// Video: after the shell's rows, the size of the 3D view (every renderer has it) and the two sliders of the game's Video screen that it has no row for, with the WebGL 2 renderer (the other has
 				// neither cvar)
-				video: (d, ui) => { rows.view(d); return renderer === 'WebGL 2' ? rows.video(d, ui) : d; },
+				video: (d, ui) => { rows.view(d); return !webgl2 || drawnBy() === 'soft' ? d : rows.video(d, ui); },
 				// Mouse controls, Keyboard controls and Gamepad controls start with the game's own settings of these (control-rows.js), on the cvars that the game's own screens write
 				mouse: { rows: rows.mouse },
 				keyboard: { rows: rows.keyboard },
@@ -172,8 +184,17 @@ export function quake2Shell({ canvas, engine, renderer = 'WebGL 2', keys, data, 
 				choices: FRAME_RATES, dflt: '0',
 				set: (value) => { engine.command(`vid_maxfps ${value === '0' ? 999 : value}`); engine.save?.(); }
 			},
-			// what draws the picture: the engine is started on WebGL 2, or on its software renderer where there is none
-			renderer,
+			// what draws the picture: the player's choice, which the engine takes in the middle of a game with a restart of its renderer (host.js starts the engine with it, and follows the game's own
+			// Video screen). A browser with no WebGL 2 has the software renderer, and the row only says so
+			renderer: webgl2 ? {
+				...RENDERERS,
+				set: (value) => {
+					if (drawnBy() === value) return;
+					engine.command(`vid_renderer ${value}`);
+					engine.command('vid_restart');
+					engine.save?.();
+				}
+			} : 'Software',
 			// Brightness is the game's own (vid_gamma, the brightness of its Video screen), from 0 to 100 on the way from the lowest to the highest, and the game bar looks again while the game runs:
 			// the game's own screen moves it too. The game has no gamma of its own, so there is the one slider
 			light: { brightness: brightnessLight(access), watch: 250 }

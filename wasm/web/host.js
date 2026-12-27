@@ -10,9 +10,10 @@ import { pauseWhenHidden, resumeOnClick } from './auto-pause.js';
 import { createDrawSize } from './draw-size.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
 import { createSavedData } from './saved-data.js';
-import { quake2Shell } from './shell-config.js';
+import { quake2Shell, RENDERERS, rendererOf } from './shell-config.js';
 import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
+import { loadEngine } from './engine-files.js';
 import { afterQuit } from './landing-menu.js';
 import { paintTags, sizeTags } from './tag-art.js';
 import { paintBoxes, paintSlider } from './slider-art.js';
@@ -49,6 +50,10 @@ const engine = {
 	cvar: (name) => {
 		if (!M) return NaN;
 		try { return M.ccall('Wasm_CvarValue', 'number', ['string'], [name]); } catch { return NaN; }
+	},
+	text: (name) => {
+		if (!M) return '';
+		try { return M.ccall('Wasm_CvarString', 'string', ['string'], [name]); } catch { return ''; }
 	}
 };
 // the keys the engine has now, as { name: command }, and the engine writing its config.cfg and the browser keeping it (the engine does so only as it shuts down, which a closed tab does not reach):
@@ -124,13 +129,28 @@ engine.setSize = (width, height) => size.ask(width, height);
 // (for the checks of wasm/tools: the engine and the shell, where they can be asked)
 globalThis.__quake2 = { get module() { return M; }, engine, keys, data, get shell() { return shell; } };
 
-// ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is WebGL 2, or the software one where there is none). An address with arguments
+// ?+set&r_mode&5 starts the engine with `+set r_mode 5`, as the desktop game takes its command line (the renderer is the one chosen in the game bar, WebGL 2 unless another was, and the software one
+// where the browser has no WebGL 2). An address with arguments
 // starts the game at once, with no landing page (?play says that and nothing else)
 const direct = location.search.length > 1;
 const query = direct ? location.search.slice(1).split('&').map(decodeURIComponent).filter((argument) => argument !== 'play') : [];
-const renderer = canvas.ownerDocument.createElement('canvas').getContext('webgl2') ? 'gles3' : 'soft';
+const webgl2 = !!canvas.ownerDocument.createElement('canvas').getContext('webgl2');
 
-const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, renderer: renderer === 'gles3' ? 'WebGL 2' : 'Software', keys, data, halt }), mount });
+const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, webgl2, keys, data, halt }), mount });
+
+// The game's own Video screen (and the console) change the renderer too: the Renderer row of the game bar follows, and what was picked there is kept for the next visit. The first look only sets the
+// row, so that a renderer the address asked for, or one the engine fell back to, is not kept as the player's choice
+if (webgl2) {
+	let seen = '';
+	setInterval(() => {
+		if (!started || halted) return;
+		const now = engine.text('vid_renderer');
+		if (now === seen || rendererOf(now) !== now) return;
+		if (seen) shell.prefs.set('renderer', now);
+		seen = now;
+		if (shell.el.renderer) shell.el.renderer.value = now;
+	}, 500);
+}
 
 // The mission pack that runs, or null for the game itself: the entry that was chosen on the landing page, or the one that the address names (?+set&game&rogue)
 const PACKS = ['rogue', 'xatrix'];
@@ -220,7 +240,7 @@ async function run(id = null) {
 	currentGame = pack ?? 'baseq2';
 	loader.hidden = false;
 	status.classList.remove('error');
-	if (typeof WebAssembly !== 'object' || typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
+	if (typeof WebAssembly !== 'object') return fail('This browser cannot run Quake II.');
 	waitProgress();                                          // (nothing has come yet)
 	progress.hidden = false;
 	setStatus('Downloading the game files, once…', false);
@@ -240,6 +260,10 @@ async function run(id = null) {
 	}
 	setStatus('Starting Quake II…', false);
 	progress.hidden = true;
+	// the engine is asked for now, after the game files: they can take minutes, and a deploy in the middle of them must not give the engine of two builds
+	let locateFile;
+	try { locateFile = await loadEngine(); } catch (error) { return fail(`The game engine did not load: ${error.message}. Reload the page to try again.`); }
+	if (typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
 	loader.hidden = true;
 	landing.hide();
 	mount.hidden = false;
@@ -259,14 +283,14 @@ async function run(id = null) {
 	const sizeOwn = query.includes('r_mode');
 	const start = sizeOwn ? null : size.starts(frame.clientWidth || 1366, frame.clientHeight || 768);
 	const args = [
-		...(query.includes('vid_renderer') ? [] : ['+set', 'vid_renderer', renderer]),
+		...(query.includes('vid_renderer') ? [] : ['+set', 'vid_renderer', webgl2 ? rendererOf(shell.prefs.get('renderer', RENDERERS.dflt)) : 'soft']),
 		...(start ? ['+set', 'r_mode', '-1', '+set', 'r_customwidth', String(start[0]), '+set', 'r_customheight', String(start[1])] : []),
 		...(musicOn ? ['+set', 'ogg_enable', '1'] : []),
 		...(pack && !query.includes('game') ? ['+set', 'game', pack] : []),
 		...query
 	];
 	let aborted = false, startError = null;
-	// An exception of the engine's own code while it starts (its renderer could not start, and the software one that it falls back to has no 2D context on a canvas that has a WebGL one) is not an abort:
+	// An exception of the engine's own code while it starts (its renderer could not start, nor the one that it falls back to) is not an abort:
 	// the engine's main loop stops, and the page used to wait on a stage with nothing on it. Only an error of the engine's own files counts, and only until it has started
 	const onError = (event) => {
 		if (!startError && /quake2\.(js|wasm)/.test(`${event.error?.stack ?? ''} ${event.filename ?? ''}`)) startError = event.error ?? new Error(event.message);
@@ -275,6 +299,7 @@ async function run(id = null) {
 	try {
 		M = await globalThis.createQuake2({
 			canvas,
+			locateFile,
 			print: (text) => console.log(text),
 			printErr: (text) => console.warn(text),
 			arguments: args,

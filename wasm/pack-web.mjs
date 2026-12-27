@@ -24,6 +24,13 @@ const TOOLS = 'emsdk 6.0.12, wasm/build.mjs';
 export const ENGINE_FILES = ['quake2.js', 'quake2.wasm', 'ref_soft.wasm', 'ref_gles3.wasm', 'game_baseq2.wasm', 'game_rogue.wasm', 'game_xatrix.wasm'];
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+// one short name for the contents of several files, which changes when any of them does
+const together = (folder, files) => files.reduce((hash, file) => hash.update(`${file}\0`).update(fs.readFileSync(path.join(folder, file))), crypto.createHash('sha256')).digest('hex').slice(0, 12);
+/** The version of the engine in a folder: the page asks for every one of its files under it (web/engine-files.js). */
+export const engineVersion = (folder) => together(folder, ENGINE_FILES);
+/** The version of the page's own scripts (the shell's with them): the published page asks for its entry script under it. */
+export const scriptsVersion = (folder) => together(folder, filesUnder(folder).filter((file) => file.endsWith('.js') && !file.startsWith('quake2/')));
+const ENTRY_TAG = '<script type="module" src="host.js"></script>';
 const contains = (folder, other) => {
 	const r = path.relative(folder, other);
 	return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
@@ -67,9 +74,11 @@ export const pageShellImports = (webDir) => [...new Set(fs.readdirSync(webDir).f
 export const shellFiles = (dir, extra = []) => [...new Set([...shellClosure(SHELL_ENTRY, dir), ...extra.flatMap((entry) => shellClosure(entry, dir)), 'style.css', ...keyPictures(dir)])].sort();
 
 function origin(file, shellCommit) {
+	if (file === 'quake2/version.json') return ['wasm/pack-web.mjs', 'written'];
 	if (file.startsWith('quake2/')) return ['this repository (src/ and the Makefile, built by `node wasm/build.mjs`)', TOOLS];
 	if (file.startsWith('shell/')) return [`wasm/shell${shellCommit ? ` at ${shellCommit}` : ''}`, 'copied'];
 	if (file.startsWith('.')) return ['wasm/pack-web.mjs', 'written'];
+	if (file === 'index.html') return ['wasm/web/index.html, with the version of the scripts on the entry script', 'written'];
 	if (file === '404.html') return ['wasm/web/index.html, with the lines of wasm/not-found.mjs', 'written'];
 	return [`wasm/web/${file}`, 'copied'];
 }
@@ -92,10 +101,17 @@ export function pack({ release, shell, shellCommit = '', out, report }) {
 	}
 	fs.mkdirSync(path.join(out, 'quake2'), { recursive: true });
 	for (const file of ENGINE_FILES) fs.copyFileSync(path.join(release, file), path.join(out, 'quake2', file));
+	// the CDN keeps a .js file for 10 minutes and the page not at all: without a version on it, a new page is given the entry script of the build before, which looked for things the new page no longer has
+	const entry = path.join(out, 'index.html'), html = fs.readFileSync(entry, 'utf8');
+	if (!html.includes(ENTRY_TAG)) throw new Error(`index.html has no ${ENTRY_TAG}, which is given the version of the scripts`);
+	fs.writeFileSync(entry, html.replace(ENTRY_TAG, ENTRY_TAG.replace('host.js', `host.js?v=${scriptsVersion(out)}`)));
 	fs.writeFileSync(path.join(out, '404.html'), notFoundPage(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), 'host.js'));
 	// without .nojekyll GitHub Pages runs Jekyll over the folder; and git must not change a byte of what was checked
 	fs.writeFileSync(path.join(out, '.nojekyll'), '');
 	fs.writeFileSync(path.join(out, '.gitattributes'), '* -text\n*.wasm -diff\n');
+
+	// the versions: of the engine (the page asks for its files under it) and of the whole site (tools/live-check.mjs waits until the published one is this, so as not to fetch a file that a deploy is about to change)
+	fs.writeFileSync(path.join(out, 'quake2', 'version.json'), `${JSON.stringify({ engine: engineVersion(path.join(out, 'quake2')), site: together(out, filesUnder(out)) })}\n`);
 
 	const rows = filesUnder(out).map((file) => {
 		const [source, tools] = origin(file, shellCommit);

@@ -29,6 +29,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "header/local.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #define NUMSTACKEDGES		2048
 #define NUMSTACKSURFACES	1024
 #define MAXALIASVERTS		2048
@@ -1775,6 +1779,63 @@ static SDL_Window	*window = NULL;
 static SDL_Texture	*texture = NULL;
 static SDL_Renderer	*renderer = NULL;
 
+#ifdef __EMSCRIPTEN__
+/* In a page the picture is put on the canvas by the main module, through WebGL 2
+   (src/backends/wasm/present.c), and not through a renderer of SDL's: the canvas
+   then serves the OpenGL ES renderer as well, and vid_renderer can be changed
+   while the game runs. */
+extern void Wasm_PresentPicture(const void *pixels, int width, int height);
+extern void Wasm_ForgetPicture(void);
+extern void Wasm_PictureSize(int *width, int *height);
+static Uint32 *web_picture = NULL;
+#endif
+
+/* where to write the pixels of `rect` (all of them without one), and how far apart
+   its lines are, in bytes */
+static qboolean
+LockPicture(SDL_Rect *rect, Uint32 **pixels, int *pitch)
+{
+#ifdef __EMSCRIPTEN__
+	*pixels = web_picture + (rect ? rect->y * vid_buffer_width + rect->x : 0);
+	*pitch = vid_buffer_width * sizeof(Uint32);
+#else
+#ifdef USE_SDL3
+	if (!SDL_LockTexture(texture, rect, (void**)pixels, pitch))
+#else
+	if (SDL_LockTexture(texture, rect, (void**)pixels, pitch))
+#endif
+	{
+		Com_Printf("Can't lock texture: %s\n", SDL_GetError());
+		return false;
+	}
+#endif
+	return true;
+}
+
+static void
+UnlockPicture(void)
+{
+#ifndef __EMSCRIPTEN__
+	SDL_UnlockTexture(texture);
+#endif
+}
+
+static void
+ShowPicture(void)
+{
+#ifdef __EMSCRIPTEN__
+	Wasm_PresentPicture(web_picture, vid_buffer_width, vid_buffer_height);
+#else
+#ifdef USE_SDL3
+	SDL_RenderTexture(renderer, texture, NULL, NULL);
+#else
+	SDL_RenderCopy(renderer, texture, NULL, NULL);
+#endif
+
+	SDL_RenderPresent(renderer);
+#endif
+}
+
 /*
 ============
 RE_SetSky
@@ -1877,19 +1938,14 @@ RE_Draw_StretchRawColor(int x, int y, int w, int h, int cols, int rows,
 	}
 
 	/* Full screen update should be faster */
-#ifdef USE_SDL3
-	if (!SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#else
-	if (SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#endif
+	if (!LockPicture(NULL, &pixels, &pitch))
 	{
-		Com_Printf("Can't lock texture: %s\n", SDL_GetError());
 		return;
 	}
 
 	if ((pitch / sizeof(Uint32)) != vid_buffer_width)
 	{
-		SDL_UnlockTexture(texture);
+		UnlockPicture();
 		Com_Printf("Different pitch in texture %d != %d\n",
 			pitch, vid_buffer_width);
 		return;
@@ -1912,7 +1968,7 @@ RE_Draw_StretchRawColor(int x, int y, int w, int h, int cols, int rows,
 #endif
 	}
 
-	SDL_UnlockTexture(texture);
+	UnlockPicture();
 
 	texture_high_color = true;
 }
@@ -2013,10 +2069,10 @@ RE_InitContext(void *win)
 #endif
 
 #ifdef __EMSCRIPTEN__
-	// Allow software rendering fallback.  Without SDL_RENDERER_PRESENTVSYNC
-	// Emscripten's timing mode will revert to setTimeout() instead of
-	// requestAnimationFrame() when the display mode is changed.
-	renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC);
+	/* (the other renderer may have had the engine's frames on a timer: they follow
+	   the screen's again, as a renderer of SDL's with vsync had them) */
+	emscripten_set_main_loop_timing(EM_TIMING_RAF, 1);
+	Wasm_ForgetPicture();
 #else
 	if (r_vsync->value)
 	{
@@ -2049,7 +2105,6 @@ RE_InitContext(void *win)
 		Com_Printf("Can't create renderer: %s\n", SDL_GetError());
 		return false;
 	}
-#endif
 
 	/* Select the color for drawing. It is set to black here. */
 	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
@@ -2060,6 +2115,7 @@ RE_InitContext(void *win)
 	/* Up until now everything was drawn behind the scenes.
 	   This will show the new, black contents of the window. */
 	SDL_RenderPresent(renderer);
+#endif
 
 #if SDL_VERSION_ATLEAST(2, 26, 0)
 	// Figure out if we are high dpi aware.
@@ -2085,6 +2141,16 @@ RE_InitContext(void *win)
 	}
 
 	/* just buffer for 8bit -> 32bit covert and render */
+#ifdef __EMSCRIPTEN__
+	free(web_picture);
+	web_picture = calloc((size_t)vid_buffer_width * vid_buffer_height, sizeof(Uint32));
+
+	if (!web_picture)
+	{
+		Com_Printf("Can't get a picture of %dx%d\n", vid_buffer_width, vid_buffer_height);
+		return false;
+	}
+#else
 	texture = SDL_CreateTexture(renderer,
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
 				    SDL_PIXELFORMAT_BGRA8888,
@@ -2099,6 +2165,7 @@ RE_InitContext(void *win)
 		Com_Printf("Can't create texture: %s\n", SDL_GetError());
 		return false;
 	}
+#endif
 
 	R_InitGraphics(vid_buffer_width, vid_buffer_height);
 	SWimp_CreateRender(vid_buffer_width, vid_buffer_height);
@@ -2111,7 +2178,9 @@ RE_InitContext(void *win)
  */
 void RE_GetDrawableSize(int* width, int* height)
 {
-#ifdef USE_SDL3
+#ifdef __EMSCRIPTEN__
+	Wasm_PictureSize(width, height);
+#elif defined(USE_SDL3)
 	SDL_GetCurrentRenderOutputSize(renderer, width, height);
 #else
 	SDL_GetRendererOutputSize(renderer, width, height);
@@ -2233,6 +2302,12 @@ RE_ShutdownContext(void)
 		SDL_DestroyRenderer(renderer);
 	}
 	renderer = NULL;
+
+#ifdef __EMSCRIPTEN__
+	Wasm_ForgetPicture();
+	free(web_picture);
+	web_picture = NULL;
+#endif
 }
 
 /*
@@ -2343,19 +2418,14 @@ RE_CleanFrame(void)
 	memset(swap_buffers, 0,
 		vid_buffer_height * vid_buffer_width * sizeof(pixel_t) * 2);
 
-#ifdef USE_SDL3
-	if (!SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#else
-	if (SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#endif
+	if (!LockPicture(NULL, &pixels, &pitch))
 	{
-		Com_Printf("Can't lock texture: %s\n", SDL_GetError());
 		return;
 	}
 
 	// only cleanup texture without flush texture to screen
 	memset(pixels, 0, pitch * vid_buffer_height);
-	SDL_UnlockTexture(texture);
+	UnlockPicture();
 
 	// All changes flushed
 	VID_NoDamageBuffer();
@@ -2399,28 +2469,17 @@ RE_FlushFrame(int vmin, int vmax)
 		rect.w = vid_buffer_width;
 		rect.h = vmax - vmin;
 
-#ifdef USE_SDL3
-		if (!SDL_LockTexture(texture, &rect, (void**)&pixels, &pitch))
-#else
-		if (SDL_LockTexture(texture, &rect, (void**)&pixels, &pitch))
-#endif
+		if (!LockPicture(&rect, &pixels, &pitch))
 		{
-			Com_Printf("Can't lock texture: %s\n", SDL_GetError());
 			return;
 		}
 
 		RE_CopyFrame(pixels, pitch / sizeof(Uint32), &rect);
 
-		SDL_UnlockTexture(texture);
+		UnlockPicture();
 	}
 
-#ifdef USE_SDL3
-	SDL_RenderTexture(renderer, texture, NULL, NULL);
-#else
-	SDL_RenderCopy(renderer, texture, NULL, NULL);
-#endif
-
-	SDL_RenderPresent(renderer);
+	ShowPicture();
 
 	// replace use next buffer
 	swap_current ++;

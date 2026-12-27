@@ -26,8 +26,7 @@
   <!-- the shell's style sheet first: the page's own comes after it and wins where both say something -->
   <link rel="stylesheet" href="shell/style.css">
   <link rel="stylesheet" href="quake2.css">
-  <!-- the engine: a classic script that defines createQuake2; host.js starts it once the game files are in -->
-  <script src="quake2/quake2.js"></script>
+  <!-- (the engine's script is not named here: host.js loads it when a game starts, under the version of the build, see engine-files.js) -->
 </head>
 <body>
   <!-- the gamma of the game's pictures (the style sheet's --lit): out = (in * 1.36) ^ (1 / 1.6), which is 1.21 * in ^ 0.625 -->
@@ -56,6 +55,6 @@
   <!-- where the shell puts its stage (the game's canvas, the game bar, the settings panel) once the game starts; the canvas is moved into it -->
   <div id="shell-mount" hidden><canvas id="canvas"></canvas></div>
   <noscript>Quake II needs JavaScript.</noscript>
-  <script type="module" src="host.js"></script>
+  <script type="module" src="host.js?v=79806ac7d2d4"></script>
 </body>
 </html>

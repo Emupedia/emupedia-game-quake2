@@ -130,7 +130,6 @@ test('the shell is given the engine\'s way of taking a size, its smallest size a
 	options.picture.size(632, 325);
 	assert.deepEqual(sized, [[632, 325]]);
 	assert.deepEqual(options.picture.min, { width: 320, height: 240 });
-	assert.equal(options.picture.renderer, 'WebGL 2');
 	assert.equal(options.aspect, true);
 	assert.ok(options.picture.density() > 0);
 });
