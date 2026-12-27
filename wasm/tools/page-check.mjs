@@ -372,6 +372,45 @@ async function batchesGroup() {
 		check(paused === 1 && different === '', `${name} (${map}): the picture drawn in batches is the same as face by face, to the pixel`, `paused ${paused}, ${different || 'no pixel differs'}`);
 		check(batchedCalls <= singleCalls / 2, `${name} (${map}): less than half as many draw calls`, `${singleCalls} a picture face by face, ${batchedCalls} in batches`);
 	}
+
+	// The game's Video screen has a row for it, "draw batching", under "color light" (the eighth): on for a player who never touched it, taken by "apply" as the other rows are, and kept in config.cfg
+	say('draw batching in the game\'s Video screen');
+	const ROW = 7, ROWS = 16;
+	const key = async (name, vk) => { for (const type of ['rawKeyDown', 'keyUp']) await chrome.send('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk }); await running(3); };
+	const menuNow = async () => {
+		const text = await chrome.evaluate("window.__quake2.module.ccall('Wasm_MenuState', 'string', [], [])");
+		return { open: /menu=1/.test(text), cursor: Number(/cursor=(-?\d+)/.exec(text)[1]), rows: /items=(.*)/.exec(text)[1].split(';').length };
+	};
+	const goTo = async (row) => { for (let i = 0; i < 40 && (await menuNow()).cursor !== row; i++) await key('ArrowDown', 40); };
+	// opens the Video screen, presses `slide` on the row (none: the row is left as it is), and applies; says how many rows the screen had, and whether it was there and "apply" closed it
+	const videoScreen = async (slide) => {
+		await run('menu_video');
+		const drawn = await until(async () => (await menuNow()).rows === ROWS, 10000, 100);
+		const { rows } = await menuNow();
+		if (slide) { await goTo(ROW); await key(slide, slide === 'ArrowLeft' ? 37 : 39); }
+		if (shots && !slide) fs.writeFileSync(path.join(shots, '14-batches-video-screen.png'), Buffer.from((await chrome.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+		await goTo(rows - 1);
+		await key('Enter', 13);
+		const closed = await until(async () => !(await menuNow()).open, 10000, 100);
+		await running(20);
+		return { rows, applied: drawn && closed };
+	};
+	// (a menu is not drawn while a level is loading, so each visit begins with a level that is running)
+	const inLevel = () => levelUp("window.__quake2.engine.command('map base1')");
+	await inLevel();
+	const byDefault = await cvarNow('gl3_batch');
+	const off = await videoScreen('ArrowLeft');
+	check(off.rows === ROWS && byDefault === 1, 'the Video screen of the game has a row more, and batching is on by default', `${off.rows} rows, gl3_batch ${byDefault}`);
+	check(off.applied && await cvarNow('gl3_batch') === 0, '"draw batching: no" with "apply" draws face by face', `applied ${off.applied}, gl3_batch ${await cvarNow('gl3_batch')}`);
+	await saveConfig();
+	await reload(pageUrl, 'the engine with batching off', 180000);
+	await engineUp();
+	await inLevel();
+	const untouched = await videoScreen(null);
+	check(untouched.applied && await cvarNow('gl3_batch') === 0, 'the choice is there after a reload, and the screen shows it (applied untouched, it stays)', `applied ${untouched.applied}, gl3_batch ${await cvarNow('gl3_batch')}`);
+	const on = await videoScreen('ArrowRight');
+	check(on.applied && await cvarNow('gl3_batch') === 1, 'and "yes" brings the batches back', `applied ${on.applied}, gl3_batch ${await cvarNow('gl3_batch')}`);
+	await saveConfig();
 }
 
 try {

@@ -67,6 +67,7 @@ static cvar_t *gl_anisotropic;
 static cvar_t *gl_msaa_samples;
 static cvar_t *gl3_colorlight;
 static cvar_t *gl4_colorlight;
+static cvar_t *gl3_batch;
 static cvar_t *vk_dynamic;
 
 static menuframework_s s_opengl_menu;
@@ -87,6 +88,7 @@ static menuslider_s s_vk_overbrightbits_slider;
 static menuslider_s s_gl1_minlight_slider;
 static menulist_s s_gl3_colorlight_list;
 static menulist_s s_gl4_colorlight_list;
+static menulist_s s_gl3_batch_list;
 static menulist_s s_vk_dynamic_list;
 static menulist_s s_fs_box;
 static menulist_s s_vsync_list;
@@ -434,6 +436,11 @@ ApplyChanges(void *unused)
 		Cvar_SetValue("gl3_colorlight", s_gl3_colorlight_list.curvalue);
 	}
 
+	if (gl3_batch && (gl3_batch->value != 0) != s_gl3_batch_list.curvalue)
+	{
+		Cvar_SetValue("gl3_batch", s_gl3_batch_list.curvalue);
+	}
+
 	/* anisotropic filtering */
 	if (s_af_list.curvalue == 0)
 	{
@@ -684,6 +691,8 @@ VID_MenuInit(void)
 	s_fov_slider.slidestep = 1;
 	s_fov_slider.printformat = "%.0f";
 
+	gl3_batch = NULL;
+
 	switch (current_renderer)
 	{
 		case ref_gl3:
@@ -710,6 +719,14 @@ VID_MenuInit(void)
 			s_gl3_colorlight_list.generic.y = (y += 10);
 			s_gl3_colorlight_list.itemnames = yesno_names;
 			s_gl3_colorlight_list.curvalue = (gl3_colorlight->value != 0);
+
+			gl3_batch = Cvar_Get("gl3_batch", "1", CVAR_ARCHIVE);
+			s_gl3_batch_list.generic.type = MTYPE_SPINCONTROL;
+			s_gl3_batch_list.generic.name = "draw batching";
+			s_gl3_batch_list.generic.x = 0;
+			s_gl3_batch_list.generic.y = (y += 10);
+			s_gl3_batch_list.itemnames = yesno_names;
+			s_gl3_batch_list.curvalue = (gl3_batch->value != 0);
 			break;
 
 		case ref_gl4:
@@ -954,6 +971,7 @@ VID_MenuInit(void)
 			Menu_AddItem(&s_opengl_menu, (void *)&s_gl3_intensity_slider);
 			Menu_AddItem(&s_opengl_menu, (void *)&s_gl3_overbrightbits_slider);
 			Menu_AddItem(&s_opengl_menu, (void *)&s_gl3_colorlight_list);
+			Menu_AddItem(&s_opengl_menu, (void *)&s_gl3_batch_list);
 			break;
 		case ref_gl4:
 			Menu_AddItem(&s_opengl_menu, (void *)&s_gl4_intensity_slider);

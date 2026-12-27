@@ -226,8 +226,8 @@ GL3_Register(void)
 	// -1: auto (let yq2 choose to enable/disable this based on detected driver)
 	gl3_usebigvbo = ri.Cvar_Get("gl3_usebigvbo", "-1", CVAR_ARCHIVE);
 	// faces that share their texture, lightmap and light are drawn with one call (gl3_surf.c); 0: one call a face.
-	// Not saved in config.cfg: a saved value would outlive a change of the default
-	gl3_batch = ri.Cvar_Get("gl3_batch", "1", 0);
+	// "draw batching" of the Video screen, so it is saved as the other rows are
+	gl3_batch = ri.Cvar_Get("gl3_batch", "1", CVAR_ARCHIVE);
 
 	r_norefresh = ri.Cvar_Get("r_norefresh", "0", 0);
 	r_drawentities = ri.Cvar_Get("r_drawentities", "1", 0);
