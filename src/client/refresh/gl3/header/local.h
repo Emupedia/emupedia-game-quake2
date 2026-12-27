@@ -256,6 +256,7 @@ typedef struct
 	int vbo3Dsize;
 	int vbo3DcurOffset;
 
+	GLuint vaoBatch, vboBatch, eboBatch; // for faces drawn together, the same vertices as vao3D, with indices
 	GLuint vaoAlias, vboAlias, eboAlias; // for models, using 9 floats as (x,y,z, s,t, r,g,b,a)
 	GLuint vaoParticle, vboParticle; // for particles, using 9 floats (x,y,z, size,distance, r,g,b,a)
 
@@ -338,11 +339,16 @@ extern gl3image_t *gl3_particletexture; /* little dot for particles */
 extern int gl_filter_min;
 extern int gl_filter_max;
 
+// gl3_surf.c: draws the faces that are waiting to be drawn in one call; whatever changes what they are to be drawn with calls it first
+extern void GL3_FlushBatch(void);
+extern void GL3_BatchPoly(const gl3_3D_vtx_t* verts, int numVerts);
+
 static inline void
 GL3_UseProgram(GLuint shaderProgram)
 {
 	if(shaderProgram != gl3state.currentShaderProgram)
 	{
+		GL3_FlushBatch();
 		gl3state.currentShaderProgram = shaderProgram;
 		glUseProgram(shaderProgram);
 	}
@@ -525,6 +531,7 @@ extern cvar_t *r_novis;
 
 extern cvar_t *r_cull;
 extern cvar_t *gl_zfix;
+extern cvar_t *gl3_batch;
 extern cvar_t *r_fullbright;
 
 extern cvar_t *r_norefresh;

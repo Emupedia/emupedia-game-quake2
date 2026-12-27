@@ -1345,6 +1345,8 @@ qboolean GL3_RecreateShaders(void)
 static inline void
 updateUBO(GLuint ubo, GLsizeiptr size, void* data)
 {
+	GL3_FlushBatch();
+
 	if(gl3state.currentUBO != ubo)
 	{
 		gl3state.currentUBO = ubo;

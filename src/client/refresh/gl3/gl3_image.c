@@ -153,6 +153,7 @@ GL3_Bind(GLuint texnum)
 		return;
 	}
 
+	GL3_FlushBatch();
 	gl3state.currenttexture = texnum;
 	GL3_SelectTMU(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, texnum);
@@ -173,6 +174,7 @@ GL3_BindLightmap(int lightmapnum)
 		return;
 	}
 
+	GL3_FlushBatch();
 	gl3state.currentlightmap = lightmapnum;
 	for(i=0; i<MAX_LIGHTMAPS_PER_SURFACE; ++i)
 	{

@@ -314,10 +314,74 @@ async function packsGroup() {
 	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
 }
 
+// The faces of the world that share a texture, a lightmap and their light are drawn with one call (gl3_batch, src/client/refresh/gl3/gl3_surf.c), not a call for each: some 450 calls a picture at the start
+// of base1 are less than half as many, and the picture is the same, to the pixel, as with a call for each face (gl3_batch 0). Looked at with the game paused, so that nothing in it moves: the start of
+// base1; a blaster bolt in flight there (its light goes with each vertex of the faces it reaches); water from above (waste1, drawn by the water shader); a window (lab, drawn after the rest, blended)
+async function batchesGroup() {
+	say('the world is drawn in batches');
+	await reload(pageUrl, 'the engine to count its draw calls', 180000);
+	await engineUp();
+	const run = (line) => chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`);
+	const callsPerPicture = () => chrome.evaluate(`new Promise((resolve) => {
+		const gl = document.getElementById('canvas').getContext('webgl2'), arrays = gl.drawArrays, elements = gl.drawElements; let calls = 0;
+		gl.drawArrays = function (...a) { calls++; return arrays.apply(this, a); };
+		gl.drawElements = function (...a) { calls++; return elements.apply(this, a); };
+		const frames = () => window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []);
+		requestAnimationFrame(() => { calls = 0; const from = frames(); const tick = () => { if (frames() < from + 10) return requestAnimationFrame(tick); gl.drawArrays = arrays; gl.drawElements = elements; resolve(Math.round(calls / (frames() - from))); }; requestAnimationFrame(tick); });
+	})`);
+	// what the engine drew and nothing of the page's that lies over it (the FPS counter, the bar, a message): everything but the canvas is hidden while the picture is taken
+	const picture = async () => {
+		await chrome.evaluate("document.head.insertAdjacentHTML('beforeend', '<style id=\\'only-canvas\\'>body * { visibility: hidden !important; } #canvas { visibility: visible !important; }</style>')");
+		await relaid();
+		const clip = await json("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()");
+		const shot = (await chrome.send('Page.captureScreenshot', { format: 'png', clip })).data;
+		await chrome.evaluate("document.getElementById('only-canvas').remove()");
+		return shot;
+	};
+	const differing = (a, b) => chrome.evaluate(`(async () => {
+		const pixels = async (png) => { const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode(); const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+		const one = await pixels('${a}'), two = await pixels('${b}'), width = (await createImageBitmap(await (await fetch('data:image/png;base64,${a}')).blob())).width;
+		let n = 0, left = 1e9, top = 1e9, right = 0, bottom = 0;
+		for (let i = 0; i < one.length; i += 4) if (one[i] !== two[i] || one[i + 1] !== two[i + 1] || one[i + 2] !== two[i + 2]) { const x = (i / 4) % width, y = Math.floor(i / 4 / width); n++; left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y); }
+		return n ? n + ' pixels differ, between ' + left + ',' + top + ' and ' + right + ',' + bottom : '';
+	})()`);
+	const views = [
+		{ name: 'start', map: 'base1' },
+		{ name: 'blaster', map: 'base1', shoot: true },
+		{ name: 'water', map: 'waste1', at: [-728, 613, -230] },
+		{ name: 'window', map: 'lab', at: [-3060, 1253, -310] }
+	];
+	for (const { name, map, at, shoot } of views) {
+		await levelUp(`window.__quake2.engine.command('map ${map}')`);
+		for (const line of ['god', 'notarget']) await run(line);
+		if (at) { await run('noclip'); await running(5); await run(`teleport ${at.join(' ')}`); await running(20); }        // (noclip: the player stays where it is put, looking the way the map began)
+		await sleep(3000);                                    // (the name of the level in the middle of the screen is gone)
+		if (shoot) { await run('+attack'); await sleep(120); }
+		await run('pause');
+		await run('-attack');
+		await sleep(3500);                                    // (the lines at the top of the screen are gone)
+		const paused = await cvarNow('paused');
+		await run('gl3_batch 1'); await running(4);
+		const batched = await picture(), batchedCalls = await callsPerPicture();
+		if (shots) fs.writeFileSync(path.join(shots, `14-batches-${name}.png`), Buffer.from(batched, 'base64'));
+		await run('gl3_batch 0'); await running(4);
+		const single = await picture(), singleCalls = await callsPerPicture();
+		await run('gl3_batch 1');
+		await run('pause');
+		const different = batched === single ? '' : await differing(batched, single);
+		check(paused === 1 && different === '', `${name} (${map}): the picture drawn in batches is the same as face by face, to the pixel`, `paused ${paused}, ${different || 'no pixel differs'}`);
+		check(batchedCalls <= singleCalls / 2, `${name} (${map}): less than half as many draw calls`, `${singleCalls} a picture face by face, ${batchedCalls} in batches`);
+	}
+}
+
 try {
-	await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); if (!sessionStorage.getItem('intro')) localStorage.setItem('quake2-intro-seen', '1'); } catch {} window.__errors = []; try { if (sessionStorage.getItem('sample')) { window.__frames = []; const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }; const tick = () => { const l = document.getElementById('landing'), b = l && l.querySelector('.board'), cs = b && getComputedStyle(b); window.__frames.push({ t: Math.round(performance.now()), visible: !!cs && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.02 && getComputedStyle(l).visibility !== 'hidden', buttons: l ? l.querySelectorAll('.menu button').length : 0, first: box(l && l.querySelector('.menu button')), plaque: box(l && l.querySelector('.plaque')), film: !!document.querySelector('video.intro') }); requestAnimationFrame(tick); }; requestAnimationFrame(tick); } } catch {}  addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
+	await chrome.send('Page.addScriptToEvaluateOnNewDocument',{ source: "try { localStorage.setItem('quake2.leave', '0'); if (!sessionStorage.getItem('cin')) localStorage.setItem('quake2.cinematics', '0'); if (!sessionStorage.getItem('intro')) localStorage.setItem('quake2-intro-seen', '1'); } catch {} window.__errors = []; try { if (sessionStorage.getItem('sample')) { window.__frames = []; const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }; const tick = () => { const l = document.getElementById('landing'), b = l && l.querySelector('.board'), cs = b && getComputedStyle(b); window.__frames.push({ t: Math.round(performance.now()), visible: !!cs && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.02 && getComputedStyle(l).visibility !== 'hidden', buttons: l ? l.querySelectorAll('.menu button').length : 0, first: box(l && l.querySelector('.menu button')), plaque: box(l && l.querySelector('.plaque')), film: !!document.querySelector('video.intro') }); requestAnimationFrame(tick); }; requestAnimationFrame(tick); } } catch {}  addEventListener('error', (e) => window.__errors.push(e.message)); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));" });
 	if (only === 'intro') {
 		await introGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'batches') {
+		await batchesGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'packs') {
@@ -1169,6 +1233,8 @@ try {
 	const yq2Probe = await cvarNow('yq2cfg_probe');
 	check(await cvarNow('q2cfg_probe') === 7 && !(yq2Probe > 0), 'a q2.cfg of the engine\'s home folder is read as it starts, and a yq2.cfg is not', `q2cfg_probe ${await cvarNow('q2cfg_probe')}, yq2cfg_probe ${yq2Probe}`);
 	await chrome.evaluate("(async () => { const FS = window.__quake2.module.FS; for (const name of ['q2.cfg', 'yq2.cfg']) { try { FS.unlink('/qwasm2/baseq2/' + name); } catch {} } await new Promise((resolve) => FS.syncfs(false, resolve)); })()");
+
+	await batchesGroup();
 
 	// The mission packs (packsGroup, above): in a run of their own that goes on at the same time as this one, or here, in a run with --serial
 	if (wants('packs')) await packsGroup();

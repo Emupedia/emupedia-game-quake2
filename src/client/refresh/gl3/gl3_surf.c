@@ -42,6 +42,43 @@ gl3lightmapstate_t gl3_lms;
 extern gl3image_t gl3textures[MAX_GL3TEXTURES];
 extern int numgl3textures;
 
+/*
+ * The faces of the world and of the brush models that are drawn with the same
+ * state (texture, lightmap, shader, light styles, uniform blocks) are drawn with
+ * one call: their polygons are put one after the other here, as triangles, and
+ * whatever is about to change that state draws what is waiting first
+ * (GL3_FlushBatch). The order of the faces is the order they would be drawn in
+ * one by one, so the picture is the same. gl3_batch 0 draws each face by itself.
+ */
+enum {
+	BATCH_MAX_VERTS = 4096,
+	BATCH_MAX_INDICES = 3 * BATCH_MAX_VERTS // a polygon of n vertices has n-2 triangles
+};
+
+static gl3_3D_vtx_t batchVerts[BATCH_MAX_VERTS];
+static GLushort batchIndices[BATCH_MAX_INDICES];
+static int batchNumVerts, batchNumIndices;
+
+// the layout of gl3_3D_vtx_t, for the VAO and VBO that are bound
+static void
+SetVertexAttribs3D(void)
+{
+	glEnableVertexAttribArray(GL3_ATTRIB_POSITION);
+	qglVertexAttribPointer(GL3_ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), 0);
+
+	glEnableVertexAttribArray(GL3_ATTRIB_TEXCOORD);
+	qglVertexAttribPointer(GL3_ATTRIB_TEXCOORD, 2, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, texCoord));
+
+	glEnableVertexAttribArray(GL3_ATTRIB_LMTEXCOORD);
+	qglVertexAttribPointer(GL3_ATTRIB_LMTEXCOORD, 2, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, lmTexCoord));
+
+	glEnableVertexAttribArray(GL3_ATTRIB_NORMAL);
+	qglVertexAttribPointer(GL3_ATTRIB_NORMAL, 3, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, normal));
+
+	glEnableVertexAttribArray(GL3_ATTRIB_LIGHTFLAGS);
+	qglVertexAttribIPointer(GL3_ATTRIB_LIGHTFLAGS, 1, GL_UNSIGNED_INT, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, lightFlags));
+}
+
 void GL3_SurfInit(void)
 {
 	// init the VAO and VBO for the standard vertexdata: 10 floats and 1 uint
@@ -60,22 +97,22 @@ void GL3_SurfInit(void)
 		glBufferData(GL_ARRAY_BUFFER, gl3state.vbo3Dsize, NULL, GL_STREAM_DRAW); // allocate/reserve that data
 	}
 
-	glEnableVertexAttribArray(GL3_ATTRIB_POSITION);
-	qglVertexAttribPointer(GL3_ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), 0);
+	SetVertexAttribs3D();
 
-	glEnableVertexAttribArray(GL3_ATTRIB_TEXCOORD);
-	qglVertexAttribPointer(GL3_ATTRIB_TEXCOORD, 2, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, texCoord));
+	// and for the batches of faces, with their indices (the element buffer is part of the VAO)
 
-	glEnableVertexAttribArray(GL3_ATTRIB_LMTEXCOORD);
-	qglVertexAttribPointer(GL3_ATTRIB_LMTEXCOORD, 2, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, lmTexCoord));
+	glGenVertexArrays(1, &gl3state.vaoBatch);
+	GL3_BindVAO(gl3state.vaoBatch);
 
-	glEnableVertexAttribArray(GL3_ATTRIB_NORMAL);
-	qglVertexAttribPointer(GL3_ATTRIB_NORMAL, 3, GL_FLOAT, GL_FALSE, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, normal));
+	glGenBuffers(1, &gl3state.vboBatch);
+	GL3_BindVBO(gl3state.vboBatch);
 
-	glEnableVertexAttribArray(GL3_ATTRIB_LIGHTFLAGS);
-	qglVertexAttribIPointer(GL3_ATTRIB_LIGHTFLAGS, 1, GL_UNSIGNED_INT, sizeof(gl3_3D_vtx_t), offsetof(gl3_3D_vtx_t, lightFlags));
+	SetVertexAttribs3D();
 
+	glGenBuffers(1, &gl3state.eboBatch);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl3state.eboBatch);
 
+	batchNumVerts = batchNumIndices = 0;
 
 	// init VAO and VBO for model vertexdata: 9 floats
 	// (X,Y,Z), (S,T), (R,G,B,A)
@@ -124,6 +161,14 @@ void GL3_SurfShutdown(void)
 	glDeleteVertexArrays(1, &gl3state.vao3D);
 	gl3state.vao3D = 0;
 
+	glDeleteBuffers(1, &gl3state.eboBatch);
+	gl3state.eboBatch = 0;
+	glDeleteBuffers(1, &gl3state.vboBatch);
+	gl3state.vboBatch = 0;
+	glDeleteVertexArrays(1, &gl3state.vaoBatch);
+	gl3state.vaoBatch = 0;
+	batchNumVerts = batchNumIndices = 0;
+
 	glDeleteBuffers(1, &gl3state.eboAlias);
 	gl3state.eboAlias = 0;
 	glDeleteBuffers(1, &gl3state.vboAlias);
@@ -164,15 +209,64 @@ SetAllLightFlags(msurface_t *surf)
 	}
 }
 
+// draws the faces that are waiting
+void
+GL3_FlushBatch(void)
+{
+	if (batchNumIndices == 0)
+	{
+		return;
+	}
+
+	GL3_BindVAO(gl3state.vaoBatch);
+	GL3_BindVBO(gl3state.vboBatch);
+
+	glBufferData(GL_ARRAY_BUFFER, batchNumVerts * sizeof(gl3_3D_vtx_t), batchVerts, GL_STREAM_DRAW);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, batchNumIndices * sizeof(GLushort), batchIndices, GL_STREAM_DRAW);
+	glDrawElements(GL_TRIANGLES, batchNumIndices, GL_UNSIGNED_SHORT, NULL);
+
+	batchNumVerts = batchNumIndices = 0;
+}
+
+// draws a polygon (a fan) with the state that is set now, later, together with those that follow with the same state
+void
+GL3_BatchPoly(const gl3_3D_vtx_t* verts, int numVerts)
+{
+	int i;
+
+	if (!gl3_batch->value || numVerts < 3 || numVerts > BATCH_MAX_VERTS)
+	{
+		GL3_FlushBatch();
+		GL3_BindVAO(gl3state.vao3D);
+		GL3_BindVBO(gl3state.vbo3D);
+		GL3_BufferAndDraw3D(verts, numVerts, GL_TRIANGLE_FAN);
+		return;
+	}
+
+	if (batchNumVerts + numVerts > BATCH_MAX_VERTS)
+	{
+		GL3_FlushBatch();
+	}
+
+	// (a copy: the light flags of a face are written into its vertices just before it is drawn)
+	memcpy(batchVerts + batchNumVerts, verts, numVerts * sizeof(gl3_3D_vtx_t));
+
+	for (i = 2; i < numVerts; i++)
+	{
+		batchIndices[batchNumIndices++] = batchNumVerts;
+		batchIndices[batchNumIndices++] = batchNumVerts + i - 1;
+		batchIndices[batchNumIndices++] = batchNumVerts + i;
+	}
+
+	batchNumVerts += numVerts;
+}
+
 void
 GL3_DrawGLPoly(msurface_t *fa)
 {
 	glpoly_t *p = fa->polys;
 
-	GL3_BindVAO(gl3state.vao3D);
-	GL3_BindVBO(gl3state.vbo3D);
-
-	GL3_BufferAndDraw3D(p->vertices, p->numverts, GL_TRIANGLE_FAN);
+	GL3_BatchPoly(p->vertices, p->numverts);
 }
 
 void
@@ -196,10 +290,7 @@ GL3_DrawGLFlowingPoly(msurface_t *fa)
 		GL3_UpdateUBO3D();
 	}
 
-	GL3_BindVAO(gl3state.vao3D);
-	GL3_BindVBO(gl3state.vbo3D);
-
-	GL3_BufferAndDraw3D(p->vertices, p->numverts, GL_TRIANGLE_FAN);
+	GL3_BatchPoly(p->vertices, p->numverts);
 }
 
 static void
@@ -284,6 +375,7 @@ UpdateLMscales(const hmm_vec4 lmScales[MAX_LIGHTMAPS_PER_SURFACE], gl3ShaderInfo
 
 	if(hasChanged)
 	{
+		GL3_FlushBatch();
 		glUniform4fv(si->uniLmScalesOrTime, MAX_LIGHTMAPS_PER_SURFACE, si->lmScales[0].Elements);
 	}
 }
@@ -392,6 +484,8 @@ GL3_DrawAlphaSurfaces(void)
 		}
 	}
 
+	GL3_FlushBatch();
+
 	gl3state.uni3DData.alpha = 1.0f;
 	GL3_UpdateUBO3D();
 
@@ -433,6 +527,8 @@ DrawTextureChains(entity_t *currententity)
 
 		image->texturechain = NULL;
 	}
+
+	GL3_FlushBatch();
 
 	// TODO: maybe one loop for normal faces and one for SURF_DRAWTURB ???
 }
@@ -535,6 +631,8 @@ DrawInlineBModel(entity_t *currententity, gl3model_t *currentmodel)
 			}
 		}
 	}
+
+	GL3_FlushBatch();
 
 	if (currententity->flags & RF_TRANSLUCENT)
 	{

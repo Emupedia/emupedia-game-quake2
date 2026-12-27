@@ -125,6 +125,7 @@ cvar_t *gl_lightmap;
 cvar_t *gl_shadows;
 cvar_t *gl3_debugcontext;
 cvar_t *gl3_usebigvbo;
+cvar_t *gl3_batch;
 cvar_t *r_fixsurfsky;
 cvar_t *r_palettedtexture;
 cvar_t *r_validation;
@@ -224,6 +225,9 @@ GL3_Register(void)
 	//  1: reduce calls to glBufferData() with one big VBO (see GL3_BufferAndDraw3D())
 	// -1: auto (let yq2 choose to enable/disable this based on detected driver)
 	gl3_usebigvbo = ri.Cvar_Get("gl3_usebigvbo", "-1", CVAR_ARCHIVE);
+	// faces that share their texture, lightmap and light are drawn with one call (gl3_surf.c); 0: one call a face.
+	// Not saved in config.cfg: a saved value would outlive a change of the default
+	gl3_batch = ri.Cvar_Get("gl3_batch", "1", 0);
 
 	r_norefresh = ri.Cvar_Get("r_norefresh", "0", 0);
 	r_drawentities = ri.Cvar_Get("r_drawentities", "1", 0);

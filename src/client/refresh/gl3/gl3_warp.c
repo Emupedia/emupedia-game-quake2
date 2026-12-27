@@ -266,12 +266,9 @@ GL3_EmitWaterPolys(msurface_t *fa)
 
 	GL3_UseProgram(gl3state.si3Dturb.shaderProgram);
 
-	GL3_BindVAO(gl3state.vao3D);
-	GL3_BindVBO(gl3state.vbo3D);
-
 	for (bp = fa->polys; bp != NULL; bp = bp->next)
 	{
-		GL3_BufferAndDraw3D(bp->vertices, bp->numverts, GL_TRIANGLE_FAN);
+		GL3_BatchPoly(bp->vertices, bp->numverts);
 	}
 }
 
