@@ -11,7 +11,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { notFoundPage } from '../not-found.mjs';
 
-const MARKER = 'host.js';                       // the file of the site's root that pack-web.mjs asks for (and that no other folder of the site has)
+const MARKER = 'favicon.ico';                   // the file of the site's root that pack-web.mjs asks for (and that no other folder of the site has)
 const SITE = '/emupedia-game-quake2/';
 const PAGE = '<!doctype html>\n<html lang="en">\n<head>\n\t<meta charset="utf-8">\n\t<title>A game</title>\n\t<link rel="stylesheet" href="shell/style.css">\n</head>\n<body></body>\n</html>\n';
 const lines = (html) => /<script>([\s\S]*?)<\/script>/.exec(html)[1];

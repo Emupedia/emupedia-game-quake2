@@ -125,6 +125,9 @@ IN_PageHasFocus(void)
 	return EM_ASM_INT({ return document.hasFocus() ? 1 : 0; }) ? true : false;
 }
 
+/* The pause for a lost focus, which a click on the game takes up again (src/backends/wasm/shell.c) */
+void Wasm_PauseForLostFocus(void);
+
 static int
 IN_Clamp(int value, int max)
 {
@@ -1103,7 +1106,12 @@ IN_Update(void)
 
 						if (windowed_pauseonfocuslost->value != 1)
 						{
-						    Cvar_SetValue("paused", 1);
+#ifdef __EMSCRIPTEN__
+							/* (as the page does when it is hidden: a click takes this pause up too) */
+							Wasm_PauseForLostFocus();
+#else
+							Cvar_SetValue("paused", 1);
+#endif
 						}
 
 						/* pause music */

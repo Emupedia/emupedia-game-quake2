@@ -13,7 +13,6 @@ import { createSavedData } from './saved-data.js';
 import { quake2Shell, RENDERERS, rendererOf } from './shell-config.js';
 import { ENTRIES, sizeLabel } from './games.js';
 import { createLanding } from './landing.js';
-import { loadEngine } from './engine-files.js';
 import { afterQuit } from './landing-menu.js';
 import { paintTags, sizeTags } from './tag-art.js';
 import { paintBoxes, paintSlider } from './slider-art.js';
@@ -240,7 +239,7 @@ async function run(id = null) {
 	currentGame = pack ?? 'baseq2';
 	loader.hidden = false;
 	status.classList.remove('error');
-	if (typeof WebAssembly !== 'object') return fail('This browser cannot run Quake II.');
+	if (typeof WebAssembly !== 'object' || typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
 	waitProgress();                                          // (nothing has come yet)
 	progress.hidden = false;
 	setStatus('Downloading the game files, once…', false);
@@ -260,10 +259,6 @@ async function run(id = null) {
 	}
 	setStatus('Starting Quake II…', false);
 	progress.hidden = true;
-	// the engine is asked for now, after the game files: they can take minutes, and a deploy in the middle of them must not give the engine of two builds
-	let locateFile;
-	try { locateFile = await loadEngine(); } catch (error) { return fail(`The game engine did not load: ${error.message}. Reload the page to try again.`); }
-	if (typeof globalThis.createQuake2 !== 'function') return fail('This browser cannot run Quake II, or the game engine did not load. Reload the page to try again.');
 	loader.hidden = true;
 	landing.hide();
 	mount.hidden = false;
@@ -299,7 +294,6 @@ async function run(id = null) {
 	try {
 		M = await globalThis.createQuake2({
 			canvas,
-			locateFile,
 			print: (text) => console.log(text),
 			printErr: (text) => console.warn(text),
 			arguments: args,

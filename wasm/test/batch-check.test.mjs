@@ -5,13 +5,16 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { comparePixels, judge, weigh, declareOnePlayer, programName, PROGRAMS, coverageOf, seenOf } from '../tools/batch/pure.mjs';
+import { anyOrder, texturesRead, uniformsAsRead, comparePixels, isBlank, judge, weigh, declareOnePlayer, programName, PROGRAMS, coverageOf, seenOf, middleOf, slowerInBatches, softwareShare } from '../tools/batch/pure.mjs';
 import { parseBsp, viewpoints } from '../tools/batch/maps.mjs';
 import { MUTANTS, mutate } from '../tools/batch/mutants.mjs';
-import { demo, lifecycle } from '../tools/batch/scenarios.mjs';
+import { demo, lifecycle, SOAK_SAMPLE, speed } from '../tools/batch/scenarios.mjs';
+import { probeSource } from '../tools/batch/probe.mjs';
+import { openSession } from '../tools/batch/session.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -49,6 +52,27 @@ test('the pictures, and the triangles the card was handed: a shade with the same
 	const flicker = (pixels, most) => ({ verdict: 'unstable', difference: { pixels, most } });
 	assert.equal(weigh(flicker(1, 1), ['a', 'a', 'a']), 'rounding', 'the card drew the same triangles twice and rounded a pixel two ways');
 	assert.equal(weigh(flicker(224, 126), ['a', 'a', 'a']), 'unstable', 'something else in the picture moved');
+});
+
+test('the batches take the opaque faces in an order of their own: the same triangles in another order are the same, but the blended ones keep theirs', () => {
+	assert.deepEqual(anyOrder(['b', 'a', 'blended y', 'blended x']), anyOrder(['a', 'b', 'blended y', 'blended x']));
+	assert.notDeepEqual(anyOrder(['a', 'blended x', 'blended y']), anyOrder(['a', 'blended y', 'blended x']), 'see-through faces are painted one over the other');
+	assert.notDeepEqual(anyOrder(['a', 'a', 'b']), anyOrder(['a', 'b', 'b']), 'and there are as many of each');
+});
+
+test('what a face leaves bound or set for a shader that does not read it is no part of how a triangle is drawn: what it is depends on the order of the faces', () => {
+	// (the block of the 3D pictures, 160 bytes: how far the flowing faces have slid is at byte 128, how bright water or lava is at 148)
+	const block = new Uint8Array(160).fill(7);
+	const read = (program) => { const b = uniformsAsRead(program, block); return [b[128], b[148], b[0], b[136]]; };
+	assert.deepEqual(read('lightmapped'), [0, 0, 7, 7]);
+	assert.deepEqual(read('flowing'), [7, 0, 7, 7]);
+	assert.deepEqual(read('water'), [7, 7, 7, 7]);
+	assert.equal(block[128], 7, 'the block itself is left as it is');
+	assert.deepEqual(uniformsAsRead('lightmapped', new Uint8Array(1040).fill(7)), new Uint8Array(1040).fill(7), 'another block is read whole');
+	const textures = [127, 150, 151, 152, 153];                       // the face's own, then the four of its page of the lightmap
+	assert.equal(texturesRead('water', textures), '127');
+	assert.equal(texturesRead('translucent', textures), '127');
+	for (const program of ['lightmapped', 'flowing']) assert.equal(texturesRead(program, textures), '127,150,151,152,153', program);
 });
 
 test('a picture that would not hold still says how far the worst of its two differences goes', () => {
@@ -124,6 +148,13 @@ test('the lifecycle says so when the engine does not switch renderers, or nothin
 	assert.deepEqual(await missing({ switches: true, triangles: 9 }), []);
 	assert.deepEqual(await missing({ switches: false, triangles: 9 }), ['lifecycle: the engine did not switch to soft']);
 	assert.deepEqual(await missing({ switches: true, triangles: 0 }), ['lifecycle: no triangle of the world was seen after the software renderer and back']);
+});
+
+test('what the soak writes down of the page can be read from the engine\'s module as it is built: it has no HEAPU8 on it', () => {
+	// (the module of this port exports FS, ccall, cwrap and IDBFS: its memory is not on it)
+	const window = { __quake2: { module: { FS: {}, ccall() {} } }, __probe: { memory: 134217728, objects: () => ({ Buffer: 3 }) } };
+	const sample = new Function('window', 'performance', `return ${SOAK_SAMPLE};`)(window, { memory: { usedJSHeapSize: 5 } });
+	assert.deepEqual(sample, { heap: 5, wasm: 134217728, Buffer: 3 });
 });
 
 // a map with an entity text, one water face seen from above (a square of 64 at z=0) and one window that faces -x (64 by 64 at x=500)
@@ -206,4 +237,100 @@ test('every broken build of the self-test changes the source of the renderer, in
 test('the flush at a change of lightmap is tried with pages small enough for a map to have two, and that build is also run unbroken', () => {
 	const small = MUTANTS.filter((m) => m.changes.some((c) => /BLOCK_HEIGHT/.test(c.find)));
 	assert.deepEqual(small.map((m) => [!!m.clean, m.changes.length, m.needs]), [[true, 1, 'two lightmap pages'], [false, 2, 'two lightmap pages']]);
+});
+
+// a view as the speed stage sums it up: pictures a second, and the milliseconds of a frame's work in the page's process, the browser's graphics process and on the card
+const timed = (fps, page, graphics, card = 0.7) => ({ fps, page, graphics, card });
+
+test('a view is slower in batches when a frame is more work or it has far fewer pictures, not for the swing that the card\'s clock gives the pictures a second', () => {
+	const judge = (single, batched, slow = 1) => slowerInBatches({ slow, single, batched });
+	// (measured: the lab window in the run that said 530 -> 442, and q2dm1; a frame was less work in batches in both)
+	assert.deepEqual(judge(timed(530, 1.25, 3.39), timed(442, 1.28, 2.68)), []);
+	assert.deepEqual(judge(timed(417, 1.25, 3.79), timed(400, 1.29, 2.79)), []);
+	assert.deepEqual(judge(timed(500, 1.25, 3), timed(500, 1.6, 3)), ['more work a frame in the page\'s process: 1.25 -> 1.60 ms']);
+	assert.deepEqual(judge(timed(500, 1.25, 3), timed(500, 1.25, 3.7)), ['more work a frame in the browser\'s graphics process: 3.00 -> 3.70 ms']);
+	assert.deepEqual(judge(timed(500, 1.25, 3), timed(360, 1.25, 3)), ['500 -> 360 pictures a second'], 'so far down that no clock explains it');
+	assert.deepEqual(judge(timed(500, 1.25, 3, 0.5), timed(500, 1.25, 3, 1.2)), [], 'the card\'s time goes with its clock: it is shown, not judged (the other stages say it is handed the same triangles)');
+	assert.deepEqual(judge(timed(500, 0.1, 0.1), timed(500, 0.14, 0.14)), [], 'hundredths of a millisecond are not weighed');
+	// with the processor slowed it is the limit, and its time is the slowing's own
+	assert.deepEqual(judge(timed(100, 9, 3), timed(80, 9, 3), 4), ['100 -> 80 pictures a second']);
+	assert.deepEqual(judge(timed(100, 5, 3), timed(95, 9, 9), 4), []);
+});
+
+test('the turns of a view are summed up by their middle: one on a card that slowed down does not move it', () => {
+	assert.deepEqual(middleOf([timed(500, 1.2, 3, null), timed(490, 1.3, 3.2, null), timed(200, 1.25, 3.1, null)]), timed(490, 1.25, 3.1, null));
+});
+
+test('the speed stage measures the two ways in turn, swaps the order of each pair, and notes the middle of each way', async () => {
+	const lines = [], notes = [];
+	let turn = 0;
+	const own = { run: async (line) => { lines.push(line); }, timed: async () => timed(100 + turn++, 1, 2), chrome: { send: async () => {} } };
+	const s = new Proxy(own, { get: (target, key) => target[key] ?? (key === 'then' ? undefined : async () => {}) });
+	await speed([{ label: 'a view', map: 'base1' }], { rounds: 4 }).run(s, async () => {}, (key, value) => notes.push([key, value]));
+	assert.equal(lines.filter((line) => /^gl3_batch /.test(line)).map((line) => line.at(-1)).join(''), '01100110' + '1', 'and leaves batching on');
+	assert.deepEqual(notes, [['speed', { view: 'a view', slow: 1, single: timed(104, 1, 2), batched: timed(104, 1, 2) }]]);
+});
+
+test('the page that is timed follows none of the renderer\'s calls: what follows them would be timed too, and more of it face by face', () => {
+	const real = () => {}, gl = { drawArrays: real, drawElements: real, bufferData: real, createBuffer: real };
+	const window = { requestAnimationFrame: () => {} };
+	class Canvas { getContext(type, attributes) { this.asked = attributes; return gl; } }
+	new Function('window', 'HTMLCanvasElement', probeSource({ timing: true }))(window, Canvas);
+	const canvas = new Canvas();
+	canvas.id = 'canvas';
+	assert.equal(canvas.getContext('webgl2', { antialias: false }), gl);
+	assert.deepEqual([gl.drawArrays, gl.drawElements, gl.bufferData, gl.createBuffer], [real, real, real, real]);
+	assert.deepEqual(canvas.asked, { antialias: false }, 'nor keeps the drawn picture, which costs the card a copy of every frame');
+	assert.equal(window.__probe.gl, gl, 'but knows the context, to time the card');
+});
+
+test('a picture that shows only what the screen was cleared to has nothing in it, as a black one has', () => {
+	const cleared = [255, 0, 128, 128], black = [0, 0, 0, 255], wall = [90, 60, 30, 255];
+	assert.equal(isBlank(Uint8Array.from([...cleared, ...cleared])), true);
+	assert.equal(isBlank(Uint8Array.from([...cleared, ...black])), true);
+	assert.equal(isBlank(Uint8Array.from([...cleared, ...wall])), false);
+});
+
+test('the screen is cleared for every picture that is compared, so that a draw that paints nothing leaves a hole and not the picture before; a game that is timed is left as a player has it', async () => {
+	const typed = async (timing) => {
+		const lines = [];
+		const chrome = {
+			logs: [], send: async () => {}, onEvent: () => {}, navigate: async () => {}, waitFor: async () => true,
+			evaluate: async (expression) => { const line = /^window\.__quake2\.engine\.command\((.*)\)$/.exec(expression); if (line) lines.push(JSON.parse(line[1])); return /drain/.test(expression) ? [] : undefined; }
+		};
+		const session = await openSession(chrome, { url: 'http://site/', sleep: async () => {}, timing });
+		await session.start('baseq2');
+		return lines;
+	};
+	assert.ok((await typed(false)).includes('r_clear 1'));
+	assert.ok(!(await typed(true)).some((line) => /^r_clear/.test(line)));
+});
+
+test('one broken build paints nothing in its batches while handing the card the right triangles: only the pictures can show that', () => {
+	const mutant = MUTANTS.find((m) => m.name === 'the batches paint nothing');
+	assert.ok(mutant && !mutant.clean && !mutant.speed);
+	assert.match(mutant.changes[0].replace, /glDisableVertexAttribArray\(GL3_ATTRIB_POSITION\);\s*glDrawElements\(/);
+});
+
+test('a game that is drawn by the processor is kept to a quarter of it and drawn small: it takes all it is given for as long as it draws, which is all the time', async () => {
+	// (every other logical processor: on a processor with two threads a core, a core each)
+	assert.deepEqual(softwareShare(8), { processors: 2, mask: 0b101 });
+	assert.deepEqual(softwareShare(2), { processors: 1, mask: 0b1 });
+	assert.deepEqual(softwareShare(64), { processors: 16, mask: 0x55555555 });
+	const opened = async (software) => {
+		const lines = [], pinned = [];
+		const chrome = {
+			logs: [], send: async () => {}, onEvent: () => {}, navigate: async () => {}, waitFor: async () => true,
+			evaluate: async (expression) => { const line = /^window\.__quake2\.engine\.command\((.*)\)$/.exec(expression); if (line) lines.push(JSON.parse(line[1])); return /drain/.test(expression) ? [] : undefined; }
+		};
+		const session = await openSession(chrome, { url: 'http://site/', sleep: async () => {}, software, processes: async () => [{ id: 11, type: 'browser' }, { id: 12, type: 'GPU' }], pin: async (ids, mask) => { pinned.push([ids, mask]); } });
+		await session.start('baseq2');
+		return { pinned, size: lines.filter((line) => /^(r_mode|r_custom|vid_restart)/.test(line)) };
+	};
+	assert.deepEqual(await opened(true), { pinned: [[[11, 12], softwareShare(os.cpus().length).mask]], size: ['r_mode -1', 'r_customwidth 640', 'r_customheight 360', 'vid_restart'] });
+	assert.deepEqual(await opened(false), { pinned: [], size: [] });
+	// the runner does it for every Chrome that draws with SwiftShader, whether by the back end stage or by --angle
+	const runner = fs.readFileSync(path.join(root, 'wasm/tools/batch-check.mjs'), 'utf8');
+	assert.match(runner, /const software = \[[^\]]*angle[^\]]*chromeArgs[^\]]*\][\s\S]*?swiftshader/);
+	assert.match(runner, /openSession\(chrome, \{ url, sleep, port: at, timing, software \}\)/);
 });

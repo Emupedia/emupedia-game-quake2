@@ -60,7 +60,7 @@ export function fillBitmapText(document, element, text, green = false) {
  * The page's texts in the font: attach(element, { green }) says that an element is one (it returns set(text, green?), which changes it) and makes its boxes of characters at once, and load() loads the
  * picture of the font and then marks the document `bitmap-ready`, which is when the boxes show it. Until it has loaded, or if it does not, the characters are shown as text.
  */
-export function createBitmapText(document, url = 'conchars.png') {
+export function createBitmapText(document, url = new URL('conchars.png', import.meta.url).href) {
 	const items = [];
 	const draw = (item) => fillBitmapText(document, item.element, item.text, item.green);
 	return {

@@ -768,12 +768,18 @@ GL3_BufferAndDraw3D(const gl3_3D_vtx_t* verts, int numVerts, GLenum drawMode)
 			curOffset = 0;
 		}
 
+#ifdef __EMSCRIPTEN__
+		// WebGL has no mapping that does not wait (the one below is refused, and
+		// nothing drawn that way appears): a part of a buffer is written with this
+		glBufferSubData(GL_ARRAY_BUFFER, curOffset, neededSize, verts);
+#else
 		// as we make sure to use a previously unused part of the buffer,
 		// doing it unsynchronized should be safe..
 		GLbitfield accessBits = GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT;
 		void* data = glMapBufferRange(GL_ARRAY_BUFFER, curOffset, neededSize, accessBits);
 		memcpy(data, verts, neededSize);
 		glUnmapBuffer(GL_ARRAY_BUFFER);
+#endif
 
 		glDrawArrays(drawMode, curOffset/sizeof(gl3_3D_vtx_t), numVerts);
 

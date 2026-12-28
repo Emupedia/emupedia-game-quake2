@@ -153,6 +153,12 @@ Hunk_End(void)
 	}
 
 	*((size_t *)membase) = curhunksize + sizeof(size_t);
+#else
+	/* The browser's mmap cannot give back a part of a mapping: the block stays as
+	   large as it was reserved, and that size is kept, for Hunk_Free to give all
+	   of it back. (Nothing was freed at all, and the memory of every level that
+	   had been played stayed taken.) */
+	*((size_t *)membase) = maxhunksize;
 #endif // !__EMSCRIPTEN__
 
 	return curhunksize;
@@ -161,7 +167,6 @@ Hunk_End(void)
 void
 Hunk_Free(void *base)
 {
-#ifndef __EMSCRIPTEN__
 	if (base)
 	{
 		byte *m;
@@ -173,6 +178,5 @@ Hunk_Free(void *base)
 			Sys_Error("Hunk_Free: munmap failed (%d)", errno);
 		}
 	}
-#endif // !__EMSCRIPTEN__
 }
 

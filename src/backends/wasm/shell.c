@@ -68,9 +68,10 @@ EMSCRIPTEN_KEEPALIVE int Wasm_PlayingAlone(void)
 	return Wasm_Playing() && !cl_paused->value;
 }
 
-/* Set when the page has paused the game, and good only while nothing has changed the pause since: the engine's own changes to the
-   paused cvar (the player's key, a menu that is opened or closed, the console, a level) mark it modified, which nothing else reads. */
-static qboolean wasm_paused_by_page;
+/* Set when the game has been paused because the player left (by the page when it is hidden, by the engine when its window loses the
+   focus), and good only while nothing has changed the pause since: the engine's own changes to the paused cvar (the player's key, a
+   menu that is opened or closed, the console, a level) mark it modified, which nothing else reads. */
+static qboolean wasm_paused_while_away;
 
 /* The page's pause, when it is hidden: pauses a game that Wasm_PlayingAlone says may be, as the pause command does, and says so (1). */
 EMSCRIPTEN_KEEPALIVE int Wasm_PausePlayingAlone(void)
@@ -82,24 +83,40 @@ EMSCRIPTEN_KEEPALIVE int Wasm_PausePlayingAlone(void)
 
 	Cmd_ExecuteString("pause");
 	cl_paused->modified = false;
-	wasm_paused_by_page = cl_paused->value != 0;
+	wasm_paused_while_away = cl_paused->value != 0;
 
-	return wasm_paused_by_page;
+	return wasm_paused_while_away;
 }
 
-/* A click on the game takes up again a game that the page paused, and only that: not a pause that the player made, nor one that the
-   player ended and made again (the page's pause is gone once the paused cvar has been changed by anyone), and not while a menu or the
-   console is open (they pause the game on their own, and the player ends that by closing them). Answers 1 when it went on. */
+/* The engine's pause for a window that has lost the focus (src/client/input/sdl2.c): the player has left, as when the page is hidden.
+   The browser says this first, and a frame can fall before it says that the page is hidden (another tab), or it may hide nothing at
+   all (another window), so the page's own pause cannot be counted on. A game that was paused already stays whoever's it was. */
+void Wasm_PauseForLostFocus(void)
+{
+	const qboolean was_paused = cl_paused->value != 0;
+
+	Cvar_SetValue("paused", 1);
+
+	if (!was_paused)
+	{
+		cl_paused->modified = false;
+		wasm_paused_while_away = true;
+	}
+}
+
+/* A click on the game takes up again a game that was paused because the player left, and only that: not a pause that the player made,
+   nor one that the player ended and made again (that pause is gone once the paused cvar has been changed by anyone), and not while a
+   menu or the console is open (they pause the game on their own, and the player ends that by closing them). Answers 1 when it went on. */
 EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage(void)
 {
-	if (!wasm_paused_by_page)
+	if (!wasm_paused_while_away)
 	{
 		return 0;
 	}
 
 	if (!Wasm_Playing() || !cl_paused->value || cl_paused->modified)
 	{
-		wasm_paused_by_page = false;
+		wasm_paused_while_away = false;
 		return 0;
 	}
 
@@ -108,7 +125,7 @@ EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage(void)
 		return 0;
 	}
 
-	wasm_paused_by_page = false;
+	wasm_paused_while_away = false;
 	Cmd_ExecuteString("pause");
 
 	return 1;

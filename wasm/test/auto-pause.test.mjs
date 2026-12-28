@@ -56,7 +56,7 @@ test('a click on the game asks the engine to take it up a moment later, not at o
 	assert.equal(later.length, 1, 'stopped');
 });
 
-test('the engine pauses only a level of a single player game that is not paused, and takes up only a pause that the page made and nothing has changed', () => {
+test('the engine pauses only a level of a single player game that is not paused, and takes up only a pause made because the player left that nothing has changed', () => {
 	const shell = source('../../src/backends/wasm/shell.c');
 	const body = (name) => { const at = shell.indexOf(`${name}(void)`); assert.ok(at > 0, `${name} is there`); return shell.slice(at, shell.indexOf('\n}\n', at)); };
 	const playing = body('static qboolean Wasm_Playing');
@@ -64,15 +64,27 @@ test('the engine pauses only a level of a single player game that is not paused,
 	assert.ok(body('EMSCRIPTEN_KEEPALIVE int Wasm_PlayingAlone').includes('Wasm_Playing() && !cl_paused->value'));
 	const pause = body('EMSCRIPTEN_KEEPALIVE int Wasm_PausePlayingAlone');
 	assert.ok(pause.includes('if (!Wasm_PlayingAlone())') && pause.indexOf('Cmd_ExecuteString("pause")') > pause.indexOf('if (!Wasm_PlayingAlone())'), 'it pauses what the engine says may be paused');
-	assert.ok(pause.indexOf('cl_paused->modified = false') > pause.indexOf('Cmd_ExecuteString("pause")') && pause.includes('wasm_paused_by_page = cl_paused->value != 0'), 'and marks the pause as its own, after the cvar has been changed by it');
+	assert.ok(pause.indexOf('cl_paused->modified = false') > pause.indexOf('Cmd_ExecuteString("pause")') && pause.includes('wasm_paused_while_away = cl_paused->value != 0'), 'and marks the pause as its own, after the cvar has been changed by it');
 	const resume = body('EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage');
-	assert.ok(resume.startsWith('EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage(void)\n{\n\tif (!wasm_paused_by_page)'), 'nothing that the page did not pause');
+	assert.ok(resume.startsWith('EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage(void)\n{\n\tif (!wasm_paused_while_away)'), 'nothing that was not paused because the player left');
 	for (const condition of ['!Wasm_Playing()', '!cl_paused->value', 'cl_paused->modified', 'cls.key_dest != key_game', 'Cmd_ExecuteString("pause")']) assert.ok(resume.includes(condition), condition);
 	assert.ok(resume.indexOf('cl_paused->modified') < resume.indexOf('Cmd_ExecuteString("pause")') && resume.indexOf('cls.key_dest != key_game') < resume.indexOf('Cmd_ExecuteString("pause")'), 'and takes up the pause only after all of them');
-	assert.ok(resume.includes('wasm_paused_by_page = false;'), 'and forgets it');
+	assert.ok(resume.includes('wasm_paused_while_away = false;'), 'and forgets it');
 	const server = source('../../src/server/header/server.h');
 	const states = /typedef enum\s*\{([^}]*)\}\s*server_state_t;/.exec(server)?.[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((name) => name.trim()).filter(Boolean);
 	assert.equal(Number(/#define WASM_SS_GAME (\d+)/.exec(shell)?.[1]), states.indexOf('ss_game'), 'WASM_SS_GAME is ss_game of the server states, which the client does not include');
+});
+
+test('the pause that the engine makes for a lost focus is taken up by a click as the page\'s is, and a game that was paused already stays whoever\'s it was', () => {
+	const shell = source('../../src/backends/wasm/shell.c');
+	const at = shell.indexOf('void Wasm_PauseForLostFocus(void)\n{');
+	assert.ok(at > 0, 'Wasm_PauseForLostFocus is there');
+	const made = shell.slice(at, shell.indexOf('\n}\n', at));
+	const was = made.indexOf('was_paused = cl_paused->value != 0'), paused = made.indexOf('Cvar_SetValue("paused", 1)');
+	assert.ok(was > 0 && paused > was, 'whether the game was paused is looked at before it is paused');
+	assert.match(made, /if \(!was_paused\)\s*\{\s*cl_paused->modified = false;\s*wasm_paused_while_away = true;\s*\}/, 'and only a pause that it made is marked');
+	const sdl = source('../../src/client/input/sdl2.c');
+	assert.match(sdl, /if \(windowed_pauseonfocuslost->value != 1\)\s*\{\s*#ifdef __EMSCRIPTEN__\s*(\/\*[\s\S]*?\*\/\s*)?Wasm_PauseForLostFocus\(\);\s*#else\s*Cvar_SetValue\("paused", 1\);\s*#endif\s*\}/, 'the browser build pauses through it, the others as they did');
 });
 
 test('no other code reads or clears the modified mark of the paused cvar, so it can tell that the pause has been changed since the page made it', () => {
@@ -110,9 +122,9 @@ test('a restart of the renderer does not pause the game: SDL\'s loss of the focu
 	const events = sdl.slice(sdl.indexOf('case SDL_WINDOWEVENT:'));
 	const guard = /case SDL_WINDOWEVENT:\s*#ifdef __EMSCRIPTEN__\s*[^\n]*\n\s*if \(event\.window\.event == SDL_WINDOWEVENT_FOCUS_LOST && IN_PageHasFocus\(\)\)\s*\{\s*break;\s*\}\s*#endif/.exec(events);
 	assert.ok(guard, 'the guard comes before everything else that is done for a window event');
-	assert.ok(events.indexOf('Cvar_SetValue("paused", 1)') > guard.index + guard[0].length, 'and before the engine pauses for a loss of the focus (which it still does when the page has none)');
-	// the pause of a lost focus is as it was (vid_pauseonfocuslost), and the restarts that the page asks for are the ones that made it
-	assert.match(events, /if \(windowed_pauseonfocuslost->value != 1\)\s*\{\s*Cvar_SetValue\("paused", 1\);/);
+	assert.ok(events.indexOf('Wasm_PauseForLostFocus()') > guard.index + guard[0].length, 'and before the engine pauses for a loss of the focus (which it still does when the page has none)');
+	// whether a lost focus pauses is the player's setting still (vid_pauseonfocuslost), and the restarts that the page asks for are the ones that made it
+	assert.match(events, /if \(windowed_pauseonfocuslost->value != 1\)\s*\{/);
 	const draw = source('../web/draw-size.js');
 	assert.match(draw, /command\('vid_restart'\)/, 'the page restarts the renderer for a new size: fullscreen is one');
 });

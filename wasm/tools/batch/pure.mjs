@@ -22,9 +22,12 @@ export function comparePixels(a, b, width) {
 	return { pixels, most, box: pixels ? [left, top, right, bottom] : null };
 }
 
-/** A picture with nothing in it: black, or so near that a difference could not be seen in it. */
+/** A picture with nothing in it: every pixel black or the colour the screen is cleared to (GL3_SetDefaultState: red 1, green 0, blue 0.5), or so near that a difference could not be seen in it. */
 export function isBlank(picture) {
-	for (let i = 0; i < picture.length; i += 4) if (picture[i] > 8 || picture[i + 1] > 8 || picture[i + 2] > 8) return false;
+	for (let i = 0; i < picture.length; i += 4) {
+		const red = picture[i], green = picture[i + 1], blue = picture[i + 2];
+		if (green > 8 || !((red <= 8 && blue <= 8) || (red >= 247 && blue >= 120 && blue <= 136))) return false;
+	}
 	return true;
 }
 
@@ -35,6 +38,34 @@ export function judge(first, batched, again, width) {
 	if (steady.pixels) return { verdict: 'unstable', difference: { pixels: Math.max(steady.pixels, difference.pixels), most: Math.max(steady.most, difference.most), box: steady.box } };
 	if (difference.pixels) return { verdict: 'regression', difference };
 	return { verdict: isBlank(first) ? 'blank' : 'same', difference };
+}
+
+/**
+ * The triangles of a picture in one order, whatever order they were handed over in, for those that are painted over each other by depth alone: the batches take the opaque faces light setting by light
+ * setting (src/client/refresh/gl3/gl3_surf.c). The blended ones (their line begins with "blended") are painted one over the other as they come, and keep their order.
+ */
+export function anyOrder(triangles) {
+	const blended = (t) => t.startsWith('blended ');
+	return [...triangles.filter((t) => !blended(t)).sort(), ...triangles.filter(blended)];
+}
+
+/**
+ * A uniform block as the program that draws reads it. In the block of the 3D pictures (160 bytes: two matrices, then the values of gl3Uni3D_t) two values are set by a face and stay until another face
+ * sets them, so what they are at other faces depends on the order the faces are drawn in, and only some shaders read them (src/client/refresh/gl3/gl3_shaders.c): for the others they are zeroed.
+ */
+export function uniformsAsRead(program, block) {
+	if (block.length !== 160) return block;
+	const read = block.slice();
+	// (scroll: how far the flowing faces have slid)
+	if (!['flowing', 'translucent flowing', 'water'].includes(program)) read.fill(0, 128, 132);
+	// (lightScaleForTurb: how bright water or lava is)
+	if (program !== 'water') read.fill(0, 148, 152);
+	return read;
+}
+
+/** The textures that the program samples, of those that are bound: the face's own and, for the faces lit by the lightmap, the four of its page. Theirs stay bound when something else is drawn. */
+export function texturesRead(program, textures) {
+	return ['lightmapped', 'flowing'].includes(program) ? textures.join() : String(textures[0]);
 }
 
 /**
@@ -90,4 +121,46 @@ export function coverageOf({ programs, dynamicLights, styledLights, largestBatch
 	if (programsUnderOneTexture) had.push('one texture, two programs');
 	if (lightmapPages > 1) had.push('two lightmap pages');
 	return had;
+}
+
+// (the middle of what was measured, so that one odd turn does not move it; nothing where nothing was)
+const median = (list) => {
+	const sorted = list.filter((v) => v !== null).sort((a, b) => a - b);
+	return sorted.length ? (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2 : null;
+};
+
+/** The turns of one way of drawing a view (session.timed), summed up. */
+export const middleOf = (turns) => Object.fromEntries(['fps', 'page', 'graphics', 'card'].map((key) => {
+	const value = median(turns.map((turn) => turn[key]));
+	return [key, key === 'fps' ? Math.round(value) : value];
+}));
+
+// how much more work a frame may be in batches, and how far down the pictures a second may be: with the processor as it is, and slowed
+const WORK_MORE = 1.15, A_LITTLE = 0.05, FAR_DOWN = 0.75, SLOWED_DOWN = 0.85;
+
+/**
+ * Whether a view is slower drawn in batches than face by face: what says so, or nothing. `single` and `batched` are the middles of its turns: pictures a second, and the milliseconds of one frame's work
+ * in the page's process, in the browser's graphics process and on the card. Pictures a second alone do not decide it: at loads as light as these the card changes its clock as it likes, and one run had
+ * the same setting anywhere from 360 to 690. So a view is slower when a frame is more work for a processor in batches, or when its pictures a second are so far down that no clock explains it. The
+ * card's own time goes with its clock too, and is not judged (the other stages say that it is handed the same triangles). With the processor slowed (`slow`) it is the limit, and the slowing spends the
+ * page's processor time itself: only the pictures a second say anything then.
+ */
+export function slowerInBatches({ slow = 1, single, batched }) {
+	const rate = `${single.fps} -> ${batched.fps} pictures a second`;
+	if (slow > 1) return batched.fps < single.fps * SLOWED_DOWN ? [rate] : [];
+	const found = [['page', 'the page\'s process'], ['graphics', 'the browser\'s graphics process']]
+		.filter(([key]) => batched[key] > single[key] * WORK_MORE + A_LITTLE)
+		.map(([key, where]) => `more work a frame in ${where}: ${single[key].toFixed(2)} -> ${batched[key].toFixed(2)} ms`);
+	return batched.fps < single.fps * FAR_DOWN ? [...found, rate] : found;
+}
+
+/**
+ * The share of the processor that a game drawn by the processor (SwiftShader) is kept to, of `logical` logical processors: a quarter, as every other one from the first (a core each, where a core has
+ * two threads). It draws nonstop and takes all it is given.
+ */
+export function softwareShare(logical) {
+	const processors = Math.max(1, Math.min(16, Math.floor(logical / 4)));
+	let mask = 0;
+	for (let i = 0; i < processors; i++) mask += 4 ** i;
+	return { processors, mask };
 }

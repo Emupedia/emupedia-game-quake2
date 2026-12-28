@@ -15,10 +15,10 @@
 //   demos      the recorded games of the three, stopped again and again
 //   settings   every setting of the renderer, on walls, water, a window and a shot
 //   lifecycle  restarts of the renderer, saved games, level changes, batching switched while moving, the software renderer and back; GL objects counted
-//   backends   the maps again with ANGLE's OpenGL and SwiftShader back ends (--backends=gl leaves out SwiftShader, which draws on the processor, on all of it)
+//   backends   the maps again with ANGLE's OpenGL and SwiftShader back ends (SwiftShader draws on the processor: it is kept to a quarter of it and drawn at 640 by 360; --backends=gl leaves it out)
 //   soak       minutes of play: errors, memory and GL objects that keep growing
-//   speed      pictures a second with the browser's limit off, each way, also with a slowed processor
-//   mutants    the renderer built broken in nine ways (batch/mutants.mjs): each must be reported, and a build that only makes the lightmap pages small must not
+//   speed      each way timed with the browser's limit off: a frame's work and the pictures a second, also with a slowed processor (--maps picks the views of those maps)
+//   mutants    the renderer built broken in eleven ways, and slow in one (batch/mutants.mjs): each must be reported, and a build that only makes the lightmap pages small must not
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,7 +28,7 @@ import { defaultDataFolder } from '../data-folder.mjs';
 import { createServer, SITE } from '../serve.mjs';
 import { loadGame, parseBsp } from './batch/maps.mjs';
 import { buildMutant, MUTANTS } from './batch/mutants.mjs';
-import { coverageOf } from './batch/pure.mjs';
+import { coverageOf, slowerInBatches, softwareShare } from './batch/pure.mjs';
 import { combat, demo, lifecycle, mapViews, SETTING_VIEWS, settings, soak, speed } from './batch/scenarios.mjs';
 import { KNOWN_AT_START, openSession } from './batch/session.mjs';
 
@@ -81,14 +81,17 @@ const recorder = (prefix, book, onRegression) => async (s, label, result) => {
 };
 
 /** runs the scenarios, `count` of them at a time, each in a Chrome of its own that is kept from one scenario to the next */
-async function run(tasks, { count = workers, chromeArgs = [], docs = path.join(root, 'docs'), prefix = '', book = report.views, stop = () => false, onRegression, onProblem = problem, onMissing = onProblem } = {}) {
+async function run(tasks, { count = workers, chromeArgs = [], timing = false, docs = path.join(root, 'docs'), prefix = '', book = report.views, stop = () => false, onRegression, onProblem = problem, onMissing = onProblem } = {}) {
 	const server = createServer({ docs, data });
 	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 	const url = `http://127.0.0.1:${server.address().port}${SITE}`;
 	const queue = [...tasks];
 	const open = async () => {
-		const chrome = await launchChrome({ port: port++, args: ['--disable-extensions', '--disable-component-update', '--disable-background-networking', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--enable-precise-memory-info', '--window-size=1280,800', ...(angle ? [`--use-angle=${angle}`] : []), ...chromeArgs] });
-		return openSession(chrome, { url, sleep });
+		const at = port++;
+		const chrome = await launchChrome({ port: at, args: ['--disable-extensions', '--disable-component-update', '--disable-background-networking', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--enable-precise-memory-info', '--window-size=1280,800', ...(angle ? [`--use-angle=${angle}`] : []), ...chromeArgs] });
+		const software = [angle, ...chromeArgs].some((a) => /(^|=)swiftshader$/.test(a ?? ''));
+		report.software ||= software;
+		return openSession(chrome, { url, sleep, port: at, timing, software });
 	};
 	const note = (task) => (key, value) => {
 		if (key === 'leak') onProblem(`${prefix}${task.name}: ${value}`);
@@ -159,6 +162,8 @@ const SPEED_VIEWS = [
 	{ label: 'base1 start', map: 'base1' }, { label: 'base2 start', map: 'base2' }, { label: 'base3 start', map: 'base3' }, { label: 'waste1 water', map: 'waste1', at: [-728, 613, -230] }, { label: 'lab window', map: 'lab', at: [-3060, 1253, -310] },
 	{ label: 'command start', map: 'command' }, { label: 'city1 start', map: 'city1' }, { label: 'fact2 start', map: 'fact2' }, { label: 'boss2 start', map: 'boss2' }, { label: 'mine2 start', map: 'mine2' }, { label: 'q2dm1 start', map: 'q2dm1' }, { label: 'strike start', map: 'strike' }
 ];
+// what the speed of a Chrome is measured with: no limit of its own on the pictures a second, and nothing of the renderer's calls followed (timing)
+const SPEED_RUN = { count: 1, timing: true, chromeArgs: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] };
 
 /**
  * Each broken build is looked at until something differs: what a flush rule is for turns up in some views and not in others. A build that needs something to happen for its fault to show is one that
@@ -171,8 +176,21 @@ async function mutantStage() {
 		const built = await buildMutant(root, mutant);
 		const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'q2-mutant-docs-'));
 		fs.cpSync(path.join(root, 'docs'), docs, { recursive: true });
-		fs.copyFileSync(built.module, path.join(docs, 'quake2', 'ref_gles3.wasm'));
+		fs.copyFileSync(built.module, path.join(docs, JSON.parse(fs.readFileSync(path.join(docs, 'version.json'), 'utf8')).page, 'quake2', 'ref_gles3.wasm'));
 		let caught = null;
+		if (mutant.speed) {
+			// (a slow build: the speed stage's own measure and judgement, on one view)
+			const from = report.notes.length;
+			await run([speed([SPEED_VIEWS[4]], { rounds: 2 })], { ...SPEED_RUN, docs, prefix: `mutant "${mutant.name}": `, book: [] });
+			const rows = report.notes.splice(from).filter((n) => n.key === 'speed').map((n) => n.value);
+			caught = rows.flatMap((row) => slowerInBatches(row))[0] ?? null;
+			built.remove();
+			fs.rmSync(docs, { recursive: true, force: true });
+			report.mutants.push({ name: mutant.name, caught, views: rows.length, clean: false, right: !!caught });
+			say(`mutant "${mutant.name}": ${caught ? `caught (${caught})` : 'MISSED'}`);
+			if (!caught) problem(`the slow build "${mutant.name}" was not reported`);
+			continue;
+		}
 		const book = [];
 		const tasks = [bsp('base1'), ...SETTING_VIEWS.slice(1, 5).map((view) => settings(view)), bsp('mine1'), bsp('waste1'), bsp('lab'), bsp('fact2'), combat('base1', ['Blaster', 'Rocket Launcher', 'BFG10K']), bsp('command'), bsp('city1'), demo('baseq2', 'demo1.dm2', { samples: 12 })];
 		// (a scenario that is under way goes on to its end; no further one begins)
@@ -203,14 +221,14 @@ if (main.length) await run(main);
 
 if (wanted.includes('backends')) {
 	for (const backend of backends) {
-		await run([...mapTasks({ turns: 1, spots: 0, faces: 1 }), ...SETTING_VIEWS.slice(1, 3).map((view) => settings(view))], { chromeArgs: [`--use-angle=${backend}`], prefix: `${backend}: `, count: backend === 'swiftshader' ? 1 : workers });          // (SwiftShader draws on the processor, on every core: one at a time)
+		await run([...mapTasks({ turns: 1, spots: 0, faces: 1 }), ...SETTING_VIEWS.slice(1, 3).map((view) => settings(view))], { chromeArgs: [`--use-angle=${backend}`], prefix: `${backend}: `, count: backend === 'swiftshader' ? 1 : workers });          // (SwiftShader draws on the processor: one at a time)
 	}
 }
 if (wanted.includes('soak')) await run([soak(['base1', 'base2', 'waste1', 'lab', 'city1', 'boss2'], games.baseq2.demos, quick ? 2 : soakMinutes)], { count: 1, prefix: '' });
 // (one Chrome at a time: a second would take from the speed of the first)
 if (wanted.includes('speed')) {
-	const list = quick ? SPEED_VIEWS.slice(0, 4) : SPEED_VIEWS;
-	await run([speed(list), speed(list.slice(0, 5), { slow: 4 })], { count: 1, chromeArgs: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] });
+	const list = (quick ? SPEED_VIEWS.slice(0, 4) : SPEED_VIEWS).filter((view) => !onlyMaps || onlyMaps.includes(view.map));
+	await run([speed(list), speed(list.slice(0, 5), { slow: 4 })], SPEED_RUN);
 }
 if (wanted.includes('mutants')) await mutantStage();
 
@@ -227,7 +245,8 @@ function writeReport() {
 	const absent = Object.fromEntries([['flowing', 'flowing'], ['translucent flowing', 'translucent flowing'], ['one texture, two programs', 'shared']].filter(([, faces]) => !mapList.some(([, , bsp]) => bsp.faces[faces].length)).map(([feature]) => [feature, true]));
 	const noted = (key) => [...new Set(report.notes.filter((n) => n.key === key).map((n) => n.value))];
 	const speeds = report.notes.filter((n) => n.key === 'speed').map((n) => n.value);
-	for (const row of speeds) if (row.batched < row.single * 0.9) problem(`slower in batches: ${row.view}${row.slow > 1 ? `, processor ${row.slow} times slower` : ''}: ${row.single} -> ${row.batched} pictures a second`);
+	for (const row of speeds) for (const why of slowerInBatches(row)) problem(`slower in batches: ${row.view}${row.slow > 1 ? `, processor ${row.slow} times slower` : ''}: ${why}`);
+	const ms = (row, key) => (row.single[key] === null || row.batched[key] === null ? '-' : `${row.single[key].toFixed(2)} -> ${row.batched[key].toFixed(2)}`);
 	if (count('regression')) report.problems.push(`${count('regression')} views differ`);
 	if (count('unstable')) report.problems.push(`${count('unstable')} views would not hold still, so say nothing`);
 	// a full run has to have looked at everything the batching has to get right
@@ -242,6 +261,7 @@ function writeReport() {
 		'',
 		`**${report.verdict}**, ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC, ${Math.round((Date.now() - began) / 60000)} minutes. Stages: ${wanted.join(', ')}${quick ? ' (quick)' : ''}.`,
 		`Graphics: ${Object.entries(report.gpu).map(([name, gpu]) => `${name.replace(/: $/, '')}: ${gpu}`).join('; ')}`,
+		...(report.software ? [`Drawn by the processor (SwiftShader): at 640 by 360, kept to ${softwareShare(os.cpus().length).processors} of ${os.cpus().length} logical processors.`] : []),
 		'',
 		`Self-test: ${report.self ? (report.self.ok ? `passed (a triangle left out of each batch showed as ${report.self.found[2]} pixels)` : 'FAILED') : 'not run'}`,
 		'',
@@ -263,7 +283,12 @@ function writeReport() {
 		'',
 		...(known.length ? ['## Known, there before batching (not counted)', '', ...[...new Set(known.map((v) => v.known))].map((why) => `- ${why}: ${known.filter((v) => v.known === why).length} views differ`), ''] : []),
 		...(judged.some((v) => !['same', 'blank'].includes(v.verdict)) ? ['## Views that are not the same to the byte', '', ...judged.filter((v) => !['same', 'blank'].includes(v.verdict)).map((v) => `- ${v.verdict}: ${v.label}: ${v.pixels} pixels, by ${v.most} at most, triangles ${v.sameTriangles ? 'the same' : 'NOT the same'}${v.pictures ? `, ${v.pictures}` : ''}`), ''] : []),
-		...(speeds.length ? ['## Speed, the browser limit off (pictures a second)', '', '| View | Processor | Face by face | In batches |', '|---|---|---|---|', ...speeds.map((r) => `| ${r.view} | ${r.slow > 1 ? `${r.slow} times slower` : 'as it is'} | ${r.single} | ${r.batched} |`), ''] : []),
+		...(speeds.length ? [
+			'## Speed, the browser limit off (face by face -> in batches)', '',
+			'A view is slower in batches when a frame is more than 15% more work for the page\'s process or the browser\'s graphics process, or it has 25% fewer pictures a second (15% with the processor slowed, where the work is not judged). Pictures a second go with the card\'s clock, which changes at loads like these; so does the card\'s time, which is shown and not judged.', '',
+			'| View | Processor | Pictures a second | Page, ms a frame | Graphics process, ms a frame | Card, ms a frame |', '|---|---|---|---|---|---|',
+			...speeds.map((r) => `| ${r.view} | ${r.slow > 1 ? `${r.slow} times slower` : 'as it is'} | ${r.single.fps} -> ${r.batched.fps} | ${r.slow > 1 ? '-' : ms(r, 'page')} | ${r.slow > 1 ? '-' : ms(r, 'graphics')} | ${ms(r, 'card')} |`), ''
+		] : []),
 		...(report.mutants.length ? ['## Broken builds the harness must report', '', '| Built | Reported | As it must be | Where first |', '|---|---|---|---|', ...report.mutants.map((m) => `| ${m.name} | ${m.caught ? 'yes' : 'no'} | ${m.right ? 'yes' : '**no**'} | ${(m.caught ?? '').replace(/^mutant "[^"]*": /, '').replace(/\|/g, '/').slice(0, 120)} |`), ''] : []),
 		'## Problems',
 		'',

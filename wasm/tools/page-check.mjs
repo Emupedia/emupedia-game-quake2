@@ -67,6 +67,7 @@ const { launchChrome, sleep: nap } = await import(pathToFileURL(path.join(root, 
 let slept = 0, naps = 0;                                              // (the fixed sleeps are counted, so that the end of the run can say how much of it was waiting for nothing in particular)
 const sleep = (ms) => { slept += ms; naps++; return nap(ms); };
 const { createServer, SITE } = await import(pathToFileURL(path.join(root, 'wasm', 'serve.mjs')).href);
+const pageFolder = JSON.parse(fs.readFileSync(path.join(root, 'docs', 'version.json'), 'utf8')).page;          // the folder the published page runs from
 const { fitBox } = await import(pathToFileURL(path.join(root, 'wasm', 'shell', 'web', 'aspect.js')).href);
 
 const site = live ? null : createServer({ docs: path.join(root, 'docs'), data });
@@ -228,7 +229,7 @@ async function introGroup() {
 	check(film.rect.join() === `0,0,${film.window.join()}` && film.onTop && film.fit === 'contain', 'it covers the whole window, above the landing page, with its whole picture shown', JSON.stringify(film));
 	check(film.seen === '1', 'the note that it was shown is kept as it plays');
 	const behind = await json("(() => ({ engine: typeof createQuake2, entries: document.querySelectorAll('#landing .menu button').length }))()");
-	check(behind.engine === 'undefined' && behind.entries === 6, 'the page loads behind the film: the landing page has its six entries, and the engine is not asked for before a game starts', JSON.stringify(behind));
+	check(behind.engine === 'function' && behind.entries === 6, 'the page loads behind the film: the engine script is there and the landing page has its six entries', JSON.stringify(behind));
 	const tagged = await until(() => chrome.evaluate("document.querySelectorAll('#landing .menu button.tagged').length"), 60000, 200);
 	check(tagged === 6, 'and the dog tags are painted behind it', `${tagged} of 6`);
 
@@ -382,6 +383,22 @@ async function rendererGroup() {
 	await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: false });
 }
 
+// A level that is left gives its memory back. In a browser nothing was ever freed (Hunk_Free, src/backends/unix/shared/hunk.c), and each change of level kept some 20 MB until the tab was closed.
+// Six levels are played twice over: the second time round takes no more than the first did
+async function memoryGroup() {
+	say('levels that are left give their memory back');
+	await reload(pageUrl, 'the engine to weigh', 180000);
+	await engineUp();
+	// (the engine's memory, as large as it has grown: seen in what it hands the card, since the module does not show it. An engine that hands the card nothing fails the step, and does not hold it up)
+	const megabytes = async () => Math.round((await chrome.evaluate(`new Promise((resolve) => { const gl = document.getElementById('canvas').getContext('webgl2'), real = gl.bufferData; setTimeout(() => resolve(-1048576), 30000); gl.bufferData = function (target, source, ...rest) { if (rest.length > 1) { gl.bufferData = real; resolve(source.buffer.byteLength); } return real.call(this, target, source, ...rest); }; })`)) / 1048576);
+	const rounds = [];
+	for (let round = 0; round < 2; round++) {
+		for (const map of ['base1', 'base2', 'waste1', 'lab', 'city1', 'boss2']) await levelUp(`window.__quake2.engine.command('map ${map}')`);
+		rounds.push(await megabytes());
+	}
+	check(rounds[0] > 0 && rounds[1] > 0 && rounds[1] <= rounds[0], 'six levels played a second time take no more memory than the first time', rounds.some((r) => r < 0) ? 'the engine handed the card nothing for 30 s: it does not draw' : `${rounds[0]} MB after the first round, ${rounds[1]} MB after the second`);
+}
+
 // A recording that is played while it is the one already playing starts again: the engine took its LOADING sign down only when a level came with another server count than the one the sign went up over,
 // and a recording carries one count in its file for good (src/client/cl_parse.c). A page that was just loaded is playing demo1 behind the menu, so `demomap demo1.dm2` was such a case
 async function recordingGroup() {
@@ -403,6 +420,152 @@ async function recordingGroup() {
 	}
 }
 
+// Hides the page as a player does (the window is minimised: the frames stop) and shows it again; says whether it was hidden, and what the game's pause was while it was and after
+const pausedNow = () => cvarNow('paused');
+const windowState = async (state) => chrome.send('Browser.setWindowBounds', { windowId: (await chrome.send('Browser.getWindowForTarget')).windowId, bounds: { windowState: state } });
+const hideAndShow = async () => {
+	await windowState('minimized');
+	const hidden = await until(() => chrome.evaluate("document.visibilityState === 'hidden'"), 5000);
+	await sleep(300);                                                        // (the page types its line when it is hidden: the engine runs it at once)
+	const whileHidden = await pausedNow();
+	await windowState('normal');
+	await until(() => chrome.evaluate("document.visibilityState === 'visible'"), 5000);
+	await relaid();
+	return { hidden, whileHidden, afterwards: await pausedNow() };
+};
+
+// A game that was paused because the player left is taken up again by a click, however the browser said that they left. Going to another tab it says that the window has lost the focus and, some
+// milliseconds later, that the page is hidden: when a frame of the engine falls between the two (seen with real tabs) the engine pauses first (vid_pauseonfocuslost) and the page finds nothing
+// left to pause; another window that takes the focus hides nothing at all. The loss is played here: the page says that it has no focus, and the browser tells the window
+async function leavingGroup() {
+	say('a game that was paused because the player left is taken up by a click');
+	await reload(pageUrl, 'the engine to be left', 180000);
+	await engineUp();
+	await levelUp("window.__quake2.engine.command('map base1')");
+	const pauseKey = () => chrome.evaluate("window.__quake2.engine.command('pause')");
+	const goOn = async () => { if (await pausedNow() === 1) await pauseKey(); await running(10); };
+	const loseFocus = async () => {
+		await chrome.evaluate("Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true }); window.dispatchEvent(new Event('blur'))");
+		await until(async () => (await pausedNow()) === 1, 3000);
+		await running(5);
+	};
+	const takeFocus = () => chrome.evaluate("delete document.hasFocus; window.dispatchEvent(new Event('focus'))");
+	// (near a corner of the picture, where no entry of a menu is: the menus of the game follow the mouse)
+	const clickGame = async () => {
+		const [x, y] = await json("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return [r.x + r.width * 0.05, r.y + r.height * 0.05]; })()");
+		for (const [type, more] of [['mouseMoved', {}], ['mousePressed', { button: 'left', buttons: 1, clickCount: 1 }], ['mouseReleased', { button: 'left', buttons: 0, clickCount: 1 }]]) await chrome.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...more });
+	};
+	const goesOn = async () => (await until(async () => (await pausedNow()) === 0, 3000)) === true;
+	const staysPaused = async () => { await sleep(500); return await pausedNow() === 1; };
+
+	await goOn();
+	await loseFocus();
+	const hidden = await hideAndShow();
+	await takeFocus();
+	await clickGame();
+	check(hidden.hidden && await goesOn(), 'the focus is lost and then the page is hidden (another tab): a click takes the game up', `hidden ${hidden.hidden}, paused ${await pausedNow()}`);
+
+	await goOn();
+	await loseFocus();
+	const lost = await pausedNow();
+	await takeFocus();
+	await clickGame();
+	check(lost === 1 && await goesOn(), 'the focus is lost and nothing is hidden (another window): a click takes the game up', `paused as it was lost ${lost}, now ${await pausedNow()}`);
+
+	await goOn();
+	await pauseKey();
+	await loseFocus();
+	await takeFocus();
+	await clickGame();
+	check(await staysPaused(), 'a pause that the player made before leaving is not taken up by a click', `paused ${await pausedNow()}`);
+
+	await goOn();
+	await loseFocus();
+	await takeFocus();
+	await pauseKey();
+	await pauseKey();
+	await clickGame();
+	check(await staysPaused(), 'nor one that the player made after ending the pause of the loss', `paused ${await pausedNow()}`);
+
+	await goOn();
+	await loseFocus();
+	await takeFocus();
+	await chrome.evaluate("window.__quake2.engine.command('menu_main')");
+	const menuOpen = async () => /menu=1/.test(await chrome.evaluate("window.__quake2.module.ccall('Wasm_MenuState', 'string', [], [])"));
+	const opened = await until(menuOpen, 5000, 100);
+	await clickGame();
+	const kept = await staysPaused() && await menuOpen();
+	check(opened === true && kept, 'with a menu open a click takes nothing up', `opened ${opened}, open and paused after the click ${kept}`);
+	// (Escape is given to the game itself, as an event of the page: a browser that has the pointer takes a real one for its own and lets the pointer go. The click chose the entry that the menu had
+	// highlighted, so there may be a second menu over the first: Escape until the game is back)
+	let presses = 0;
+	while (presses < 4 && await menuOpen()) {
+		await chrome.evaluate("for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }))");
+		presses++;
+		await running(10);
+	}
+	const on = await goesOn(), closed = !await menuOpen();
+	check(on && closed, 'and the menu, closed, goes on with the game', `paused ${await pausedNow()}, menu closed ${closed} after ${presses} Escape, ${(await chrome.evaluate("window.__quake2.module.ccall('Wasm_MenuState', 'string', [], [])")).slice(0, 60)}`);
+}
+
+// How two pictures of the canvas (base64 PNG) differ: how many pixels and where, or nothing
+const differing = (a, b) => chrome.evaluate(`(async () => {
+	const pixels = async (png) => { const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode(); const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+	const one = await pixels('${a}'), two = await pixels('${b}'), width = (await createImageBitmap(await (await fetch('data:image/png;base64,${a}')).blob())).width;
+	let n = 0, left = 1e9, top = 1e9, right = 0, bottom = 0;
+	for (let i = 0; i < one.length; i += 4) if (one[i] !== two[i] || one[i + 1] !== two[i + 1] || one[i + 2] !== two[i + 2]) { const x = (i / 4) % width, y = Math.floor(i / 4 / width); n++; left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y); }
+	return n ? n + ' pixels differ, between ' + left + ',' + top + ' and ' + right + ',' + bottom : '';
+})()`);
+
+// gl3_usebigvbo is an option of the renderer (made for a desktop driver of AMD's): what is drawn is written into one big buffer. The desktop writes it through a mapping that WebGL has not got (that
+// took the sky, the laser beams and the sprites out of the picture, and with batching off the whole world), so in the browser it is written with glBufferSubData (GL3_BufferAndDraw3D in
+// src/client/refresh/gl3/gl3_main.c). Typed in the console it is taken, and the picture stays as it is
+async function bigBufferGroup() {
+	say('gl3_usebigvbo typed in the console draws the same picture through one big buffer');
+	await reload(pageUrl, 'the engine to be given the big buffer', 180000);
+	await engineUp();
+	const run = (line) => chrome.evaluate(`window.__quake2.engine.command(${JSON.stringify(line)})`);
+	// (and no weapon in the hand: a restart of the renderer moves it, whatever the setting is, and it is not drawn the way the setting concerns)
+	for (const line of ['con_notifytime 0', 'scr_centertime 0', 'cl_gun 0']) await run(line);
+	// (under the sky of strike, looking up: the sky is drawn the way the setting concerns, batches or not; and the walls are, face by face)
+	await levelUp("window.__quake2.engine.command('map strike')");
+	for (const line of ['god', 'notarget', 'noclip', 'teleport -2464 527 700']) await run(line);
+	await running(10);
+	await run('+lookup'); await sleep(500); await run('-lookup');
+	await sleep(3000);
+	await run('pause');
+	const restart = async (value) => { await run(`gl3_usebigvbo ${value}`); await run('vid_restart'); await running(30); await sleep(1000); };
+	// vertices written into a part of a buffer in five pictures: the big buffer's way of writing, and nothing else of the renderer's writes them so
+	const partWrites = () => chrome.evaluate(`new Promise((resolve) => {
+		const gl = document.getElementById('canvas').getContext('webgl2'), write = gl.bufferSubData; let n = 0;
+		gl.bufferSubData = function (target, ...rest) { if (target === gl.ARRAY_BUFFER) n++; return write.call(this, target, ...rest); };
+		const frames = () => window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []);
+		requestAnimationFrame(() => { n = 0; const from = frames(); const tick = () => { if (frames() < from + 5) return requestAnimationFrame(tick); gl.bufferSubData = write; resolve(n); }; requestAnimationFrame(tick); });
+	})`);
+	const pictures = async () => {
+		const taken = [];
+		for (const batch of [1, 0]) { await run(`gl3_batch ${batch}`); await running(5); taken.push({ picture: await canvasPicture(), writes: await partWrites() }); }
+		await run('gl3_batch 1');
+		return taken;
+	};
+	// (the pictures without the setting are taken after a restart of the renderer too, as the ones with it are)
+	await restart(-1);
+	const [batched, single] = await pictures();
+	const logged = chrome.logs.length;
+	await restart(1);
+	const [batchedOn, singleOn] = await pictures();
+	for (const [what, before, after] of [['in batches', batched, batchedOn], ['face by face', single, singleOn]]) {
+		const different = before.picture === after.picture ? '' : await differing(before.picture, after.picture);
+		check(await cvarNow('gl3_usebigvbo') === 1 && different === '', `with gl3_usebigvbo 1 the picture ${what} is the same as without it, to the pixel`, different || 'no pixel differs');
+	}
+	check(batched.writes === 0 && single.writes === 0 && batchedOn.writes > 0 && singleOn.writes > batchedOn.writes, 'and it is the big buffer that is drawn from: the sky in batches, the walls too face by face',
+		`writes into it in 5 pictures, in batches and face by face: ${batched.writes} and ${single.writes} without the setting, ${batchedOn.writes} and ${singleOn.writes} with it`);
+	const refused = chrome.logs.slice(logged).filter((l) => /glMapBufferRange|glUnmapBuffer|WebGL: |GL_INVALID/.test(l));
+	check(!refused.length, 'and the browser complains of nothing', `${refused.length} warnings, ${refused[0]?.slice(0, 90) ?? ''}`);
+	await restart(-1);
+	for (const line of ['pause', 'cl_gun 2']) await run(line);
+}
+
 // The faces of the world that share a texture, a lightmap and their light are drawn with one call (gl3_batch, src/client/refresh/gl3/gl3_surf.c), not a call for each: some 450 calls a picture at the start
 // of base1 are less than half as many, and the picture is the same, to the pixel, as with a call for each face (gl3_batch 0). Looked at with the game paused, so that nothing in it moves: the start of
 // base1; a blaster bolt in flight there (its light goes with each vertex of the faces it reaches); water from above (waste1, drawn by the water shader); a window (lab, drawn after the rest, blended)
@@ -419,20 +582,16 @@ async function batchesGroup() {
 		requestAnimationFrame(() => { calls = 0; const from = frames(); const tick = () => { if (frames() < from + 10) return requestAnimationFrame(tick); gl.drawArrays = arrays; gl.drawElements = elements; resolve(Math.round(calls / (frames() - from))); }; requestAnimationFrame(tick); });
 	})`);
 	const picture = canvasPicture;
-	const differing = (a, b) => chrome.evaluate(`(async () => {
-		const pixels = async (png) => { const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode(); const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d'); g.drawImage(image, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
-		const one = await pixels('${a}'), two = await pixels('${b}'), width = (await createImageBitmap(await (await fetch('data:image/png;base64,${a}')).blob())).width;
-		let n = 0, left = 1e9, top = 1e9, right = 0, bottom = 0;
-		for (let i = 0; i < one.length; i += 4) if (one[i] !== two[i] || one[i + 1] !== two[i + 1] || one[i + 2] !== two[i + 2]) { const x = (i / 4) % width, y = Math.floor(i / 4 / width); n++; left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y); }
-		return n ? n + ' pixels differ, between ' + left + ',' + top + ' and ' + right + ',' + bottom : '';
-	})()`);
 	const views = [
 		{ name: 'start', map: 'base1' },
 		{ name: 'blaster', map: 'base1', shoot: true },
 		{ name: 'water', map: 'waste1', at: [-728, 613, -230] },
-		{ name: 'window', map: 'lab', at: [-3060, 1253, -310] }
+		{ name: 'window', map: 'lab', at: [-3060, 1253, -310] },
+		// (faces of several light settings share textures here, scattered among each other in the order of the BSP tree, and each change of the setting cuts a batch: drawn setting by setting the
+		// picture takes some 80 calls, in the tree's order some 160)
+		{ name: 'lights', map: 'command', most: 110 }
 	];
-	for (const { name, map, at, shoot } of views) {
+	for (const { name, map, at, shoot, most } of views) {
 		await levelUp(`window.__quake2.engine.command('map ${map}')`);
 		for (const line of ['god', 'notarget']) await run(line);
 		if (at) { await run('noclip'); await running(5); await run(`teleport ${at.join(' ')}`); await running(20); }        // (noclip: the player stays where it is put, looking the way the map began)
@@ -452,6 +611,7 @@ async function batchesGroup() {
 		const different = batched === single ? '' : await differing(batched, single);
 		check(paused === 1 && different === '', `${name} (${map}): the picture drawn in batches is the same as face by face, to the pixel`, `paused ${paused}, ${different || 'no pixel differs'}`);
 		check(batchedCalls <= singleCalls / 2, `${name} (${map}): less than half as many draw calls`, `${singleCalls} a picture face by face, ${batchedCalls} in batches`);
+		if (most) check(batchedCalls <= most, `${name} (${map}): faces that share a light setting are drawn together`, `${batchedCalls} draw calls a picture in batches, ${most} at most`);
 	}
 
 	// The game's Video screen has a row for it, "draw batching", under "color light" (the eighth): on for a player who never touched it, taken by "apply" as the other rows are, and kept in config.cfg
@@ -504,8 +664,20 @@ try {
 		await rendererGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'memory') {
+		await memoryGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'recording') {
 		await recordingGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'leaving') {
+		await leavingGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'bigbuffer') {
+		await bigBufferGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'batches') {
@@ -1105,7 +1277,7 @@ try {
 	await look('7b-video');
 
 	// the icon of the game: the outline of its logo (the shell's table of icons has it, and shell-config.js names it), on the Game row and on the About Quake II row
-	const logo = /^  quake: '<path[^>]* d="([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'docs', 'shell', 'bar.js'), 'utf8'))?.[1];
+	const logo = /^  quake: '<path[^>]* d="([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'docs', pageFolder, 'shell', 'bar.js'), 'utf8'))?.[1];
 	const iconOf = (label) => chrome.evaluate(`(() => { const row = [...document.querySelectorAll('#bar-panel .prow')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})); return row?.querySelector('.ico svg path')?.getAttribute('d') ?? null; })()`);
 	await toRoot();
 	check(!!logo && await iconOf('Game') === logo, 'the Game row has the outline of the game\'s logo', logo ? '' : 'the shell has no such icon');
@@ -1182,19 +1354,6 @@ try {
 	// A page that is hidden pauses a game that is being played alone (web/auto-pause.js): the window is minimised, which hides the page for real (the frames stop), and shown again. The game is left paused
 	// for the player; a pause that is on already (the player's, or a menu's) is not turned off by the pause command, which toggles; and with no game behind the menus nothing is paused
 	say('the page is hidden: a game being played alone is paused');
-	const { windowId } = await chrome.send('Browser.getWindowForTarget');
-	const windowState = (state) => chrome.send('Browser.setWindowBounds', { windowId, bounds: { windowState: state } });
-	const pausedNow = () => chrome.evaluate("window.__quake2.engine.cvar('paused')");
-	const hideAndShow = async () => {
-		await windowState('minimized');
-		const hidden = await until(() => chrome.evaluate("document.visibilityState === 'hidden'"), 5000);
-		await sleep(300);                                                        // (the page types its line when it is hidden: the engine runs it at once)
-		const whileHidden = await pausedNow();
-		await windowState('normal');
-		await until(() => chrome.evaluate("document.visibilityState === 'visible'"), 5000);
-		await relaid();
-		return { hidden, whileHidden, afterwards: await pausedNow() };
-	};
 	// (the game bar's panel that was used before takes the focus from the game, and the engine pauses a game whose window has lost it, vid_pauseonfocuslost: the game is taken up again first)
 	if (await pausedNow() === 1) await chrome.evaluate("window.__quake2.engine.command('pause')");
 	const mayPause = [await pausedNow(), await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])"), await chrome.evaluate("window.__quake2.engine.cvar('maxclients')"), await chrome.evaluate("window.__quake2.module.ccall('Wasm_MenuState', 'string', [], [])")];
@@ -1227,9 +1386,15 @@ try {
 	await chrome.evaluate("Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true }); window.dispatchEvent(new Event('blur'))");
 	check(await until(async () => (await pausedNow()) === 1, 3000, 50) === true, 'a page that has lost the focus pauses the game, as it did', `paused ${await pausedNow()}`);
 	await chrome.evaluate("delete document.hasFocus; window.dispatchEvent(new Event('focus'))");
-	await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: false });
 	await playerPauseNow();
 	check(await pausedNow() === 0, 'and the pause key goes on with it');
+	// (a window of this Chrome that is not in front of the others loses its focus for real as the emulation ends, and the engine pauses at its next frame: it is given that frame and the game is taken up
+	// again, or the pause that the hiding below looks at would be the engine's own, and not the page's)
+	await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+	await running(10);
+	if (await pausedNow() === 1) await playerPauseNow();
+	await running(10);
+	check(await pausedNow() === 0, 'the game goes on as the page is about to be hidden', `paused ${await pausedNow()}`);
 	const hide1 = await hideAndShow();
 	check(hide1.hidden && hide1.whileHidden === 1, 'hiding the page pauses the game', JSON.stringify(hide1));
 	check(hide1.afterwards === 1 && await chrome.evaluate("window.__quake2.module.ccall('Wasm_PlayingAlone', 'number', [], [])") === 0, 'and it stays paused when the page is shown again, for the player to go on (and the engine says there is nothing for the page to pause)', JSON.stringify(hide1));
@@ -1362,15 +1527,20 @@ try {
 	check(await cvarNow('q2cfg_probe') === 7 && !(yq2Probe > 0), 'a q2.cfg of the engine\'s home folder is read as it starts, and a yq2.cfg is not', `q2cfg_probe ${await cvarNow('q2cfg_probe')}, yq2cfg_probe ${yq2Probe}`);
 	await chrome.evaluate("(async () => { const FS = window.__quake2.module.FS; for (const name of ['q2.cfg', 'yq2.cfg']) { try { FS.unlink('/qwasm2/baseq2/' + name); } catch {} } await new Promise((resolve) => FS.syncfs(false, resolve)); })()");
 
-	// every file of the engine is asked for under the version of the build (web/engine-files.js), so that a deploy cannot give a visitor the script of one build and the engine of another
+	// the page runs from one folder, named for what is in it (wasm/pack-web.mjs): its scripts, style sheets, pictures and engine files are all in it, so that a page that is open while a deploy lands
+	// asks for its own files still. Beside the folder are only the page, its icons and version.json
 	await reload(pageUrl, 'the engine, to see what it asked for', 180000);
 	await engineUp();
-	const engineAsked = await json("performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\\/quake2\\/(quake2|ref_|game_)[^/]*$/.test(n))");
-	const versions = new Set(engineAsked.map((n) => /\?v=([0-9a-f]{12})$/.exec(n)?.[1]));
-	check(engineAsked.length >= 6 && versions.size === 1 && !versions.has(undefined), 'every file of the engine is asked for under one version of the build', `${engineAsked.length} files, versions ${[...versions].join(', ')}`);
+	const sitePath = new URL(pageUrl).pathname;
+	const asked = await json(`performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.startsWith(${JSON.stringify(sitePath)})).map((p) => p.slice(${sitePath.length}))`);
+	const inside = asked.filter((p) => p.startsWith(`${pageFolder}/`)), outside = asked.filter((p) => !p.startsWith(`${pageFolder}/`) && !/^(favicon\.ico|quake2-icon\.png|version\.json)?$/.test(p));
+	check(inside.length >= 30 && inside.filter((p) => p.startsWith(`${pageFolder}/quake2/`)).length >= 6 && !outside.length, 'every file of the page and of the engine comes from the page\'s folder', `${inside.length} files of ${pageFolder}${outside.length ? `; beside it: ${outside.slice(0, 4).join(' ')}` : ''}`);
 
 	await rendererGroup();
 	await recordingGroup();
+	await leavingGroup();
+	await bigBufferGroup();
+	await memoryGroup();
 	await batchesGroup();
 
 	// The mission packs (packsGroup, above): in a run of their own that goes on at the same time as this one, or here, in a run with --serial

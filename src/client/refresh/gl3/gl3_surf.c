@@ -47,8 +47,10 @@ extern int numgl3textures;
  * state (texture, lightmap, shader, light styles, uniform blocks) are drawn with
  * one call: their polygons are put one after the other here, as triangles, and
  * whatever is about to change that state draws what is waiting first
- * (GL3_FlushBatch). The order of the faces is the order they would be drawn in
- * one by one, so the picture is the same. gl3_batch 0 draws each face by itself.
+ * (GL3_FlushBatch). The opaque faces of the world are taken texture by texture,
+ * and light setting by light setting within one (SortByLight), which cuts fewer
+ * batches; the picture is the same. gl3_batch 0 draws each face by itself, in
+ * the order of the BSP tree.
  */
 enum {
 	BATCH_MAX_VERTS = 4096,
@@ -494,6 +496,57 @@ GL3_DrawAlphaSurfaces(void)
 	gl3_alpha_surfaces = NULL;
 }
 
+// what parts two faces of one texture from each other in a batch: the page of the
+// lightmap, the light styles, and the program (a flowing face has one of its own)
+static qboolean
+LitAlike(const msurface_t *a, const msurface_t *b)
+{
+	return a->lightmaptexturenum == b->lightmaptexturenum
+		&& memcmp(a->styles, b->styles, sizeof(a->styles)) == 0
+		&& (a->texinfo->flags & SURF_FLOWING) == (b->texinfo->flags & SURF_FLOWING);
+}
+
+/*
+ * The faces of a texture's chain, light setting by light setting: the first face
+ * and all that are lit alike, then the first of those that are left and all that
+ * are lit like it, and so on. In the order of the BSP tree the faces of the few
+ * settings are scattered among each other, and every change cuts a batch. These
+ * faces are opaque, so the order they are painted in does not show.
+ */
+static msurface_t *
+SortByLight(msurface_t *chain)
+{
+	msurface_t *sorted = NULL, **end = &sorted;
+
+	while (chain)
+	{
+		msurface_t *head = chain, *rest = NULL, **restEnd = &rest, *s, *next;
+
+		for (s = chain; s; s = next)
+		{
+			next = s->texturechain;
+
+			if (LitAlike(head, s))
+			{
+				*end = s;
+				end = &s->texturechain;
+			}
+			else
+			{
+				*restEnd = s;
+				restEnd = &s->texturechain;
+			}
+		}
+
+		*restEnd = NULL;
+		chain = rest;
+	}
+
+	*end = NULL;
+
+	return sorted;
+}
+
 static void
 DrawTextureChains(entity_t *currententity)
 {
@@ -518,6 +571,12 @@ DrawTextureChains(entity_t *currententity)
 		}
 
 		c_visible_textures++;
+
+		// (not without batches: face by face there is nothing to cut)
+		if (gl3_batch->value)
+		{
+			s = SortByLight(s);
+		}
 
 		for ( ; s; s = s->texturechain)
 		{

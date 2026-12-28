@@ -42,5 +42,6 @@ test('no file of wasm/ or docs/ describes the game files\' folder, and the addre
 test('and the address is in web/data.js, once, where docs/data.js has the same line', () => {
 	const line = (file) => fs.readFileSync(file, 'utf8').split('\n').filter((l) => /^export const DATA_ROOT = /.test(l));
 	assert.equal(line(path.join(wasm, 'web', 'data.js')).length, 1);
-	assert.deepEqual(line(path.join(root, 'docs', 'data.js')), line(path.join(wasm, 'web', 'data.js')));
+	const { page } = JSON.parse(fs.readFileSync(path.join(root, 'docs', 'version.json'), 'utf8'));
+	assert.deepEqual(line(path.join(root, 'docs', page, 'data.js')), line(path.join(wasm, 'web', 'data.js')));
 });

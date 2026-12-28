@@ -1,6 +1,7 @@
 // What the batching harness looks at. A scenario is run with a session (session.mjs) and hands every view it compares to `record`, which keeps the books (../batch-check.mjs).
 
 import { viewpoints } from './maps.mjs';
+import { middleOf } from './pure.mjs';
 
 /** Every place to look from in one map. */
 export const mapViews = (game, map, bsp, options) => ({
@@ -91,9 +92,8 @@ export const SETTINGS = [
 	{ name: 'anisotropic filtering 16', set: { r_anisotropic: 16 }, restart: true },
 	{ name: 'multisampling 4', set: { r_msaa_samples: 4 }, restart: true },
 	{ name: 'a 640 by 360 picture', set: { r_customwidth: 640, r_customheight: 360 }, restart: true },
-	// (the face-by-face path of this one needs glMapBufferRange, which WebGL has not got: the engine of commit 218c4cc, before batching, draws it wrong as well. Where the two ways disagree with it on,
-	// the default settings agree with the batches in every pixel. It is "auto", which is off, in a browser; only the console turns it on)
-	{ name: 'the one big vertex buffer (gl3_usebigvbo)', set: { gl3_usebigvbo: 1 }, restart: true, known: 'face by face is drawn wrong in WebGL with this setting, with or without batching' }
+	// (made for a desktop driver: drawn face by face with it, the walls come out of that one buffer, so this compares that way of drawing with the batches)
+	{ name: 'the one big vertex buffer (gl3_usebigvbo)', set: { gl3_usebigvbo: 1 }, restart: true }
 ];
 
 /** The views that the settings are tried on: walls and lights, a shot in flight, water from above and from inside, a window. */
@@ -204,6 +204,9 @@ export const lifecycle = (rounds = 4) => ({
 	}
 });
 
+/** What the soak writes down of the page each round: the script's memory, the engine's (as the probe saw it in what the engine hands the card: the module does not show it) and the GL objects. */
+export const SOAK_SAMPLE = '({ heap: performance.memory.usedJSHeapSize, wasm: window.__probe.memory, ...window.__probe.objects() })';
+
 /** Minutes of demos, levels and shooting with batching on, watching for errors and for memory and GL objects that keep growing. */
 export const soak = (maps, demos, minutes) => ({
 	name: 'soak',
@@ -228,7 +231,7 @@ export const soak = (maps, demos, minutes) => ({
 			}
 			await record(s, `soak round ${round + 1}`, await s.compare());
 			await s.unpause();
-			samples.push(await s.chrome.evaluate('({ heap: performance.memory.usedJSHeapSize, wasm: window.__quake2.module.HEAPU8.length, ...window.__probe.objects() })'));
+			samples.push(await s.chrome.evaluate(SOAK_SAMPLE));
 			if (await s.stopped()) throw new Error('the page says the engine stopped');
 		}
 		note('soak samples', samples);
@@ -239,8 +242,11 @@ export const soak = (maps, demos, minutes) => ({
 	}
 });
 
-/** Pictures a second with the browser's limit off, each way, on views of different weights; `slow` slows the processor that many times. */
-export const speed = (views, { rounds = 2, seconds = 1.5, slow = 1 } = {}) => ({
+/**
+ * How fast each way draws, with the browser's limit off, on views of different weights; `slow` slows the processor that many times. The two ways are timed in turn, the order swapped from pair to pair (a
+ * card that changes its clock does it to both), and each way is the middle of its turns. It needs a session opened with `timing`.
+ */
+export const speed = (views, { rounds = 4, seconds = 1, slow = 1 } = {}) => ({
 	name: `speed${slow > 1 ? ` with the processor ${slow} times slower` : ''}`,
 	async run(s, record, note) {
 		await s.start('baseq2');
@@ -250,20 +256,18 @@ export const speed = (views, { rounds = 2, seconds = 1.5, slow = 1 } = {}) => ({
 			await s.level(view.map);
 			await s.cheats();
 			await s.go({ at: view.at ?? null, yaw: null });
+			await s.sleep(2000);                                    // (the level has settled, and the card has a clock for it)
 			await s.chrome.send('Emulation.setCPUThrottlingRate', { rate: slow });
-			const rates = [[], []];
-			for (let i = 0; i < rounds * 2; i++) {
-				const batch = i % 2;
-				await s.run(`gl3_batch ${batch}`);
-				await s.sleep(250);
-				const count = () => s.chrome.evaluate("[window.__quake2.module.ccall('Wasm_FrameCount', 'number', [], []), performance.now()]");
-				const [f0, t0] = await count();
-				await s.sleep(seconds * 1000);
-				const [f1, t1] = await count();
-				rates[batch].push(((f1 - f0) * 1000) / (t1 - t0));
+			const turns = [[], []];
+			for (let round = 0; round < rounds; round++) {
+				for (const batch of round % 2 ? [1, 0] : [0, 1]) {
+					await s.run(`gl3_batch ${batch}`);
+					await s.sleep(250);
+					turns[batch].push(await s.timed(seconds));
+				}
 			}
 			await s.chrome.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-			const [single, batched] = rates.map((list) => Math.round(list.reduce((a, b) => a + b, 0) / list.length));
+			const [single, batched] = turns.map(middleOf);
 			note('speed', { view: view.label, slow, single, batched });
 		}
 		await s.run('gl3_batch 1');

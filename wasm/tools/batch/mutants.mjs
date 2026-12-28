@@ -17,6 +17,7 @@ const SMALL_PAGES = change('header/local.h', 'BLOCK_HEIGHT = 512,', 'BLOCK_HEIGH
 
 export const MUTANTS = [
 	{ name: 'no draw when a light style changes', changes: [change('gl3_surf.c', '\t\tGL3_FlushBatch();\n\t\tglUniform4fv(', '\t\tglUniform4fv(')] },
+	{ name: 'the faces of every light setting but the first are lost', changes: [change('gl3_surf.c', '\t\tchain = rest;\n', '\t\tchain = NULL;\n')] },
 	{ name: 'no draw when a uniform block changes', changes: [change('gl3_shaders.c', '{\n\tGL3_FlushBatch();\n\n\tif(gl3state.currentUBO != ubo)', '{\n\tif(gl3state.currentUBO != ubo)')] },
 	{ name: 'small lightmap pages, nothing broken', needs: 'two lightmap pages', clean: true, changes: [SMALL_PAGES] },
 	{ name: 'no draw when the lightmap changes', needs: 'two lightmap pages', changes: [SMALL_PAGES, change('gl3_image.c', '\tGL3_FlushBatch();\n\tgl3state.currentlightmap = lightmapnum;', '\tgl3state.currentlightmap = lightmapnum;')] },
@@ -25,6 +26,10 @@ export const MUTANTS = [
 	{ name: 'a wrong triangle in every polygon', changes: [change('gl3_surf.c', 'batchIndices[batchNumIndices++] = batchNumVerts + i - 1;', 'batchIndices[batchNumIndices++] = batchNumVerts + i - 2;')] },
 	{ name: 'the last triangle of every batch is not drawn', changes: [change('gl3_surf.c', 'glDrawElements(GL_TRIANGLES, batchNumIndices,', 'glDrawElements(GL_TRIANGLES, batchNumIndices - 3,')] },
 	{ name: 'the light flags do not go with the copy', changes: [change('gl3_surf.c', 'memcpy(batchVerts + batchNumVerts, verts, numVerts * sizeof(gl3_3D_vtx_t));', 'memcpy(batchVerts + batchNumVerts, verts, numVerts * sizeof(gl3_3D_vtx_t));\n\tfor (i = 0; i < numVerts; i++) batchVerts[batchNumVerts + i].lightFlags = 0;')] },
+	// (the card is handed the right triangles and paints none of them: only the pictures can show it)
+	{ name: 'the batches paint nothing', changes: [change('gl3_surf.c', '\tglDrawElements(GL_TRIANGLES, batchNumIndices,', '\tglDisableVertexAttribArray(GL3_ATTRIB_POSITION);\n\tglDrawElements(GL_TRIANGLES, batchNumIndices,')] },
+	// (the fault that no picture shows, and that the speed stage is there for: the batches cost more than the faces did; `speed`: it is that stage that must report it)
+	{ name: 'every batch handed over and drawn 32 times', speed: true, changes: [change('gl3_surf.c', '\tglBufferData(GL_ARRAY_BUFFER, batchNumVerts * sizeof(gl3_3D_vtx_t), batchVerts, GL_STREAM_DRAW);\n\tglBufferData(GL_ELEMENT_ARRAY_BUFFER, batchNumIndices * sizeof(GLushort), batchIndices, GL_STREAM_DRAW);\n\tglDrawElements(GL_TRIANGLES, batchNumIndices, GL_UNSIGNED_SHORT, NULL);', 'for (int again = 0; again < 32; again++)\n\t{\n\tglBufferData(GL_ARRAY_BUFFER, batchNumVerts * sizeof(gl3_3D_vtx_t), batchVerts, GL_STREAM_DRAW);\n\tglBufferData(GL_ELEMENT_ARRAY_BUFFER, batchNumIndices * sizeof(GLushort), batchIndices, GL_STREAM_DRAW);\n\tglDrawElements(GL_TRIANGLES, batchNumIndices, GL_UNSIGNED_SHORT, NULL);\n\t}')] },
 	{ name: 'a face that does not fit the full buffer is dropped', changes: [change('gl3_surf.c', 'if (batchNumVerts + numVerts > BATCH_MAX_VERTS)\n\t{\n\t\tGL3_FlushBatch();\n\t}', 'if (batchNumVerts + numVerts > BATCH_MAX_VERTS)\n\t{\n\t\treturn;\n\t}')] }
 ];
 

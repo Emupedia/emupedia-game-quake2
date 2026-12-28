@@ -1,15 +1,15 @@
 // What the batching harness puts into the page before the engine starts: the frame the engine drew can be read back (the WebGL context is made with preserveDrawingBuffer), so the two ways of drawing are
 // compared on the engine's own picture, and the calls that drew it are followed, so that the triangles of the world that the card was handed can be compared too, and a report can say what was in the
-// pictures that were compared.
+// pictures that were compared. A page that is timed (probeSource({ timing: true })) follows nothing: following would be timed with the drawing, more of it face by face; it can time the card instead.
 
-import { comparePixels, declareOnePlayer, isBlank, judge, PROGRAMS, seenOf, weigh } from './pure.mjs';
+import { anyOrder, comparePixels, declareOnePlayer, isBlank, judge, PROGRAMS, seenOf, texturesRead, uniformsAsRead, weigh } from './pure.mjs';
 
 /* global window, HTMLCanvasElement, requestAnimationFrame, OffscreenCanvas, ImageData, FileReader */
 
-function install(programs) {
+function install(programs, timing) {
 	const WORLD = ['lightmapped', 'water', 'translucent', 'flowing', 'translucent flowing'];
-	const VERTEX = 44, LIGHTS = 1040, UNI3D = 160, ARRAY = 0x8892, ELEMENTS = 0x8893, UNIFORM = 0x8a11, TEXTURE_2D = 0x0de1, DEPTH_BIT = 0x100;
-	const probe = window.__probe = { gl: null, made: 0, live: {}, seen: null, errors: [], sabotage: false, last: null };
+	const VERTEX = 44, LIGHTS = 1040, UNI3D = 160, ARRAY = 0x8892, ELEMENTS = 0x8893, UNIFORM = 0x8a11, TEXTURE_2D = 0x0de1, DEPTH_BIT = 0x100, BLEND = 0x0be2;
+	const probe = window.__probe = { gl: null, made: 0, live: {}, seen: null, errors: [], sabotage: false, last: null, memory: 0 };
 	const names = new Map();
 	// the program the software renderer's picture is put up with (src/backends/wasm/present.c) is not one of the renderer's that are named here, by the order they are made in
 	const sources = new WeakMap(), presenting = new WeakSet();
@@ -18,6 +18,9 @@ function install(programs) {
 	// ---- the state a triangle is drawn with, followed from the calls the engine makes ----
 	const numbers = new WeakMap();
 	let handed = 0, unit = 0, program = null, uniformBuffer = null, vertices = null, elements = null, drawn = null;
+	// (the one big vertex buffer, gl3_usebigvbo, is made with a size and then written a part at a time: what it holds is kept here, by buffer)
+	let arrayBuffer = null;
+	const sizes = new Map(), held = new Map();
 	const textures = [], blocks = new Map(), lightScales = new Map(), switches = {};
 	const number = (object) => { if (!object) return 0; if (!numbers.has(object)) numbers.set(object, ++handed); return numbers.get(object); };
 	const hash = (bytes) => { let h = 0x811c9dc5; for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193); return (h >>> 0).toString(36); };
@@ -28,8 +31,9 @@ function install(programs) {
 	// the triangles of one call, three corners each, added to what this frame has handed the card: each with all that says how it is drawn
 	const record = (corners) => {
 		if (!drawn || !WORLD.includes(current)) return;
-		const state = `${current} ${textures.join()} ${lightScales.get(program)} ${[...blocks.values()].join()} ${Object.values(switches).join()} `;
-		// (with the one big vertex buffer the vertices are not handed over this way)
+		// (of the textures that are bound and of the uniforms that are set, those that this program reads)
+		const uniforms = [...blocks.values()].map((block) => hash(uniformsAsRead(current, block))).join();
+		const state = `${switches[BLEND] ? 'blended ' : ''}${current} ${texturesRead(current, textures)} ${lightScales.get(program)} ${uniforms} ${Object.values(switches).join()} `;
 		const corner = (n) => (vertices ? hash(vertices.subarray(n * VERTEX, (n + 1) * VERTEX)) : '?');
 		for (let i = 0; i + 2 < corners.length; i += 3) drawn.now.push(state + corner(corners[i]) + ' ' + corner(corners[i + 1]) + ' ' + corner(corners[i + 2]));
 	};
@@ -52,7 +56,7 @@ function install(programs) {
 		over('useProgram', (real) => (made) => { program = made; current = names.get(made) ?? null; return real(made); });
 		over('activeTexture', (real) => (which) => { unit = which - gl.TEXTURE0; return real(which); });
 		over('bindTexture', (real) => (target, texture) => { if (target === TEXTURE_2D) textures[unit] = number(texture); return real(target, texture); });
-		over('bindBuffer', (real) => (target, buffer) => { if (target === UNIFORM) uniformBuffer = buffer; return real(target, buffer); });
+		over('bindBuffer', (real) => (target, buffer) => { if (target === UNIFORM) uniformBuffer = buffer; if (target === ARRAY) arrayBuffer = buffer; return real(target, buffer); });
 		for (const name of ['blendFunc', 'depthMask', 'depthFunc']) over(name, (real) => (...a) => { switches[name] = a.join(' '); return real(...a); });
 		over('enable', (real) => (what) => { switches[what] = 1; return real(what); });
 		over('disable', (real) => (what) => { switches[what] = 0; return real(what); });
@@ -61,15 +65,27 @@ function install(programs) {
 		over('bufferData', (real) => (target, source, usage, offset = 0, length) => {
 			if (typeof source !== 'number') {
 				const bytes = (length ?? source.length - offset) * source.BYTES_PER_ELEMENT;
+				// (given with an offset into a view of all of the engine's memory: how large that is)
+				if (length !== undefined) probe.memory = source.buffer.byteLength;
 				const copy = () => view(Uint8Array, source, offset, 0, bytes).slice();
 				if (target === ARRAY) { upload = bytes; if (drawn) vertices = copy(); }
 				if (target === ELEMENTS && drawn) elements = copy();
-				if (target === UNIFORM) blocks.set(number(uniformBuffer), hash(view(Uint8Array, source, offset, 0, bytes)));
+				if (target === UNIFORM) blocks.set(number(uniformBuffer), view(Uint8Array, source, offset, 0, bytes).slice());
 				if (target === UNIFORM && bytes === LIGHTS) lights = view(Uint32Array, source, offset, 1024, 1)[0];
 				if (target === UNIFORM && bytes === UNI3D) moved = view(Float32Array, source, offset, 64, 16).some((v, i) => v !== (i % 5 ? 0 : 1));
 				return length === undefined && !offset ? real(target, source, usage) : real(target, source, usage, offset, length);
 			}
+			if (target === ARRAY) sizes.set(arrayBuffer, source);
 			return real(target, source, usage);
+		});
+		over('bufferSubData', (real) => (target, at, source, offset = 0, length) => {
+			if (target === ARRAY && drawn) {
+				const bytes = (length ?? source.length - offset) * source.BYTES_PER_ELEMENT;
+				if (!held.has(arrayBuffer)) held.set(arrayBuffer, new Uint8Array(sizes.get(arrayBuffer)));
+				vertices = held.get(arrayBuffer);
+				vertices.set(view(Uint8Array, source, offset, 0, bytes), at);
+			}
+			return length === undefined && !offset ? real(target, at, source) : real(target, at, source, offset, length);
 		});
 		over('uniform4fv', (real) => (location, source, offset = 0, length) => {
 			const count = length ?? source.length - offset;
@@ -111,9 +127,51 @@ function install(programs) {
 	const realGetContext = HTMLCanvasElement.prototype.getContext;
 	HTMLCanvasElement.prototype.getContext = function (type, attributes) {
 		if (type !== 'webgl2') return realGetContext.call(this, type, attributes);
-		const gl = realGetContext.call(this, type, { ...attributes, preserveDrawingBuffer: true });
-		if (gl && this.id === 'canvas' && probe.gl !== gl) wrap(gl);
+		const gl = realGetContext.call(this, type, timing ? attributes : { ...attributes, preserveDrawingBuffer: true });
+		if (gl && this.id === 'canvas' && probe.gl !== gl) {
+			if (timing) probe.gl = gl;
+			else wrap(gl);
+		}
 		return gl;
+	};
+
+	// ---- the card's own time for each of the engine's frames, where the browser can say (EXT_disjoint_timer_query_webgl2): a timer round every animation frame while it is asked for ----
+	let timer = null;
+	const collect = () => {
+		const gl = probe.gl;
+		while (timer.waiting.length && gl.getQueryParameter(timer.waiting[0], gl.QUERY_RESULT_AVAILABLE)) {
+			const query = timer.waiting.shift(), ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+			// (a frame with next to no time on the card drew nothing)
+			if (ms > 0.01 && !gl.getParameter(timer.ext.GPU_DISJOINT_EXT)) timer.times.push(ms);
+			gl.deleteQuery(query);
+		}
+	};
+	if (timing) {
+		const frame = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (callback) => frame((at) => {
+			if (!timer) return callback(at);
+			const gl = probe.gl, query = gl.createQuery();
+			gl.beginQuery(timer.ext.TIME_ELAPSED_EXT, query);
+			try {
+				return callback(at);
+			} finally {
+				gl.endQuery(timer.ext.TIME_ELAPSED_EXT);
+				timer.waiting.push(query);
+				collect();
+			}
+		});
+	}
+	probe.timeCard = () => {
+		const ext = probe.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+		timer = ext ? { ext, waiting: [], times: [] } : null;
+	};
+	/** the milliseconds of a frame on the card since timeCard, on average; null where the browser cannot say */
+	probe.cardTime = () => {
+		if (!timer) return null;
+		const { times, waiting } = timer;
+		for (const query of waiting) probe.gl.deleteQuery(query);
+		timer = null;
+		return times.length ? times.reduce((a, b) => a + b, 0) / times.length : null;
 	};
 
 	const engine = () => window.__quake2.engine;
@@ -153,7 +211,8 @@ function install(programs) {
 		await probe.set('gl3_batch', 1);
 		probe.last = { first, batched };
 		const judged = judge(first.pixels, batched.pixels, again.pixels, first.width);
-		const handedOver = [first, batched, again].map((p) => p.triangles.join('\n'));
+		// (the batches take the opaque faces light setting by light setting: it is the triangles that must be the same, and the order only of the blended ones)
+		const handedOver = [first, batched, again].map((p) => anyOrder(p.triangles).join('\n'));
 		return { verdict: weigh(judged, handedOver), difference: judged.difference, size: [first.width, first.height], calls: [first.seen.calls, batched.seen.calls], triangles: first.triangles.length, sameTriangles: handedOver[0] === handedOver[1], seen: seenOf(first.seen, batched.seen) };
 	};
 	/** the last pictures as PNG files: face by face, in batches, and the pixels that differ in red over a dimmed picture */
@@ -192,4 +251,4 @@ function install(programs) {
 }
 
 /** The script for Page.addScriptToEvaluateOnNewDocument: the functions of pure.mjs that the page needs, as their own text, and the probe. */
-export const probeSource = () => `(() => { ${comparePixels}\n${isBlank}\n${judge}\n${weigh}\n${declareOnePlayer}\nconst seenOf = ${seenOf};\n(${install})(${JSON.stringify(PROGRAMS)}); })();`;
+export const probeSource = ({ timing = false } = {}) => `(() => { ${anyOrder}\n${comparePixels}\n${isBlank}\n${judge}\n${weigh}\n${uniformsAsRead}\n${texturesRead}\n${declareOnePlayer}\nconst seenOf = ${seenOf};\n(${install})(${JSON.stringify(PROGRAMS)}, ${timing}); })();`;

@@ -92,7 +92,7 @@ const makeDocument = (fail = false) => { const loaded = []; return { loaded, cre
 test('paintTags loads the sheet once and then gives every button that has a tag its place in it and the class of a tag; a button with no tag keeps its plate', async () => {
 	const buttons = ['Quake II', 'Capture the Flag', 'Mission Pack 1'].map(makeButton), menu = makeMenu(buttons), document = makeDocument();
 	await paintTags(document, menu);
-	assert.deepEqual(document.loaded, [TAG_SHEET.file], 'one picture for the whole menu');
+	assert.deepEqual(document.loaded, [new URL(TAG_SHEET.file, new URL('../web/tag-art.js', import.meta.url)).href], 'one picture for the whole menu, from beside its script (the page may be in another folder)');
 	assert.deepEqual(menu.values, { '--sheet-w': TAG_SHEET.width, '--sheet-h': TAG_SHEET.height, '--tag-x': TAG_SHEET.gutter }, 'the size of the sheet and of its gutter, for the style sheet');
 	for (const [button, name] of [[buttons[0], 'QUAKE II'], [buttons[1], 'CAPTURE THE FLAG']]) {
 		assert.deepEqual([button.values['--tag-y'], button.values['--tag-yp']], [TAG_SHEET.tags[name].y, TAG_SHEET.tags[name].pressedY], `${name}: where its tag is, raised and pressed in`);
