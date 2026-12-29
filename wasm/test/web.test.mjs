@@ -171,7 +171,7 @@ test('the table: the pieces make the files, and the names are the engine\'s', ()
 	assert.deepEqual(filesToLoad().map((f) => f.name), PAKS.map((p) => p.name), 'the PAKs, and nothing more unless it is asked for');
 	assert.deepEqual(filesToLoad({ music: true }).map((f) => f.name), [...PAKS, ...MUSIC].map((p) => p.name), 'the music follows the PAKs');
 	assert.deepEqual(filesToLoad({ cinematics: true, music: true }).map((f) => f.name), [...PAKS, ...MUSIC, ...CINEMATICS].map((f) => f.name), 'the cinematics come last');
-	assert.equal(TOTAL_BYTES, 208536916);
+	assert.equal(TOTAL_BYTES, 208693719);
 	assert.equal(MUSIC_BYTES, 46926326);
 	assert.equal(musicBytes(), MUSIC_BYTES);
 	assert.equal(CINEMATICS_BYTES, 163694156);
