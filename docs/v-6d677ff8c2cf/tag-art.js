@@ -47,7 +47,7 @@ function loadImage(document, url) {
 export async function paintTags(document, menu) {
 	const tags = [...menu.querySelectorAll('button')].map((button) => ({ button, tag: tagIn(nameOf(button)) })).filter(({ tag }) => tag);
 	if (!tags.length) return;
-	await loadImage(document, TAG_SHEET.file);
+	await loadImage(document, new URL(TAG_SHEET.file, import.meta.url).href);          // (beside this script, not beside the page: they are in different folders)
 	menu.style.setProperty('--sheet-w', TAG_SHEET.width);
 	menu.style.setProperty('--sheet-h', TAG_SHEET.height);
 	menu.style.setProperty('--tag-x', TAG_SHEET.gutter);

@@ -35,6 +35,7 @@ CL_AddPacketEntities(frame_t *frame)
 	float autorotate;
 	int i;
 	int pnum;
+	int linked;
 	centity_t *cent;
 	int autoanim;
 	clientinfo_t *ci;
@@ -379,7 +380,19 @@ CL_AddPacketEntities(frame_t *frame)
 		/* duplicate for linked models */
 		if (s1->modelindex2)
 		{
-			if (s1->modelindex2 == 255)
+			/* a recording from before 3.20 (the third one of Ground Zero)
+			 * says that the shell of the Defender's sphere is see-through by
+			 * adding 128 to the number of the model, and there is no model
+			 * of the number that makes */
+			linked = s1->modelindex2;
+
+			if ((linked != 255) && (linked & 0x80) &&
+				!cl.configstrings[CS_MODELS + linked][0])
+			{
+				linked &= 0x7F;
+			}
+
+			if (linked == 255)
 			{
 				/* custom weapon */
 				ci = &cl.clientinfo[s1->skinnum & 0xff];
@@ -407,11 +420,11 @@ CL_AddPacketEntities(frame_t *frame)
 			}
 			else
 			{
-				ent.model = cl.model_draw[s1->modelindex2];
+				ent.model = cl.model_draw[linked];
 			}
 
 			/* check for the defender sphere shell and make it translucent */
-			if (!Q_strcasecmp(cl.configstrings[CS_MODELS + (s1->modelindex2)],
+			if (!Q_strcasecmp(cl.configstrings[CS_MODELS + linked],
 						"models/items/shell/tris.md2"))
 			{
 				ent.alpha = 0.32f;

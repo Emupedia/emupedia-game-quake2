@@ -176,7 +176,7 @@ export function paintBoxes(document, boxes) {
  * NOT USED BY THE PAGE, kept as an example (see drawSwitch): gives each checkbox of the list a toggle drawn after it (a canvas, class `switch`) and the class `switch-ready` on its label, as
  * paintBoxes does with the boxes. Rejects if slider.png does not load.
  */
-export async function paintSwitches(document, boxes, url = 'slider.png') {
+export async function paintSwitches(document, boxes, url = new URL('slider.png', import.meta.url).href) {
 	const pieces = await loadPieces(document, url);
 	for (const box of boxes) {
 		const canvas = document.createElement('canvas');
@@ -195,7 +195,7 @@ export async function paintSwitches(document, boxes, url = 'slider.png') {
  * next set. Rejects if the picture does not load: the page keeps its plain bar then. `raf` and `cancel` are requestAnimationFrame and cancelAnimationFrame; with a wish for less motion the knob
  * rests in the middle of the groove instead.
  */
-export async function paintSlider(document, canvas, url = 'slider.png', {
+export async function paintSlider(document, canvas, url = new URL('slider.png', import.meta.url).href, {
 	raf = globalThis.requestAnimationFrame?.bind(globalThis),
 	cancel = globalThis.cancelAnimationFrame?.bind(globalThis),
 	still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches

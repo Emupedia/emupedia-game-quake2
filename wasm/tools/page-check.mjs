@@ -315,6 +315,35 @@ async function packsGroup() {
 	await chrome.evaluate("sessionStorage.removeItem('cin'); localStorage.setItem('quake2.cinematics', '0')");
 }
 
+// A model that cannot be loaded is drawn as a small pyramid in its place, two fans of six corners in one colour, and nothing is said. Ground Zero's third recording, a game of four players, was drawn with
+// them: for the other players and what they held (the models, skins and sounds of the players, which the page did not load) and for the see-through shell of the Defender's
+// sphere (the recording is from before 3.20 and says "see-through" by adding 128 to the number of the model)
+async function playersGroup() {
+	say('the models of a recorded game of several players are all there');
+	await reload(`${landingUrl}?play&+set&game&rogue`, 'the engine of Ground Zero', 300000);
+	await engineUp();
+	// (the pyramid is known by its corners, the first of each half 16 units above or below where the model should be: the shaders cannot name it, the engine throws their sources away)
+	await chrome.evaluate(`(() => { const gl = document.getElementById('canvas').getContext('webgl2'), arrays = gl.drawArrays, data = gl.bufferData; let first = [NaN, NaN, NaN]; window.__stood = { world: 0, pyramids: 0 }; const elements = gl.drawElements;
+		gl.drawElements = function (...a) { window.__stood.world++; return elements.apply(this, a); };
+		gl.bufferData = function (target, source, ...rest) {
+			// (from the engine's memory: the bytes it names, or the whole of what is given)
+			if (target === gl.ARRAY_BUFFER && ArrayBuffer.isView(source)) first = new Float32Array(source.buffer, source.byteOffset + (rest.length > 1 ? rest[1] : 0), 3).slice();
+			return data.call(this, target, source, ...rest);
+		};
+		gl.drawArrays = function (mode, from, count) {
+			if (mode === gl.TRIANGLE_FAN && count === 6 && first[0] === 0 && first[1] === 0 && Math.abs(first[2]) === 16) window.__stood.pyramids++;
+			return arrays.call(this, mode, from, count);
+		}; })()`);
+	const from = chrome.logs.length;
+	await chrome.evaluate("window.__stood.world = 0; window.__stood.pyramids = 0; window.__quake2.engine.command('demomap demo3.dm2')");
+	// all of it is counted, the 36 s of the recording and its loading (the other players come and go, the sphere is about from a fifth of the way). The console is looked at afterwards: the lines the
+	// engine prints as it loads have no ends, so "Map: rdm6" reaches the log only with the first line that has one, when a player is killed
+	await sleep(40000);
+	const stood = await json('window.__stood');
+	const came = chrome.logs.slice(from).some((l) => /Map: rdm6/.test(l));
+	check(came && stood.world > 30000 && stood.pyramids === 0, 'the third recording of Ground Zero is drawn with every model there: no pyramid stands in for one', `${stood.pyramids} pyramids' halves beside ${stood.world} indexed draw calls${came ? '' : ', and the level of the recording did not come'}`);
+}
+
 // what the engine drew and nothing of the page's that lies over it (the FPS counter, the bar, a message): everything but the canvas is hidden while the picture is taken
 async function canvasPicture() {
 	await chrome.evaluate("document.head.insertAdjacentHTML('beforeend', '<style id=\\'only-canvas\\'>body * { visibility: hidden !important; } #canvas { visibility: visible !important; }</style>')");
@@ -684,8 +713,13 @@ try {
 		await batchesGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'players') {
+		await playersGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'packs') {
 		await packsGroup();
+		await playersGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else {
@@ -746,7 +780,7 @@ try {
 		// picture is (32 high), in the proportions of the button, the sheet moved behind it by the table's numbers; the first is the chosen one, with the game's ring turning beside it
 		await chrome.waitFor("document.querySelectorAll('#landing .menu button.tagged').length === 6", 30000, 'the tags there');
 		const tagLook = JSON.parse(await chrome.evaluate(`(async () => {
-			const sheet = ${JSON.stringify(TAG_SHEET)}, image = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = sheet.file; });
+			const sheet = ${JSON.stringify(TAG_SHEET)}, image = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = new URL(sheet.file, document.querySelector('script[src$="host.js"]').src).href; });     // (in the page's folder, beside its scripts, not beside the page)
 			const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
 			const g = canvas.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0);
 			const bright = (y, w) => { const d = g.getImageData(sheet.gutter, y, w, 32).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 110) n++; return n; };
@@ -1544,7 +1578,10 @@ try {
 	await batchesGroup();
 
 	// The mission packs (packsGroup, above): in a run of their own that goes on at the same time as this one, or here, in a run with --serial
-	if (wants('packs')) await packsGroup();
+	if (wants('packs')) {
+		await packsGroup();
+		await playersGroup();
+	}
 
 	// The cinematics (video/*.cin) are loaded with the PAKs when the box on the landing page is ticked: pak0.pak is put together from its parts, and every file is
 	// checked against its SHA-256 as it comes. Everything above runs with the box unticked (the check says so before the page loads)
