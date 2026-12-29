@@ -12,7 +12,7 @@ export const PAKS = [
 	{ name: 'pak0.pak', bytes: 183997730, sha256: '1ce99eb11e7e251ccdf690858effba79836dbe5e32a4083ad00a13ecda491679', parts: [{ url: 'pak0.pak.000', bytes: 91998865 }, { url: 'pak0.pak.001', bytes: 91998865 }] },
 	{ name: 'pak1.pak', bytes: 12992754, sha256: '678210ecd1b27dde1c645660333a1a7b139d849425793859657f804d379b62ad' },
 	{ name: 'pak2.pak', bytes: 45055, sha256: 'cb88d584ef939d08e24433a6cf86274737303fac2bbd94415927a75e6b269dd8' },
-	{ name: 'players.pak', bytes: 10985334, sha256: '131465d52ea8ba3ad6ec002207449e02a3449a4e1d230313ba6e3f9ef2271bfd' }
+	{ name: 'players.pak', bytes: 11501377, sha256: 'a68d8faf4416dd07293c36fe2811cdeb8a43415d6321a35b31803e675bb61501' }
 ];
 
 // The mission packs, Ground Zero (rogue) and The Reckoning (xatrix), and Capture the Flag (ctf): each has a folder of its own beside baseq2 and one pak0.pak in it. The page loads the one of the mission pack

@@ -6,11 +6,13 @@ export const DATA_BASE = `${DATA_ROOT}baseq2/`;
 
 // A file: `name` is what the engine finds in its game folder (baseq2, or `game`: the folder of a mission pack, beside it), `url` is where it is loaded from in that folder (the name, unless it says
 // otherwise), `bytes` and `sha256` are the whole file's, and `parts` its parts, in order, each with its own url and length.
-// In the order the engine reads them: pak0, then the updates of 3.20.
+// In the order the engine reads them: pak0, then the updates of 3.20, then the players' models, skins and sounds (without them the other players of a recording of several, the third one of Ground
+// Zero, are drawn as small pyramids), which the mission packs find in baseq2 behind them.
 export const PAKS = [
 	{ name: 'pak0.pak', bytes: 183997730, sha256: '1ce99eb11e7e251ccdf690858effba79836dbe5e32a4083ad00a13ecda491679', parts: [{ url: 'pak0.pak.000', bytes: 91998865 }, { url: 'pak0.pak.001', bytes: 91998865 }] },
 	{ name: 'pak1.pak', bytes: 12992754, sha256: '678210ecd1b27dde1c645660333a1a7b139d849425793859657f804d379b62ad' },
-	{ name: 'pak2.pak', bytes: 45055, sha256: 'cb88d584ef939d08e24433a6cf86274737303fac2bbd94415927a75e6b269dd8' }
+	{ name: 'pak2.pak', bytes: 45055, sha256: 'cb88d584ef939d08e24433a6cf86274737303fac2bbd94415927a75e6b269dd8' },
+	{ name: 'players.pak', bytes: 11501377, sha256: 'a68d8faf4416dd07293c36fe2811cdeb8a43415d6321a35b31803e675bb61501' }
 ];
 
 // The mission packs, Ground Zero (rogue) and The Reckoning (xatrix), and Capture the Flag (ctf): each has a folder of its own beside baseq2 and one pak0.pak in it. The page loads the one of the mission pack

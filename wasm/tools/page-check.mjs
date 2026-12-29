@@ -342,6 +342,9 @@ async function playersGroup() {
 	const stood = await json('window.__stood');
 	const came = chrome.logs.slice(from).some((l) => /Map: rdm6/.test(l));
 	check(came && stood.world > 30000 && stood.pyramids === 0, 'the third recording of Ground Zero is drawn with every model there: no pyramid stands in for one', `${stood.pyramids} pyramids' halves beside ${stood.world} indexed draw calls${came ? '' : ', and the level of the recording did not come'}`);
+	// one of the four wears the skin rogue_r (a player whose skin is not there is drawn as the plain soldier, grunt, which no pyramid shows): the renderer lists the pictures it has taken
+	const taken = (await typed('imagelist', 3000)).split('\n').filter((l) => /players\/\w+\/\w+\.pcx/.test(l)).map((l) => /players\/\w+\/\w+\.pcx/.exec(l)[0]);
+	check(taken.includes('players/male/rogue_r.pcx'), 'and the one of them who wears the skin rogue_r wears it', [...new Set(taken)].join(' '));
 }
 
 // what the engine drew and nothing of the page's that lies over it (the FPS counter, the bar, a message): everything but the canvas is hidden while the picture is taken
