@@ -57,7 +57,7 @@ EMSCRIPTEN_KEEPALIVE int Wasm_FrameCount(void)
    with other players, where `pause` does nothing. */
 static qboolean Wasm_Playing(void)
 {
-	return cls.state == ca_active && !cl.attractloop && Com_ServerState() == WASM_SS_GAME &&
+	return wasm_engine_started && cls.state == ca_active && !cl.attractloop && Com_ServerState() == WASM_SS_GAME &&
 		Cvar_VariableValue("maxclients") == 1;
 }
 
@@ -135,15 +135,29 @@ EMSCRIPTEN_KEEPALIVE int Wasm_ResumePausedByPage(void)
    what a bind did right after it), with whatever it queued, as `exec default.cfg` does. */
 EMSCRIPTEN_KEEPALIVE void Wasm_Command(const char *text)
 {
+	if (!wasm_engine_started)
+	{
+		return;
+	}
+
 	Cbuf_AddText((char *)text);
 	Cbuf_AddText("\n");
 	Cbuf_Execute();
 }
 
 /* Writes config.cfg (the keys and the settings that are kept) and has the browser keep it. The engine does
-   this only as it shuts down, which a closed tab never reaches. */
+   this only as it shuts down, which a closed tab never reaches.
+
+   The page does not know that the engine has quit until what it saved is kept, and saves as it is left: the
+   settings and keys are freed by then, and were written from that freed memory over the ones just saved. So
+   nothing here touches the engine once it has shut down (Qcommon_Shutdown). */
 EMSCRIPTEN_KEEPALIVE void Wasm_SaveConfiguration(void)
 {
+	if (!wasm_engine_started)
+	{
+		return;
+	}
+
 	CL_WriteConfiguration();
 	wasm_sync_fs();
 }
@@ -151,7 +165,7 @@ EMSCRIPTEN_KEEPALIVE void Wasm_SaveConfiguration(void)
 /* The value of a cvar as the engine has it now, or NaN where there is none. */
 EMSCRIPTEN_KEEPALIVE float Wasm_CvarValue(const char *name)
 {
-	if (Cvar_VariableString(name)[0] == '\0')
+	if (!wasm_engine_started || Cvar_VariableString(name)[0] == '\0')
 	{
 		return NAN;
 	}
@@ -162,7 +176,7 @@ EMSCRIPTEN_KEEPALIVE float Wasm_CvarValue(const char *name)
 /* The text of a cvar, empty where there is none. */
 EMSCRIPTEN_KEEPALIVE const char *Wasm_CvarString(const char *name)
 {
-	return Cvar_VariableString(name);
+	return wasm_engine_started ? Cvar_VariableString(name) : "";
 }
 
 /* For the checks of the page: whether a menu is open, which item its cursor is on, where the mouse is
@@ -201,7 +215,7 @@ EMSCRIPTEN_KEEPALIVE const char *Wasm_KeyBindings(void)
 
 	text[0] = '\0';
 
-	for (int key = 0; key < K_LAST; key++)
+	for (int key = 0; wasm_engine_started && key < K_LAST; key++)
 	{
 		if (!keybindings[key] || !keybindings[key][0])
 		{

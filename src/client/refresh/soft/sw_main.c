@@ -2671,14 +2671,20 @@ SWimp_CreateRender(int width, int height)
 	// Need to rewrite whole frame
 	VID_WholeDamageBuffer();
 
-	sintable = malloc((width+CYCLE) * sizeof(int));
-	intsintable = malloc((width+CYCLE) * sizeof(int));
-	blanktable = malloc((width+CYCLE) * sizeof(int));
+	/* A picture may be taller than it is wide (a phone held upright, a narrow
+	   window of a page). What has an entry a line is sized by the height, what
+	   has one a column by the width, and the wave tables, which are read by
+	   both, by the longer of the two. */
+	int longest = (width > height) ? width : height;
 
-	newedges = malloc(width * sizeof(edge_t *));
-	removeedges = malloc(width * sizeof(edge_t *));
+	sintable = malloc((longest+CYCLE) * sizeof(int));
+	intsintable = malloc((longest+CYCLE) * sizeof(int));
+	blanktable = malloc((longest+CYCLE) * sizeof(int));
 
-	warp_rowptr = malloc((width+AMP2*2) * sizeof(byte*));
+	newedges = malloc(height * sizeof(edge_t *));
+	removeedges = malloc(height * sizeof(edge_t *));
+
+	warp_rowptr = malloc((height+AMP2*2) * sizeof(byte*));
 	warp_column = malloc((width+AMP2*2) * sizeof(int));
 
 	// count of "out of items"
@@ -2717,7 +2723,7 @@ SWimp_CreateRender(int width, int height)
 		shift_size = 20;
 	}
 
-	R_InitTurb (width);
+	R_InitTurb (longest);
 
 	vid_polygon_spans = malloc(sizeof(espan_t) * (height + 1));
 

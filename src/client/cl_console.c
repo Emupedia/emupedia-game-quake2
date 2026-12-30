@@ -333,6 +333,12 @@ Con_CheckResize(void)
 
 	con.current = con.totallines - 1;
 	con.display = con.current;
+
+	/* A line that was not ended goes on from the start of a new one: the
+	   column it had got to may be past the end of the new lines, and what
+	   was printed there went past the end of the text, over the console's
+	   own numbers. */
+	con.x = 0;
 }
 
 void

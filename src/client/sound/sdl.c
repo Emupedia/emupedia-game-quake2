@@ -44,6 +44,10 @@
 #include "../../client/header/client.h"
 #include "../../client/sound/header/local.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 /* Defines */
 #define SDL_PAINTBUFFER_SIZE 2048
 #define SDL_FULLVOLUME 80
@@ -1693,6 +1697,19 @@ SDL_BackendShutdown(void)
 {
 	Com_Printf("Closing SDL audio device...\n");
 	SDL_PauseAudio(1);
+#ifdef __EMSCRIPTEN__
+	/* SDL's close only disconnects the browser's audio node. An event of it
+	   that is waiting still comes after the next device has been opened, and
+	   then calls into the engine with the device that was closed: freed
+	   memory is read and written ("divide by zero", or worse, later). */
+	EM_ASM({
+		var sdl = Module["SDL2"];
+
+		if (sdl && sdl.audio && sdl.audio.scriptProcessorNode) {
+			sdl.audio.scriptProcessorNode.onaudioprocess = null;
+		}
+	});
+#endif
 	SDL_CloseAudio();
 	SDL_QuitSubSystem(SDL_INIT_AUDIO);
 	free(backend->buffer);

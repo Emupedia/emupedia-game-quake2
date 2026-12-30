@@ -248,7 +248,8 @@ Qcommon_Mainloop_Iteration(void)
 
 #ifdef __EMSCRIPTEN__
 /* Set once the engine has started its subsystems (its saved settings are read, the sound, the video and the menus are up) and is about to run
-   its frames. The page asks (Wasm_Ready, src/backends/wasm/shell.c) before it types anything: a line typed before is lost. */
+   its frames, and cleared as it shuts down. The page asks (Wasm_Ready, src/backends/wasm/shell.c) before it types anything: a line typed before
+   is lost. Outside that time the engine answers nothing and writes nothing (shell.c). */
 int wasm_engine_started = 0;
 #endif
 
@@ -939,6 +940,8 @@ void
 Qcommon_Shutdown(void)
 {
 #ifdef __EMSCRIPTEN__
+	wasm_engine_started = 0;
+
 	EM_ASM(
 		if (typeof Module.showConsole === 'function')
 			Module.showConsole();

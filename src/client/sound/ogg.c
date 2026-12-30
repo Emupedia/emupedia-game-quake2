@@ -824,8 +824,14 @@ OGG_RecoverState(void)
 	Cvar_SetValue("ogg_shuffle", 0);
 
 	OGG_PlayTrack(va("%d", ogg_saved_state.curfile), false, true);
-	stb_vorbis_seek_frame(ogg_file, ogg_saved_state.numsamples);
-	ogg_numsamples = ogg_saved_state.numsamples;
+
+	/* A song that was played by the name of its file has no number, and none
+	   is opened again: there is nothing to seek in then. */
+	if (ogg_status == PLAY)
+	{
+		stb_vorbis_seek_frame(ogg_file, ogg_saved_state.numsamples);
+		ogg_numsamples = ogg_saved_state.numsamples;
+	}
 
 	Cvar_SetValue("ogg_shuffle", shuffle_state);
 }

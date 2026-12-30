@@ -504,6 +504,76 @@ async function underwaterGroup() {
 	await sleep(3000);
 }
 
+// The software renderer sized its tables of one entry a line (the edges that begin and end on a line, the rows of the ripple under water) by the width of the picture. A picture taller than it
+// is wide, which a phone held upright or a narrow window asks for, wrote past them: the game died with "memory access out of bounds", or stopped answering (src/client/refresh/soft/sw_main.c)
+async function tallGroup() {
+	say('a picture taller than it is wide, in software');
+	await reload(pageUrl, 'the engine to draw tall', 180000);
+	await engineUp();
+	const answer = (promise) => Promise.race([promise, sleep(20000).then(() => -2)]);     // (a game that has stopped answering must not stop the check with it)
+	const type = (...lines) => answer(chrome.evaluate(`for (const line of ${JSON.stringify(lines)}) window.__quake2.engine.command(line)`));
+	const drawn = async () => { const from = await answer(framesNow()); if (from < 0) return -1; await sleep(1500); const to = await answer(framesNow()); return to < 0 ? -1 : to - from; };
+	// (the level is loaded first, at the size of the window: the tall picture is then drawn by a call that returns, so that a game that freezes is seen to)
+	await type('vid_renderer soft', 'vid_restart');
+	await sleep(3000);
+	await levelUp("window.__quake2.engine.command('map base1')");
+	await type('r_mode -1', 'r_customwidth 504', 'r_customheight 805', 'vid_restart');
+	await sleep(3000);
+	const level = await drawn();
+	const size = level < 0 ? 'unknown, the page does not answer' : await answer(json('[document.getElementById("canvas").width, document.getElementById("canvas").height]'));
+	check(String(size) === '504,805' && level > 10, 'a level is drawn in software on a picture of 504 by 805', `canvas ${size}, ${level} pictures in 1.5 s`);
+	if (level > 0) {
+		if (await pausedNow()) await type('pause');
+		await type('teleport 320 680 -300');                       // (into a pool of base1)
+		await sleep(1500);
+		const water = await drawn();
+		await look('16-tall-under-water');
+		check(water > 10, 'and a view under water', `${water} pictures in 1.5 s`);
+		await type('vid_renderer gles3', 'vid_restart');
+		await sleep(3000);
+	}
+}
+
+// A restart of the sound closes the device and opens another. The browser's audio node of the closed one could still call into the engine once, with the closed device: at another sample rate that
+// ended in "divide by zero" or a refused buffer, and it used memory that had been freed (src/client/sound/sdl.c)
+async function soundRestartGroup() {
+	say('restarts of the sound');
+	await reload(pageUrl, 'the engine to restart its sound', 180000);
+	await engineUp();
+	await levelUp("window.__quake2.engine.command('map base1')");
+	for (const rate of [11, 48, 11, 44, 22, 44]) {
+		await chrome.evaluate(`window.__quake2.engine.command('s_khz ${rate}'); window.__quake2.engine.command('snd_restart')`);
+		await sleep(1500);
+	}
+	const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+	const from = await framesNow();
+	await sleep(1500);
+	const drawn = await framesNow() - from;
+	check(!errors.length && drawn > 10, 'the sound restarts at other sample rates and nothing is thrown', `${drawn} pictures in 1.5 s${errors.length ? `; ${errors[0].slice(0, 120)}` : ''}`);
+}
+
+// Quit shuts the engine down and frees what it holds, and the page did not take note: leaving the page (another tab) had it ask the engine to write its settings again. From freed memory that was
+// either "memory access out of bounds", or a config.cfg with no key bound and none of the player's settings, kept by the browser (wasm/web/host.js)
+async function quitGroup() {
+	say('a game that was quit is left alone');
+	await reload(pageUrl, 'the engine to quit', 180000);
+	await engineUp();
+	await levelUp("window.__quake2.engine.command('map base1')");
+	await saveConfig();
+	const file = () => chrome.evaluate("(() => { const text = window.__quake2.module.FS.readFile('/qwasm2/baseq2/config.cfg', { encoding: 'utf8' }); return `${text.length} bytes, ${(text.match(/^bind /gm) || []).length} keys bound`; })()");
+	const before = await file();
+	// (the page is left at once, while the engine still waits for the browser to keep what it saved as it quit: it has shut down by then, and the page does not know yet)
+	await chrome.evaluate("window.__quake2.engine.command('quit'); dispatchEvent(new Event('pagehide'))");
+	const ended = await until(() => chrome.evaluate("/Game ended/.test(document.body.innerText)"), 20000, 250);
+	await sleep(500);
+	await hideAndShow();
+	await chrome.evaluate("dispatchEvent(new Event('pagehide'))");
+	await sleep(1000);
+	const after = await file();
+	const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+	check(ended && after === before && !/, 0 keys/.test(after) && !errors.length, 'after Quit, leaving the page writes nothing and nothing is thrown', `${before}, then ${after}${errors.length ? `; ${errors[0].slice(0, 120)}` : ''}`);
+}
+
 // Hides the page as a player does (the window is minimised: the frames stop) and shows it again; says whether it was hidden, and what the game's pause was while it was and after
 const pausedNow = () => cvarNow('paused');
 const windowState = async (state) => chrome.send('Browser.setWindowBounds', { windowId: (await chrome.send('Browser.getWindowForTarget')).windowId, bounds: { windowState: state } });
@@ -752,6 +822,14 @@ try {
 		await memoryGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'tall') {
+		await tallGroup();
+		const errors = (await Promise.race([json('window.__errors'), sleep(20000).then(() => ['the page does not answer'])])).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'restart') {
+		await soundRestartGroup();
+	} else if (only === 'quit') {
+		await quitGroup();
 	} else if (only === 'underwater') {
 		await underwaterGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
@@ -1636,6 +1714,9 @@ try {
 	await rendererGroup();
 	await songGroup();
 	await underwaterGroup();
+	await tallGroup();
+	await soundRestartGroup();
+	await quitGroup();
 	await recordingGroup();
 	await leavingGroup();
 	await bigBufferGroup();

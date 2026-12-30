@@ -88,6 +88,12 @@ RE_Draw_CharScaled(int x, int y, int c, float scale)
 	if ( ( y + 8 ) > vid_buffer_height )	// status text was missing in sw...
 		return;
 
+	/* A letter that does not fit across the picture is left out: on a picture
+	   narrower than the console's lines one began left of it, and was written
+	   before the start of the picture's memory. */
+	if (x < 0 || x + 8 * iscale > vid_buffer_width)
+		return;
+
 	row = c>>4;
 	col = c&15;
 
