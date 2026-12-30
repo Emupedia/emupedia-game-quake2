@@ -574,6 +574,71 @@ async function quitGroup() {
 	check(ended && after === before && !/, 0 keys/.test(after) && !errors.length, 'after Quit, leaving the page writes nothing and nothing is thrown', `${before}, then ${after}${errors.length ? `; ${errors[0].slice(0, 120)}` : ''}`);
 }
 
+// The browser takes the canvas's context away (the graphics driver is reset, the computer slept, too many pages with a picture): the game went on, unseen, and a restart of the renderer that the page asked
+// for meanwhile (a window that changed, the other renderer picked) could not start one and kept another in config.cfg. The page pauses the game and says so, the engine waits with any restart until the
+// context is back, and a context that does not come back ends with Restart (wasm/web/picture-loss.js, src/client/vid/vid.c)
+async function lostGroup() {
+	say('the picture taken away while a level is played');
+	await reload(pageUrl, 'the engine to lose its picture', 180000);
+	await engineUp();
+	const type = (...lines) => chrome.evaluate(`for (const line of ${JSON.stringify(lines)}) window.__quake2.engine.command(line)`);
+	const lose = () => chrome.evaluate("(() => { window.__lose = document.getElementById('canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext(); })()");
+	const restore = () => chrome.evaluate('window.__lose.restoreContext()');
+	const kept = async () => { await saveConfig(); return chrome.evaluate("(window.__quake2.module.FS.readFile('/qwasm2/baseq2/config.cfg', { encoding: 'utf8' }).match(/^set vid_renderer .*$/m) || ['(no line)'])[0]"); };
+	const end = () => chrome.evaluate("(() => { const o = document.getElementById('overlay'); return o.hidden ? '' : o.innerText.replace(/\\s+/g, ' '); })()");
+	const rendererNow = () => chrome.evaluate("window.__quake2.engine.text('vid_renderer')");
+	// every file of the saved games, with a sum of its bytes (`map` writes the autosave, save0, so there is one to look at)
+	const saves = () => chrome.evaluate("(() => { const FS = window.__quake2.module.FS, out = []; const walk = (d) => { for (const n of FS.readdir(d)) { if (n === '.' || n === '..') continue; const p = d + '/' + n; if (FS.isDir(FS.stat(p).mode)) walk(p); else out.push(p + ' ' + FS.readFile(p).reduce((h, b) => (h * 31 + b) | 0, 0)); } }; walk('/qwasm2/baseq2/save'); return out.sort().join(', '); })()");
+	const clickPicture = async () => {
+		const [x, y] = await json("(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+		for (const eventType of ['mousePressed', 'mouseReleased']) await chrome.send('Input.dispatchMouseEvent', { type: eventType, x, y, button: 'left', clickCount: 1 });
+	};
+	await type('vid_pauseonfocuslost 1');                                      // (1 is "no": a headless window loses the focus in a restart of the renderer, and that pause would hide whether the page's is made)
+	for (const renderer of ['gles3', 'soft']) {
+		if (renderer === 'soft') { await type('vid_renderer soft', 'vid_restart'); await sleep(2000); }
+		await levelUp("window.__quake2.engine.command('map base1')");
+		if (await pausedNow()) await type('pause');
+		const before = await kept(), size = await canvasSize(), saved = await saves();
+		const from = chrome.logs.length;
+		await lose();
+		check(await until(async () => await pausedNow() === 1, 5000), `${renderer}: a game whose picture is taken away is paused`);
+		const note = await chrome.evaluate("document.getElementById('toast').textContent");
+		check(/took the picture of the game away/.test(note), `${renderer}: and the player is told`, note);
+		// (the window changes meanwhile: the page asks the engine for another size, a restart of its renderer)
+		await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 1, mobile: false });
+		await sleep(1500);
+		check(await rendererNow() === renderer, `${renderer}: a restart asked for meanwhile does not put another renderer in its place`, await rendererNow());
+		await restore();
+		await consoleSays(/gave the picture back/, from, 15000);
+		await running(40);
+		await draws(`17-${renderer}-given-back`, `${renderer}: the picture is back`);
+		const after = await canvasSize();
+		check(await rendererNow() === renderer && await kept() === before, `${renderer}: the renderer and its saved setting are what they were`, `${await rendererNow()}, ${await kept()}`);
+		check(String(after) !== String(size), `${renderer}: and the size that was asked for meanwhile has been taken`, `${size} then ${after}`);
+		const failures = chrome.logs.slice(from).filter((l) => /Retrying with|as rendering backend failed|Cannot (switch|start)|exception:|Aborted\(/.test(l));
+		check(!failures.length, `${renderer}: no renderer failed to start`, failures.join(' | ').slice(0, 200));
+		check(await pausedNow() === 1, `${renderer}: the game waits for the player`);
+		await clickPicture();
+		check(await until(async () => await pausedNow() === 0, 5000), `${renderer}: and a click takes it up again`);
+		check(/save0\//.test(saved) && await saves() === saved, `${renderer}: the saved games are what they were`, saved.slice(0, 120));
+		await chrome.send('Emulation.clearDeviceMetricsOverride');
+		await running(20);
+	}
+	await type('vid_renderer gles3', 'vid_restart');
+	await sleep(2000);
+	say('a picture that is not given back');
+	const saved = await saves();
+	await lose();
+	check(await until(async () => /The picture was lost.*Restart/i.test(await end()), 20000, 250), 'a picture that is not given back ends with the message and Restart', await end());
+	await restore();
+	check(await until(async () => await end() === '', 10000), 'and one that comes back after all takes the message away');
+	await running(40);
+	await draws('17-late', 'and the game is drawn again');
+	check(await saves() === saved, 'with the saved games as they were', saved.slice(0, 120));
+	await type('vid_pauseonfocuslost 0');                                      // (the parts that follow look at that pause)
+	await saveConfig();
+}
+
 // Hides the page as a player does (the window is minimised: the frames stop) and shows it again; says whether it was hidden, and what the game's pause was while it was and after
 const pausedNow = () => cvarNow('paused');
 const windowState = async (state) => chrome.send('Browser.setWindowBounds', { windowId: (await chrome.send('Browser.getWindowForTarget')).windowId, bounds: { windowState: state } });
@@ -830,6 +895,10 @@ try {
 		await soundRestartGroup();
 	} else if (only === 'quit') {
 		await quitGroup();
+	} else if (only === 'lost') {
+		await lostGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'underwater') {
 		await underwaterGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
@@ -1717,6 +1786,7 @@ try {
 	await tallGroup();
 	await soundRestartGroup();
 	await quitGroup();
+	await lostGroup();
 	await recordingGroup();
 	await leavingGroup();
 	await bigBufferGroup();

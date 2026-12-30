@@ -71,6 +71,10 @@ compress_for_stbiw(unsigned char *data, int data_len, int *out_len, int quality)
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "header/stb_image_write.h"
 
+#ifdef __EMSCRIPTEN__
+int Wasm_PictureLost(void);	// src/backends/wasm/present.c
+#endif
+
 /*
  * Writes a screenshot. This function is called with raw image data of
  * width*height pixels, each pixel has comp bytes. Must be 3 or 4, for
@@ -578,6 +582,16 @@ VID_CheckChanges(void)
 		rs = restart_state;
 		restart_state = RESTART_NO;
 	}
+
+#ifdef __EMSCRIPTEN__
+	// The browser has taken the canvas's context away: no renderer can start on it, and going down the list of the others would leave the software one chosen and kept in
+	// config.cfg. A restart of the running renderer waits until the context is back.
+	if (rs == RESTART_FULL && ref_active && Wasm_PictureLost())
+	{
+		restart_state = RESTART_FULL;
+		return;
+	}
+#endif
 
 	if (rs == RESTART_FULL)
 	{

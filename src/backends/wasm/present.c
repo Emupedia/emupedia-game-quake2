@@ -96,6 +96,18 @@ EM_JS(void, forget_picture, (void), {
 	}
 });
 
+/* Whether the browser has taken the canvas's context away (web/picture-loss.js): no renderer can be started on it until it is given back. A browser with no WebGL 2 draws on
+   a 2D context, which is not asked. */
+EM_JS(int, picture_lost, (void), {
+	var gl = Module['canvas'].getContext('webgl2');
+	return gl && gl.isContextLost() ? 1 : 0;
+});
+
+int Wasm_PictureLost(void)
+{
+	return picture_lost();
+}
+
 EMSCRIPTEN_KEEPALIVE void Wasm_PresentPicture(const void *pixels, int width, int height)
 {
 	present_picture(pixels, width, height);
