@@ -360,8 +360,9 @@ OGG_Stream(void)
 			}
 
 			/* active_buffers are all active OpenAL buffers,
-			   buffering normal sfx _and_ ogg/vorbis samples. */
-			while (active_buffers <= ogg_numbufs)
+			   buffering normal sfx _and_ ogg/vorbis samples.
+			   The status is asked every time: see below. */
+			while (ogg_status == PLAY && active_buffers <= ogg_numbufs)
 			{
 				OGG_Read();
 			}
@@ -374,8 +375,12 @@ OGG_Stream(void)
 				/* Read that number samples into the buffer, that
 				   were played since the last call to this function.
 				   This keeps the buffer at all times at an "optimal"
-				   fill level. */
-				while (paintedtime + MAX_RAW_SAMPLES - 2048 > s_rawend)
+				   fill level.
+				   A song that ends is closed by OGG_Read() and opened
+				   again, but not where the shuffle setting is "play
+				   once" (or the file cannot be opened any more): then
+				   there is nothing left to read. */
+				while (ogg_status == PLAY && paintedtime + MAX_RAW_SAMPLES - 2048 > s_rawend)
 				{
 					OGG_Read();
 				}

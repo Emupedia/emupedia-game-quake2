@@ -46,32 +46,28 @@ D_WarpScreen (void)
 	int	*turb;
 	byte	**row;
 
-	static int	cached_width, cached_height;
-
 	//
-	// these are constant over resolutions, and can be saved
+	// Filled every time.  A size remembered here (in a static) outlived the
+	// tables: a restart of the renderer gives new ones, and in a page the
+	// module of the renderer stays loaded, so that they were never filled
+	// again.  It is a few thousand sums, for millions of pixels.
 	//
 	w = r_newrefdef.width;
 	h = r_newrefdef.height;
-	if (w != cached_width || h != cached_height)
+	for (v=0 ; v<h+AMP2*2 ; v++)
 	{
-		cached_width = w;
-		cached_height = h;
-		for (v=0 ; v<h+AMP2*2 ; v++)
-		{
-			int v2;
+		int v2;
 
-			v2 = (int)((float)v/(h + AMP2 * 2) * r_refdef.vrect.height);
-			warp_rowptr[v] = r_warpbuffer + (vid_buffer_width * v2);
-		}
+		v2 = (int)((float)v/(h + AMP2 * 2) * r_refdef.vrect.height);
+		warp_rowptr[v] = r_warpbuffer + (vid_buffer_width * v2);
+	}
 
-		for (u=0 ; u<w+AMP2*2 ; u++)
-		{
-			int u2;
+	for (u=0 ; u<w+AMP2*2 ; u++)
+	{
+		int u2;
 
-			u2 = (int)((float)u/(w + AMP2 * 2) * r_refdef.vrect.width);
-			warp_column[u] = u2;
-		}
+		u2 = (int)((float)u/(w + AMP2 * 2) * r_refdef.vrect.width);
+		warp_column[u] = u2;
 	}
 
 	turb = intsintable + ((int)(r_newrefdef.time*SPEED)&(CYCLE-1));

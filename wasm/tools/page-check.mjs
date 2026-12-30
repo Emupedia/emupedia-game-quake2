@@ -452,6 +452,58 @@ async function recordingGroup() {
 	}
 }
 
+// When a song ends the game opens it again, unless "OGG shuffle: play once" is chosen in its Options menu: then it stays closed. The engine went on reading the closed song to fill its sound
+// buffer (src/client/sound/ogg.c) and died with "memory access out of bounds" as the first song ended. The song of base1 is cut here to its first seconds, so that it ends while the check looks
+async function songGroup() {
+	say('the end of a song');
+	await reload(pageUrl, 'the engine to end a song', 180000);
+	await engineUp();
+	await chrome.evaluate("(() => { const FS = window.__quake2.module.FS, track = '/baseq2/music/track09.ogg', start = FS.readFile(track).slice(0, 150000); FS.unlink(track); FS.writeFile(track, start); })()");
+	await levelUp("window.__quake2.engine.command('map base1')");
+	const stateNow = async () => (await typed('ogg info', 100)).split('\n').find((line) => /State/.test(line)) ?? 'no answer';
+	let last = 0;
+	const again = await until(async () => {
+		const now = Number(/at (\d+) samples/.exec(await stateNow())?.[1] ?? NaN);
+		const back = now < last;                                               // (the position goes back to the start of the song)
+		if (now >= 0) last = now;
+		return back;
+	}, 20000, 500);
+	check(again, 'a song that ends starts again', await stateNow());
+	await chrome.evaluate("window.__quake2.engine.command('ogg_shuffle 1')");
+	const stopped = await until(async () => /Stopped file 9/.test(await stateNow()), 20000, 500);
+	const from = await framesNow();
+	await sleep(1500);
+	const drawn = await framesNow() - from;
+	check(stopped && drawn > 10, 'with "play once" the music stops at the end of the song and the game goes on', `${await stateNow()}, ${drawn} pictures in 1.5 s`);
+	await chrome.evaluate("window.__quake2.engine.command('ogg_shuffle 0')");
+}
+
+// The software renderer keeps two tables for the ripple of a view under water, and remembered (in a static) the size that it had filled them for. A restart of the renderer gives it new, empty
+// tables. A native build loads the renderer's library again, and forgets that size with it; in a page the module stays loaded, so a restart at the same size never filled the tables, and the game
+// died with "memory access out of bounds" at the next view under water (src/client/refresh/soft/sw_scan.c)
+async function underwaterGroup() {
+	say('under water after a restart of the renderer');
+	await reload(pageUrl, 'the engine to go under water', 180000);
+	await engineUp();
+	await chrome.evaluate("window.__quake2.engine.command('vid_renderer soft'); window.__quake2.engine.command('vid_restart')");
+	await running();
+	await levelUp("window.__quake2.engine.command('map base1')");
+	const drawn = async () => { const from = await framesNow(); await sleep(1500); return await framesNow() - from; };
+	// (a paused game takes no teleport: it is paused here where the browser does not have the window in front)
+	if (await pausedNow()) await chrome.evaluate("window.__quake2.engine.command('pause')");
+	await chrome.evaluate("window.__quake2.engine.command('teleport 320 680 -300')");     // (into a pool of base1)
+	await sleep(1500);
+	const before = await drawn();
+	await look('15-under-water');
+	check(before > 10 && await pausedNow() === 0, 'a view under water is drawn in software', `${before} pictures in 1.5 s, paused ${await pausedNow()}`);
+	await chrome.evaluate("window.__quake2.engine.command('vid_restart')");
+	await sleep(3000);
+	const after = await drawn();
+	check(after > 10, 'and after a restart of the renderer', `${after} pictures in 1.5 s`);
+	await chrome.evaluate("window.__quake2.engine.command('vid_renderer gles3'); window.__quake2.engine.command('vid_restart')");
+	await sleep(3000);
+}
+
 // Hides the page as a player does (the window is minimised: the frames stop) and shows it again; says whether it was hidden, and what the game's pause was while it was and after
 const pausedNow = () => cvarNow('paused');
 const windowState = async (state) => chrome.send('Browser.setWindowBounds', { windowId: (await chrome.send('Browser.getWindowForTarget')).windowId, bounds: { windowState: state } });
@@ -698,6 +750,14 @@ try {
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'memory') {
 		await memoryGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'underwater') {
+		await underwaterGroup();
+		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
+		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
+	} else if (only === 'song') {
+		await songGroup();
 		const errors = (await json('window.__errors')).filter((e) => !/Infinity|unwind/.test(e));
 		check(!errors.length, 'no page errors', errors.join(' | ').slice(0, 300));
 	} else if (only === 'recording') {
@@ -1574,6 +1634,8 @@ try {
 	check(inside.length >= 30 && inside.filter((p) => p.startsWith(`${pageFolder}/quake2/`)).length >= 6 && !outside.length, 'every file of the page and of the engine comes from the page\'s folder', `${inside.length} files of ${pageFolder}${outside.length ? `; beside it: ${outside.slice(0, 4).join(' ')}` : ''}`);
 
 	await rendererGroup();
+	await songGroup();
+	await underwaterGroup();
 	await recordingGroup();
 	await leavingGroup();
 	await bigBufferGroup();
