@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { watchPictureLoss } from '../web/picture-loss.js';
+import { LOST_NOTE, watchPictureLoss } from '../web/picture-loss.js';
 
 function stage({ up = true, grace = 8000 } = {}) {
 	const listeners = {};
@@ -19,6 +19,7 @@ function stage({ up = true, grace = 8000 } = {}) {
 		pause: () => done.push('pause'),
 		restart: () => done.push('restart'),
 		say: (text) => done.push(`say ${text}`),
+		unsay: (text) => done.push(`unsay ${text}`),
 		showEnd: (title) => done.push(`end ${title}`),
 		hideEnd: () => done.push('end hidden'),
 		setTimer: (fn, ms) => { timer = { fn, ms }; return timer; },
@@ -56,6 +57,13 @@ test('a context that comes back has the renderer made again, and nothing else', 
 	assert.equal(page.timer, null, 'the end screen is not coming any more');
 	assert.deepEqual(only(page.done, 'end'), []);
 	assert.equal(page.watch.lost, false);
+});
+
+test('a context that comes back takes the note about waiting for it down', () => {
+	const page = stage();
+	page.lose();
+	page.restore();
+	assert.deepEqual(only(page.done, 'unsay'), [`unsay ${LOST_NOTE}`]);
 });
 
 test('a context that does not come back ends with the message and Restart, once', () => {

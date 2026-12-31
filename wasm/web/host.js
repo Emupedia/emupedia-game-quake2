@@ -93,6 +93,8 @@ const picture = watchPictureLoss({
 	pause: () => askEngine('Wasm_PausePlayingAlone'),
 	restart: () => engine.command('vid_restart'),
 	say: (text) => pictureShell?.toast(text, 8000),
+	// (the shell has no call that takes a note down: its element loses the class that shows it, and only while the words in it are still these)
+	unsay: (text) => { const note = pictureShell?.el.toast; if (note?.textContent === text) note.classList.remove('show'); },
 	showEnd: (title, text) => pictureShell?.showEnd(title, text),
 	hideEnd: () => { if (pictureShell) pictureShell.el.overlay.hidden = true; }
 });

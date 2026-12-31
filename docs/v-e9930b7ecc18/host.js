@@ -8,6 +8,7 @@ import { playIntro } from './intro.js';
 import { settledOrLate } from './reveal.js';
 import { pauseWhenHidden, resumeOnClick } from './auto-pause.js';
 import { createDrawSize } from './draw-size.js';
+import { watchPictureLoss } from './picture-loss.js';
 import { engineKeys, parseBindings } from './engine-keys.js';
 import { createSavedData } from './saved-data.js';
 import { quake2Shell, RENDERERS, rendererOf } from './shell-config.js';
@@ -83,15 +84,19 @@ document.addEventListener('visibilitychange', () => {
 const askEngine = (name) => { try { return !!M && started && !halted && M.ccall(name, 'number', [], []) === 1; } catch { return false; } };
 pauseWhenHidden({ document, pause: () => askEngine('Wasm_PausePlayingAlone') });
 resumeOnClick({ element: canvas, resume: () => askEngine('Wasm_ResumePausedByPage') });
-// The browser takes the picture's context away now and then (the graphics driver is reset, the page was long in the background, there are too many pages with a picture): the canvas is black from
-// then on and the engine goes on drawing into nothing. The page lets the browser give it back, and has the engine make its renderer again when it does.
-canvas.addEventListener('webglcontextlost', (event) => {
-	event.preventDefault();
-	console.warn('The browser took the picture of the game away (WebGL context lost).');
-});
-canvas.addEventListener('webglcontextrestored', () => {
-	console.warn('The browser gave the picture back: the renderer starts again.');
-	engine.command('vid_restart');
+// The browser takes the picture's context away now and then (the graphics driver is reset, the page was long in the background, there are too many pages with a picture): the page pauses the game,
+// says what happened, has the renderer made again when the context is back and offers Restart when it is not (picture-loss.js). It listens from the start, the engine is told once it is up
+let pictureShell = null;                                   // the shell, once it is made: what the player is told with
+const picture = watchPictureLoss({
+	canvas,
+	up: () => !!M && started && !halted,
+	pause: () => askEngine('Wasm_PausePlayingAlone'),
+	restart: () => engine.command('vid_restart'),
+	say: (text) => pictureShell?.toast(text, 8000),
+	// (the shell has no call that takes a note down: its element loses the class that shows it, and only while the words in it are still these)
+	unsay: (text) => { const note = pictureShell?.el.toast; if (note?.textContent === text) note.classList.remove('show'); },
+	showEnd: (title, text) => pictureShell?.showEnd(title, text),
+	hideEnd: () => { if (pictureShell) pictureShell.el.overlay.hidden = true; }
 });
 // and a game that is shown and draws no frame for a while is said so in the console, once, for whoever has to find out why (the frame counter is the engine's: Wasm_FrameCount)
 {
@@ -136,6 +141,7 @@ const query = direct ? location.search.slice(1).split('&').map(decodeURIComponen
 const webgl2 = !!canvas.ownerDocument.createElement('canvas').getContext('webgl2');
 
 const shell = createCanvasShell({ ...quake2Shell({ canvas, engine, webgl2, keys, data, halt }), mount });
+pictureShell = shell;
 
 // The game's own Video screen (and the console) change the renderer too: the Renderer row of the game bar follows, and what was picked there is kept for the next visit. The first look only sets the
 // row, so that a renderer the address asked for, or one the engine fell back to, is not kept as the player's choice
@@ -301,6 +307,7 @@ async function run(id = null) {
 			onAbort: (what) => {
 				aborted = true;
 				if (halted) return;
+				picture.stop();
 				shell.stop();
 				shell.showEnd('Quake II stopped', `${String(what).replace(/\.? Build with -sASSERTIONS.*$/s, '')}. Reload the page to play again.`);
 			},
@@ -321,6 +328,7 @@ async function run(id = null) {
 			// Quit: the engine has saved what it keeps (this is called when everything is written). From the landing page the player goes back to it, as in Half-Life: the page is loaded anew (an engine
 			// cannot be started again in the same page), without asking to leave; otherwise the page says that the game ended
 			softExit: (code) => {
+				picture.stop();
 				shell.stop();
 				if (afterQuit(code, direct) === 'landing') { shell.core.reload(); return; }
 				shell.showEnd(code === 0 ? 'Game ended' : `Game ended (exit code ${code})`, '');
@@ -334,6 +342,7 @@ async function run(id = null) {
 		if (startError) throw new Error(`The engine stopped while it was starting: ${startError.message ?? startError}. The console has what it said before that.`);
 		if (!ready()) throw new Error('The engine did not finish starting.');
 		started = true;
+		picture.started();
 		if (musicOn) { try { localStorage.setItem(noteKey, '1'); } catch { /* not kept: it is switched on again next time */ } }
 		// A game with no key bound at all cannot be played, and nobody wants that: the settings it kept (or that were imported) have none, and the engine keeps them as they are. It starts with the
 		// keys it has when it is new, the ones Reset the keys gives, and writes them down

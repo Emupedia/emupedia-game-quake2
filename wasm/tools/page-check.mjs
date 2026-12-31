@@ -610,6 +610,8 @@ async function lostGroup() {
 		check(await rendererNow() === renderer, `${renderer}: a restart asked for meanwhile does not put another renderer in its place`, await rendererNow());
 		await restore();
 		await consoleSays(/gave the picture back/, from, 15000);
+		const still = await chrome.evaluate("(() => { const t = document.getElementById('toast'); return t.classList.contains('show') ? t.textContent : ''; })()");
+		check(!/took the picture/.test(still), `${renderer}: and the note about waiting for it is gone`, still);
 		await running(40);
 		await draws(`17-${renderer}-given-back`, `${renderer}: the picture is back`);
 		const after = await canvasSize();
