@@ -7,10 +7,10 @@ export const LOST_NOTE = 'The browser took the picture of the game away. Waiting
 export const END_TITLE = 'The picture was lost';
 export const END_TEXT = 'The browser did not give the picture of the game back. Restart to play again: your saved games and settings are kept.';
 
-/** canvas: the game's; up(): the engine runs and takes commands; pause(), restart(): the engine's (the pause of a game played alone, vid_restart); say(text): a short note over the picture;
- * showEnd(title, text) and hideEnd(): the message with Restart over the picture. grace: how long the browser has, in ms, before that message. started(): the page calls it once the engine is up;
- * stop(): the game has ended, and nothing more is said. */
-export function watchPictureLoss({ canvas, up, pause, restart, say, showEnd, hideEnd, grace = 8000, setTimer = setTimeout, clearTimer = clearTimeout, log = (text) => console.warn(text) }) {
+/** canvas: the game's; up(): the engine runs and takes commands; pause(), restart(): the engine's (the pause of a game played alone, vid_restart); say(text): a short note over the picture,
+ * unsay(text): takes that note down if it is still up; showEnd(title, text) and hideEnd(): the message with Restart over the picture. grace: how long the browser has, in ms, before that
+ * message. started(): the page calls it once the engine is up; stop(): the game has ended, and nothing more is said. */
+export function watchPictureLoss({ canvas, up, pause, restart, say, unsay, showEnd, hideEnd, grace = 8000, setTimer = setTimeout, clearTimer = clearTimeout, log = (text) => console.warn(text) }) {
 	let lost = false, ended = false, told = false, owed = false, timer = null;
 	const wait = () => { if (timer !== null) clearTimer(timer); timer = null; };
 
@@ -29,6 +29,8 @@ export function watchPictureLoss({ canvas, up, pause, restart, say, showEnd, hid
 		lost = false;
 		wait();
 		log('The browser gave the picture back: the renderer starts again.');
+		// (the note says it is waiting for the picture: it is taken down, not left for the rest of its time)
+		unsay(LOST_NOTE);
 		if (told) { told = false; hideEnd(); }
 		// (an engine that is still starting takes no command: it is asked once it is up)
 		if (up()) restart(); else owed = true;

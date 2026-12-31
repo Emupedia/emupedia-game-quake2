@@ -320,6 +320,12 @@ qboolean ref_active = false;
 // Renderer restart type requested.
 ref_restart_t restart_state = RESTART_UNDEF;
 
+#ifdef __EMSCRIPTEN__
+// A start of the OpenGL ES renderer that fails may only have found its context going: it is made once more, a second later (VID_CheckChanges).
+static int gles3_again_at;			// when that is due (Sys_Milliseconds), 0 when there is none to make
+static qboolean gles3_again;		// the start that is awaited or under way is that one: what fails in it is believed
+#endif
+
 // Renderer lib extension.
 #ifdef __APPLE__
 const char* lib_ext = "dylib";
@@ -569,6 +575,24 @@ VID_CheckChanges(void)
 	// to communicate restart requests to the client.
 	ref_restart_t rs;
 
+#ifdef __EMSCRIPTEN__
+	// The card's side can know that the context is going before the browser says so (Wasm_PictureLost() still says no, the event comes some milliseconds later): no shader compiles
+	// then, and going down the list of the renderers leaves the software one chosen and kept. So a failed start is believed only the second time, a second later, when the context
+	// has had its say: one that is lost by then is waited for (below). A player who has meanwhile asked for something else than what the failure left is not overruled.
+	if (gles3_again_at && Sys_Milliseconds() >= gles3_again_at)
+	{
+		gles3_again_at = 0;
+
+		if (strcmp(vid_renderer->string, "soft") == 0)
+		{
+			Com_Printf("The gles3 renderer is tried once more.\n");
+			Cvar_Set("vid_renderer", "gles3");
+			restart_state = RESTART_FULL;
+			gles3_again = true;
+		}
+	}
+#endif
+
 	if (restart_state == RESTART_UNDEF)
 	{
 		if (vid_fullscreen->modified)
@@ -643,6 +667,12 @@ VID_CheckChanges(void)
 			}
 			else if (strcmp(vid_renderer->string, "gles3") == 0)
 			{
+#ifdef __EMSCRIPTEN__
+				if (!gles3_again)
+				{
+					gles3_again_at = Sys_Milliseconds() + 1000;
+				}
+#endif
 				Com_Printf("Retrying with gl1...\n");
 				Cvar_Set("vid_renderer", "gl1");
 			}
@@ -664,6 +694,8 @@ VID_CheckChanges(void)
 		}
 
 #ifdef __EMSCRIPTEN__
+		gles3_again = false;
+
 		// We got GLES3, so now we cannot switch to anything else, unless it
 		// fails, which will likely leave us with a black screen anyway.
 		if (strcmp(vid_renderer->string, "gles3") == 0) {

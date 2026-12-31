@@ -628,6 +628,42 @@ async function lostGroup() {
 	}
 	await type('vid_renderer gles3', 'vid_restart');
 	await sleep(2000);
+	// The card's side can know that the context is going before the page does (isContextLost() still says no, the event comes some milliseconds later): a shader that is compiled then answers no on a
+	// context that looks well, the renderer does not start, and going down the list of the others left the software one chosen, in config.cfg and in the page's own setting (src/client/vid/vid.c)
+	say('a start of the renderer that fails as its context goes');
+	// `how`: 'going' = the next compile answers no and the context is taken a moment later; 'never' = every compile answers no; 'well' = as the browser has it
+	const compiles = (how) => chrome.evaluate(`(() => {
+		const proto = WebGL2RenderingContext.prototype, how = ${JSON.stringify(how)};
+		window.__getShaderParameter ??= proto.getShaderParameter;
+		let left = { going: 1, never: Infinity, well: 0 }[how];
+		proto.getShaderParameter = function (shader, name) {
+			if (name !== this.COMPILE_STATUS || left <= 0) return window.__getShaderParameter.call(this, shader, name);
+			left--;
+			if (how === 'going') { const ext = window.__lose = this.getExtension('WEBGL_lose_context'); setTimeout(() => ext.loseContext(), 20); }
+			return false;
+		};
+	})()`);
+	const chosen = () => chrome.evaluate("window.__quake2.shell.prefs.get('renderer', '(none)')");
+	const failedStarts = (from) => chrome.logs.slice(from).filter((l) => /ref_gles3\.\w+ as rendering backend failed/.test(l)).length;
+	let from = chrome.logs.length;
+	await compiles('going');
+	await type('vid_restart');
+	check(await until(() => failedStarts(from) > 0, 15000, 100), 'a compile that answers no stops the start of the renderer');
+	await sleep(1500);                                                         // (longer than the second the engine waits before it tries again)
+	await restore();
+	check(await consoleSays(/Successfully loaded ref_gles3/, from, 15000), 'a start that failed as the context went is made again, with the same renderer', await rendererNow());
+	await running(40);
+	await draws('17-failed-start', 'and the game is drawn again');
+	await sleep(700);                                                          // (the page looks at the engine's renderer every half second)
+	check(await rendererNow() === 'gles3' && /gles3/.test(await kept()) && await chosen() === 'gles3', 'and it is the renderer that is kept, by the engine and by the page', `${await rendererNow()}, ${await kept()}, ${await chosen()}`);
+	from = chrome.logs.length;
+	await compiles('never');
+	await type('vid_renderer gles3', 'vid_restart');
+	await sleep(4000);
+	check(await rendererNow() === 'soft' && failedStarts(from) === 2, 'where no compile ever works the software renderer is left, after one more try', `${await rendererNow()}, ${failedStarts(from)} starts failed`);
+	await compiles('well');
+	await type('vid_renderer gles3', 'vid_restart');
+	await sleep(2000);
 	say('a picture that is not given back');
 	const saved = await saves();
 	await lose();
